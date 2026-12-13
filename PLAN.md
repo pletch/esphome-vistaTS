@@ -152,14 +152,33 @@ panel-supported way; otherwise those controls are hidden.
 - Vista sources: F7 CHECK / AC LOSS / LO BAT / comm-failure text, AUI condition codes, F8. Acknowledge =
   code + OFF, as on a Vista keypad. Beeping follows the panel's beep code, never a local timer alone.
 
-### Zones ("Sensors", p. 5, 8, 10)
-- List grouped **Problem zones** then **Normal**, each with name, state and a checkbox at the far right;
-  **Select all**, **Bypass selected** (→ code pad), filter by status / name / type. Fire, heat and CO
-  zones are not bypassable.
+### Zones (tile style; manual p. 5, 8, 10 for behaviour)
+Mock-up: https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Zones
+- A 4-column grid of compact tiles (about 240x72 px): type icon (door, window, motion, glass, smoke,
+  CO) tinted by state (orange open, yellow trouble, purple bypassed, grey closed), the name, and
+  "Zone n · state". Grouped **Needs attention** (open, trouble, bypassed) above **Closed**; the list
+  scrolls.
+- Filter chips: All / Open / Bypassed / Trouble / Fire & CO, with counts.
+- Bypass: a checkbox on each bypassable tile, **Select all open**, then a bar ("2 zones selected ·
+  bypassed until the next disarm", **Clear**, **Bypass**) and a code pad over the page. Fire, heat
+  and CO zones show a lock instead of a checkbox. While armed the checkboxes are hidden and a note
+  says bypass is available only while disarmed.
 - Vista: names/types from the AUI zone download. Bypass all faulted = code+600 (`CommandWriter::
   quick_bypass`); per-zone bypass follows the 6270's AUI bypass command once Phase 4 confirms its
-  framing (the keypad path is code+6 then the zone, to be verified on the panel). Bypasses clear on
-  disarm, which the panel does itself.
+  framing (the keypad path is code+6 then the zone, to be verified on the panel). Until then the page
+  offers only "bypass all open". Bypasses clear on disarm, which the panel does itself.
+
+### Console (keypad emulation)
+Mock-up approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Console
+- Reached from the Console tile on the Security screen (and the Menu); a **‹ Security** back button.
+- Left card: the panel's 2x16 display in a large pixel font, exactly as the F7 frames send it (fault
+  cycling, programming mode); **Ready**, **Armed** and **Power** lights below; a "keys sent" strip
+  with every digit shown as • so codes never appear; a one-line explanation.
+- Right card: the full 4x4 keypad, 1–9, *, 0, # with their function legends (OFF, AWAY, STAY, MAX,
+  TEST, BYPASS, INSTANT, CODE, CHIME, READY) and A–D function keys.
+- Each press is an F6 key reply at the touchscreen's address (Phase 3); beeps follow the F7 beep
+  code. To check on the panel: what A–D do on Tim's panel (often panics) and display update speed in
+  programming mode.
 
 ### Events (p. 16)
 - Code pad, then a list newest-first with date headers and a type icon per entry; a filter menu.
