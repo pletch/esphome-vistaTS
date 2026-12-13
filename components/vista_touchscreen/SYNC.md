@@ -1,0 +1,52 @@
+# Bus code shared with esphome-vistaECP-idf
+
+These files are copies of `components/vista_alarm_panel/` in
+[esphome-vistaECP-idf](https://github.com/pletch/esphome-vistaECP-idf). The two
+repos are kept in step **by hand**: a bus fix made in either repo is applied to the
+other and recorded below.
+
+They live at the top level of this component, not in a subfolder, because ESPHome
+only compiles source files directly in a component's folder.
+
+## Copied files
+
+Source commit: `3a14779` (idf branch, "Name the AUI number replies from the query
+that asked for them"), copied 2026-12-13.
+
+| File | Local changes |
+|---|---|
+| `vista_bus.h` / `vista_bus.cpp` | none |
+| `ecp_protocol.h` / `ecp_protocol.cpp` | none |
+| `protocol_base.h` | none |
+| `ecp_prot_vista20P.h` | none |
+| `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined; kept so the set matches) |
+| `helper_structs.h`, `helper_enums.h` | none |
+| `helper_funcs.h` / `helper_funcs.cpp` | none |
+| `constants.h` | none |
+| `expander_map.h` | none |
+
+## Policy
+
+- **Copy byte-for-byte.** The expander, RF receiver and LRR emulation in these
+  files stay in, dormant: they run only when the owning component enables them
+  (`add_emulated_expander()`, `emulate_rfr()`, `emulate_lrr()`), and
+  `vista_touchscreen` never does. Leaving them in keeps `diff` between the repos
+  down to real fixes.
+- **If a local change is unavoidable,** keep it minimal, mark it with a
+  `// vistaTS:` comment, and list it in the table above.
+- **Checking for drift:**
+  ```sh
+  cd components/vista_touchscreen
+  for f in vista_bus.h vista_bus.cpp ecp_protocol.h ecp_protocol.cpp protocol_base.h \
+           ecp_prot_vista20P.h ecp_prot_vistaSE.h helper_structs.h helper_enums.h \
+           helper_funcs.h helper_funcs.cpp constants.h expander_map.h; do
+    diff -q "$f" ../../../esphome-vistaECP-idf/components/vista_alarm_panel/"$f"
+  done
+  ```
+  No output means the copies match.
+
+## Sync log
+
+| Date | Direction | vistaECP-idf commit | Files | Change |
+|---|---|---|---|---|
+| 2026-12-13 | vistaECP → vistaTS | `3a14779` | all | initial copy |

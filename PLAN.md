@@ -1,0 +1,301 @@
+# vistaTS — Plan for a DIY Tuxedo-style Touchscreen on the Elecrow CrowPanel Advanced 7" ESP32-P4
+
+Goal: a wall touchscreen that joins the Vista-20P ECP keypad bus the way a Honeywell touchscreen
+does. **Its main job is the alarm system**: it reproduces the security functions of a 6270 without
+depending on Wi-Fi or Home Assistant. Controlling Home Assistant entities is an added capability.
+
+Two references, for two different things:
+- **Screen layout and features: the Honeywell Tuxedo Touch.** Security is the main screen, with an
+  Automation section beside it. The Tuxedo's built-in Z-Wave controller (lights, locks, thermostats,
+  scenes) is the role Home Assistant fills here.
+- **Bus protocol: the 6270s already on the panel.** Every command is captured from them. A Tuxedo
+  command never seen from a 6270 is not sent (no Tuxedo is available to capture from).
+
+It replaces one of the two existing 6270s. The `vista_alarm_panel` component (esphome-vistaECP-idf)
+stays on its own ESP32 at the panel and keeps publishing the alarm to Home Assistant.
+
+**Hard requirement: every alarm function works with Home Assistant and Wi-Fi down.** Status, LEDs,
+tones, arming/disarming, bypass, zones, event log, panic, console and the clock all run from the ECP
+bus alone. Concretely:
+- `api: reboot_timeout: 0s` and `wifi: reboot_timeout: 0s`: ESPHome's defaults reboot the device
+  after 15 minutes without HA or Wi-Fi, which would take the keypad down during an outage.
+- No alarm screen, sound, LED or command path uses `homeassistant` sensors, HA actions, or waits on
+  the API. HA data feeds only the HA pages.
+- The clock comes from the panel (AUI time query), not SNTP or HA.
+- Alarm UI state is cached locally (zone names in NVS), so a boot with no network shows a full UI.
+- HA pages degrade to a greyed "Home Assistant unavailable" state and never block navigation.
+
+---
+
+## 1. Decisions already made (from the vistaECP-idf design discussion, Dec 2026)
+
+| Topic | Decision |
+|---|---|
+| Board | Elecrow CrowPanel Advanced 7" ESP32-P4 (DHE04107D): 1024×600 IPS MIPI-DSI, GT911 touch, 16 MB flash / 32 MB PSRAM, ESP32-C6 Wi-Fi 6 over SDIO, onboard speaker amp |
+| Bus pins | UART header ("UART0_OUT"): **GPIO47 TX (green) / GPIO48 RX (yellow)**, 3.3 V direct, no boot chatter (P4 boot log goes to GPIO37/38) |
+| LEDs | J7 header: **GPIO2 green (Ready), GPIO3 red (Armed)**; 8 spare GPIOs remain on J7 (4, 5, 49–54) |
+| Avoid | I2C header (shared with touch), 5V-IN connector UART (GPIO33/34, level-shifted) |
+| Bus interface | Same level-shift / pull-down circuit as the panel-side ESP32 |
+| Power | Separate 12 V keypad supply (DRC-60A or MDR-60-12 on the UPS) → Pololu D36V28F5 buck in the case → XH2.54 +5V_IN set ~5.2 V. Common ground with the panel; only green/yellow/black go to the bus |
+| Power limits in firmware | Backlight PWM capped (~70%), dim when idle / blank at night, one speaker, alarm volume capped so the board stays ≲0.6 A @12 V |
+| C6 radio | Flash ESPHome's esp-hosted image once via test pads P21/P25/P31 (+P36 IO9, P37 EN, K1 on V2.0); later updates via `update: esp32_hosted` over SDIO |
+| Alarm sounding | Driven from the bus (F7 beep code), never from Wi-Fi/HA. Silencing follows the panel, not screen taps. A reboot mid-alarm resumes the tone on the next F7 frame. The panel's bell output stays the real siren |
+| Protocol rule | Only send bus traffic that a real touchscreen or keypad has been seen sending. No guessing at AUI write commands |
+
+Board facts to confirm on arrival (Elecrow's pages are inconsistent):
+- **Hardware revision** printed on the PCB. V2.0 = P4 silicon v3.2, ES8311 codec + ES7210 dual mic, RTC. Earlier = NS4168 amp, pre-v3 silicon (`engineering_sample: true`), and V1.2 swapped IO53/54 with IO27/28 — re-check the J7 pin map against that revision's schematic.
+- Elecrow's ESPHome example uses `mipi_dsi` model `WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B`, reset GPIO41, GT911 on I2C GPIO45/46 (INT 42, RST 40), backlight LEDC on GPIO31 (GPIO29 inverted power), esp32_hosted C6 on SDIO (CLK 18, CMD 19, D0–D3 14–17, reset 32), `esp_ldo` channels 3/4 at 2.5 V. Audio I2S reportedly BCLK 22 / LRCLK 21 / DATA 23, amp enable GPIO30.
+- Elecrow's example also uses GPIO48 as a demo LED — no conflict, we repurpose it as bus RX.
+
+---
+
+## 2. What a 6270 does, and how each piece maps to the bus
+
+Each 6270 has **one address**, from 1, 2, 5 or 6 (enabled in `*189`); yours are **5 and 6**. It uses
+that same address for everything: AUI queries and commands, and Console-mode keys, which go out as
+F6 key replies when the panel polls that address (aui-re2.txt: keys answered `F6 06` from the
+touchscreen at address 6).
+
+**Address plan:**
+- **Development: address 2.** Both 6270s (5, 6) stay in service until the final swap. Address 2 was
+  Total Connect's (no subscription) and is currently disabled in `*189`. Before Phase 3, set the second
+  `*189` entry to the partition the screen will control (1), then exit with `*99`. Address 1 stays the
+  panel-side ESP32's `aui_addr`.
+- **Final swap:** either keep the screen on 2 and set the retired 6270's `*189` entry to 0, or move the
+  screen to the retired unit's address (5 or 6) and set entry 2 back to 0. Either way, only one device
+  may answer any address.
+- The address is a YAML option, never hard-coded.
+
+| 6270 feature | Source on the bus | Status of our decoding |
+|---|---|---|
+| Status bar: Ready / Not Ready, Armed mode, top condition (exit/entry delay, alarm, fire, trouble, fault, low battery) | AUI status poll `62 02 EC=1;Cl` every ~10 s + panel push `c 02 EC=1;El=` on change; F7 lights; F8 `5A 03` partition status | Decoded. Stay/Night/Instant arming codes **not captured** |
+| Green/red LEDs | F7 Ready / Armed bits | Decoded |
+| Entry/exit beeps, chime, alarm, fire tones | F7 3-bit beep/tone code | Values 1–3 known; higher values **need a burglary + fire capture** |
+| Arm Away / Stay / Night / Instant | 6270 sends an AUI command (not captured) | **Not captured.** Fallback: code + arm key as F6 key replies at the device's address (already proven by `CommandWriter`) |
+| Disarm | AUI `b ... 88 EC <code>;El=...` | Seen; exact framing to be confirmed from captures |
+| Bypass zones | AUI `b` command; bypass list EJ=5 | Seen; list format decoded |
+| Zone list with names/types | `b EI=p;Ca` count, `b EI=p;EC=n;Cl` per zone; refresh when config counter `6B 0B EC=3;Cl` changes | Decoded (aui-prg.txt) |
+| Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded |
+| Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); other filters not yet |
+| Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday | Decoded |
+| Console mode (virtual keypad) | F7 display frames + F6 key replies at the device's address | Decoded and proven (aui-re2.txt matches `ecp_protocol.cpp` encoding) |
+| Panic / emergency keys | Keypad A–D (0x1C–0x1F) or key pairs | Encoding exists in `ecp_protocol.cpp`; which form the 6270 uses **not captured** |
+| Chime on/off, Test, other "More choices" | Probably keypad sequences or AUI commands | **Not captured** |
+| Low-battery / trouble lists | One of EJ 3/4/6 | **Not identified** |
+| Setup: brightness, volume, screen clean, screen saver | Local to the device | Nothing to decode |
+| Voice / message center (6270V-type features) | Local | Decide whether wanted |
+
+The unknown items are handled by a dedicated capture phase (Phase 4) using the remaining 6270 and
+the passive AUI decoder already in vistaECP-idf (`debug_log`). Until a command is captured, the UI
+uses the keypad-address path for it.
+
+---
+
+## 2a. Screen template: the Tuxedo Touch
+
+| Tuxedo Touch area | This device | Needs HA? |
+|---|---|---|
+| Home screen: security status, clock, weather, quick Arm/Disarm | Same; weather from an HA `weather` entity (hidden when HA is down) | Only for weather |
+| Security: arm Away/Stay/Night, disarm, bypass, zone list, event log, panic, chime, console keypad | Same, all from the bus | **No** |
+| Alarm / fire / trouble takeover screens, voice annunciation | Same, from the bus | **No** |
+| Automation: Z-Wave device list (lights, switches, locks, thermostats, shades) | HA entities by type; covers HA's own Z-Wave devices and everything else in HA | Yes |
+| Scenes and schedules (clock or sunrise/sunset timed) | Buttons that trigger HA scenes/scripts; schedules stay in HA automations, not on the device | Yes |
+| IP cameras (up to 4) | Later, optional: HA camera snapshots | Yes |
+| Digital picture frame / multimedia home screen | Out of scope for now; screen saver is a dimmed clock + status | No |
+| Settings: brightness, volume, screen clean, display timeout | Same, stored on the device | No |
+| Web server / Total Connect remote access | Not reproduced: HA and the panel-side ESP32 already cover remote access | — |
+
+Navigation: a persistent top bar (security status, Ready/Armed, clock, HA-connection indicator) and
+a bottom bar with **Security · Automation · Scenes · Settings**. Security is the default and the
+screen the device returns to after the idle timeout. Any alarm, fire or trouble condition takes over
+the screen whatever page is showing.
+
+---
+
+## 3. Architecture
+
+```
+┌──────────────────────── CrowPanel P4 ────────────────────────┐
+│ highest prio, unpinned            LVGL render + touch        │
+│  ecp bus task (copied VistaBus)                               │
+│   │ F7/F2/F8 frames                 ▲                         │
+│   ▼                                 │ state snapshots         │
+│  TouchscreenDevice ── AlarmModel ───┤ (lock-free / mutex)     │
+│   ├ KeypadEndpoint  (F6 replies)    │                         │
+│   ├ AuiEndpoint     (AUI queries,   │ UI events → commands    │
+│   │                  zone cache)    │                         │
+│   └ Annunciator     (tones, voice, LEDs, backlight wake)      │
+│                                                               │
+│  HA bridge (ESPHome API): subscribed entity states → tiles,   │
+│  tile taps → homeassistant.action                             │
+└───────────────────────────────────────────────────────────────┘
+```
+
+### 3.1 Code sharing with esphome-vistaECP-idf
+Decided 2026-12-13: **copy the bus code into this repo and keep the two in step by hand.** No change
+to esphome-vistaECP-idf or its users. A separate shared component may come later if it proves worth it
+(it would need a YAML migration for users, since ESPHome's `components: [vista_alarm_panel]` filter
+hides any other component in that repo).
+
+Done in Phase 1 (from vistaECP-idf `3a14779`): `vista_bus`, `ecp_protocol`, `protocol_base.h`,
+`ecp_prot_vista20P.h`, `ecp_prot_vistaSE.h`, `helper_structs.h`, `helper_enums.h`, `helper_funcs`,
+`constants.h`, `expander_map.h`. They sit at the top level of `components/vista_touchscreen/`, because
+ESPHome compiles only source files directly in a component's folder. The AUI text / Contact ID
+formatting will be copied when Phase 2/5 needs it.
+
+Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
+- **Copied byte-for-byte.** The expander, RF and LRR emulation stays in the copy, dormant: it only runs
+  when the owner calls `add_emulated_expander()` / `emulate_rfr()` / `emulate_lrr()`, which
+  `vista_touchscreen` never does. That keeps a `diff` between the repos down to real fixes.
+- No local edits were needed for the P4: the baud switch already takes the P4's shared clock-controller
+  lock (`SOC_PERIPH_CLK_CTRL_SHARED`). GPIO ≤ 54, UART 1–4 and the P4 variant are handled in this
+  component's own validator.
+- Any unavoidable local edit is marked `// vistaTS:` and listed in `SYNC.md`.
+- A bus fix in either repo gets applied to the other and logged in `SYNC.md`.
+
+### 3.2 This repo's component: `vista_touchscreen`
+- **AlarmModel** — single source of truth for the UI: per-partition arming/ready/condition, zone table
+  (number, name, type, faulted/bypassed/alarm/trouble), display lines, beep code, clock, event-log
+  cache, bus-connected flag. Built from F7 + AUI + F8, with the same "best source wins" rules as
+  vistaECP-idf.
+- **KeypadEndpoint** — Console mode and the fallback command path (code + key sequences). It shares
+  the device's single bus address with AuiEndpoint; the two are only a code split, and both queue
+  their replies through one outgoing slot for that address.
+- **AuiEndpoint** — status poll, zone-name download cached in NVS keyed on the config counter,
+  fault/bypass lists, event log paging, clock; captured commands only.
+- **Annunciator** — maps beep codes to tones; chime/voice clips from flash; alarm volume independent
+  of (and never below) the chime volume setting; LEDs; bus-silent indicator (LEDs alternate).
+- **UI layer** — see 3.3.
+- **Code handling** — user codes entered on screen are used once and discarded: never logged, never
+  stored, masked in any debug output.
+
+### 3.2a FreeRTOS task layout
+Same model as vistaECP-idf: dedicated FreeRTOS tasks for everything time-critical, joined by queues
+and task notifications; the ESPHome main loop only publishes and renders.
+
+| Task | Priority | Role | Status |
+|---|---|---|---|
+| `uart_rx_tx_task` (copied `VistaBus`) | `configMAX_PRIORITIES - 1`, unpinned | ECP timing: frame receive, 2400-baud switch, address pulse, F6 replies | Phase 1 |
+| `vista_ts_rx` | 10 | Drains `receiveQueue`; decodes F7/F2/F8 into AlarmModel; AUI tick (poll timing, zone-name download, request timeouts), like vistaECP's `pRQtask` | Phase 1 (counts only) → Phase 2/5 |
+| `vista_ts_annunciator` | ~8 | Beep/tone cadence from the F7 beep code, chime/voice sequencing, LED blink patterns. Own task so tones keep time while LVGL is busy | Phase 3 |
+| ESPHome main loop | 1 | LVGL rendering and touch, HA API, publishing. Woken by the tasks when state changes (vistaECP's `LoopPublisher` pattern) | Phase 6 |
+| ESPHome `speaker` / audio tasks | ESPHome's own | I2S output for tones and clips | Phase 3/8 |
+
+Rules carried over from vistaECP-idf:
+- AlarmModel is written by `vista_ts_rx` only and read through a mutex-protected snapshot (or
+  atomics for single flags); the UI never touches bus state directly.
+- UI actions reach the bus through `VistaBus::write()` / `writedirect()` (its `sendQueue`), never by
+  calling into the bus task.
+- All tasks are suspended around OTA flash writes (`OTAGuard`, done in Phase 1).
+- Measure before moving anything between cores or changing priorities, as with the bus task.
+
+### 3.3 UI technology
+Recommendation: **ESPHome `lvgl:` for display/touch/page plumbing, with the 6270 screens built in C++**
+by the component (alarm screens are logic-heavy and must work with no HA), and **HA pages generated
+from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only would get unwieldy for
+~15 alarm screens; pure ESP-IDF LVGL would lose ESPHome's API, OTA and HA integration.
+
+Performance targets: touch feedback <50 ms, page change <100 ms (P4 PPA/2D helps), bus task never
+delayed by rendering. The bus task runs at the highest priority and is **deliberately not pinned**:
+`vista_bus.cpp` records that pinning it away from the core where the UART ISR was installed made frame
+corruption much worse. LVGL runs below it; ISRs are in IRAM. Re-measure the 2400-baud switch latency
+on the P4 (budget ~208 µs; S3 measured ~23 µs), and the checksum-failure rate with LVGL busy.
+
+### 3.4 Home Assistant entities (Tuxedo "Automation" and "Scenes")
+```yaml
+vista_touchscreen:
+  ha_pages:
+    - name: Lights
+      entities:
+        - { entity: light.kitchen,     type: light }      # on/off + brightness slider
+        - { entity: switch.porch,      type: switch }
+        - { entity: lock.front_door,   type: lock }       # confirm before unlock
+        - { entity: cover.garage_door, type: cover }
+        - { entity: climate.downstairs,type: climate }
+        - { entity: scene.goodnight,   type: scene }
+        - { entity: sensor.outdoor_temp, type: sensor }    # read-only tile
+```
+- State via ESPHome API subscriptions (`homeassistant` import); actions via `homeassistant.action`
+  (requires "Allow the device to perform Home Assistant actions" on the device in HA).
+- When the API is disconnected, HA tiles grey out with "Home Assistant unavailable"; alarm screens
+  are unaffected.
+- The touchscreen does **not** republish alarm state to HA (the panel-side ESP32 already does — avoid
+  two sources). It exposes only its own entities: backlight, volume, screen on/off, bus-connected,
+  restart button, firmware/C6 update.
+
+---
+
+## 4. Phases
+
+Each phase ends with something testable on real hardware.
+
+**Phase 0 — Board bring-up (no bus).** Confirm revision; flash ESPHome esp-hosted on the C6; display,
+GT911 touch, backlight PWM, speaker tone, Wi-Fi/API/OTA, `update: esp32_hosted`. Measure 5 V current
+at idle / dimmed / full brightness / loud tone.
+*Exit:* stable 24 h soak, OTA works, current numbers recorded.
+
+**Phase 1 — Bus code copy.** Copy the bus files verbatim from vistaECP-idf into
+`components/vista_touchscreen/`, start `SYNC.md`, add the P4-aware validator and a listen-only
+component that counts received frames. No change to vistaECP-idf.
+*Exit:* touchscreen build compiles; on the board, the bus task starts and the 30 s frame summary shows
+F7/F2/F6 traffic with few checksum failures (nothing transmitted).
+
+**Phase 2 — Passive listener.** Wire the interface to GPIO47/48 and LEDs to GPIO2/3. Receive only:
+decode F7, F2 broadcasts, F8; show a debug page (display lines, lights, beep code, zone map) and drive
+the LEDs. No transmissions. *Exit:* screen and LEDs track the real 6270 through arm/disarm and a fault.
+
+**Phase 3 — Keypad endpoint (Console mode).** Enable address 2 in `*189`; send F6
+key replies; Console page mirroring the 2×16 display; beeps from the F7 code; arm/disarm via
+code + key. *Exit:* full arm/disarm and chime from the touchscreen; entry/exit beeps play.
+
+**Phase 4 — Capture campaign (with the remaining 6270, vistaECP-idf `debug_log` on).** Capture, one
+action at a time: arm Stay / Away / Night / Instant, disarm, chime toggle, bypass + unbypass, each
+event-log filter, each zone-list category (find EJ 3/4/6), panic buttons (monitoring on test!), an
+AC-loss test, and burglary + fire alarms for the higher beep codes. Never enter the real code in a
+capture you keep. *Exit:* updated protocol notes; list of commands safe to send.
+
+**Phase 5 — AUI endpoint.** AUI traffic on the same address. Status poll, zone-name download
+with NVS cache, fault/bypass lists, event log, clock. Then captured commands (disarm, bypass, arming)
+replace the keypad fallback one at a time. *Exit:* panel shows no trouble for the AUI; zone names and
+event log match the 6270.
+
+**Phase 6 — Security screens (Tuxedo layout, 6270 functions).** Top/bottom bars from 2a, Home (status, clock, big Arm/Disarm), Security (Away/Stay/Night/Instant
+with exit countdown), code pad, Zones (live list with names and states), Bypass, Event log, Alarm and
+Fire full-screen takeovers with zone names, Trouble/Check, Panic, Chime, Console, Setup (brightness,
+volume, screen clean, idle timeout, night blanking). Local feedback on tap ("Arming…") before the panel
+confirms. *Exit:* every 6270 function you use day to day works from the new screen.
+
+**Phase 7 — Automation and Scenes (Home Assistant).** Codegen for `ha_pages`, tile types above,
+scene/script buttons, weather on Home, unavailable state, confirmation for locks/garage. *Exit:* control of the chosen entities; graceful behaviour with HA down.
+
+**Phase 8 — Voice and polish.** Pre-recorded clips (status phrases + one per zone name) in flash;
+voice chime ("Front door open"); screensaver/dimming; watchdogs (task WDT, bus-silent alarm on screen);
+power re-measurement during a test alarm; 3D-printed case with speaker back-chamber, LED light pipes,
+reset plunger. *Exit:* install in place of the 6270.
+
+---
+
+## 5. Risks and how they're handled
+
+| Risk | Mitigation |
+|---|---|
+| ESPHome P4 support is young (`mipi_dsi`, `esp32_hosted`, IDF 6) | Phase 0 first; pin ESPHome version; Elecrow's example as baseline |
+| C6 firmware mismatch breaks Wi-Fi | One-time pad flash; keep the esp32_hosted image in step with ESPHome; device works without Wi-Fi |
+| Unknown AUI commands | Capture phase; keypad fallback; never send uncaptured writes |
+| Panel rejects the new AUI, or reports trouble for address 2 while the dev board is unplugged | Watch keypads and the CID/LRR log after enabling address 2 and while the board is off; if supervision trouble appears, disable entry 2 in `*189` whenever the board is off the bus |
+| Bus timing under LVGL load | Pinned high-priority bus task; measure 2400-baud switch on P4 |
+| Power budget during alarm | Firmware caps; measure in Phase 0 and Phase 8 |
+| Codes in logs | Mask in all logging; never persist |
+| Not UL-listed | Accepted for residential use; keep the remaining 6270 |
+
+---
+
+## 6. Open questions for Tim
+
+1. ~~Address~~ Decided: develop on address 2; at the swap, choose between keeping 2 or moving to 5/6.
+2. ~~Shared bus library~~ Decided: copy the bus code and sync fixes by hand; revisit a shared component later.
+3. UI approach in 3.3 (ESPHome `lvgl:` + C++ alarm screens + generated HA pages) — agree?
+4. Which 6270 features do you actually use (messages/voice, panic, multiple partitions, user-code
+   management, automation outputs)? Anything to drop?
+5. Which HA entities / page groupings do you want first?
+6. Board revision once it arrives (V1.x vs V2.0).
