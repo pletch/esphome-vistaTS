@@ -109,9 +109,17 @@ https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Security
 - Left card: large shield badge coloured by state (green ready, orange not ready / exit delay, red
   armed), status word, one detail line, then a short zone list (open, bypassed, alarm memory, or
   "All N zones closed").
-- Right side, disarmed: **Arm Away / Arm Stay / Arm Night** as three large tiles, straight to the code
-  pad (the HA alarm-panel pattern, one tap fewer than the ProSeries options sheet). Below them,
+- Right side, disarmed: one large tile per enabled arm mode (Away / Stay / Night), straight to the
+  code pad (the HA alarm-panel pattern, one tap fewer than the ProSeries options sheet). Below them,
   shortcut tiles: Zones, Events, Console.
+- The modes offered are configurable, so unused ones never appear. Tim's house uses Away and Stay:
+  ```yaml
+  vista_touchscreen:
+    arm_modes: [away, stay]     # any of away, stay, night; default [away, stay, night]
+    instant_modes: [away, stay] # modes that show the Instant switch on the code pad
+  ```
+  The tiles share the row equally (two or three). Instant on Stay = code+7 (Instant); on Away =
+  code+4 (Maximum); Night has no standard instant sequence, so it is off unless Phase 4 finds one.
 - Not ready: the arm tiles dim and an orange bar offers **Bypass & arm** (code pad, then code+600).
 - Rarely used settings stay **off the home screen** so they can't be pressed by accident:
   - **Instant** (no entry delay) is a switch on the code pad, shown only when arming; it resets to
