@@ -1,15 +1,19 @@
-# vistaTS — Plan for a DIY Tuxedo-style Touchscreen on the Elecrow CrowPanel Advanced 7" ESP32-P4
+# vistaTS — Plan for a DIY Vista Touchscreen on the Elecrow CrowPanel Advanced 7" ESP32-P4
 
 Goal: a wall touchscreen that joins the Vista-20P ECP keypad bus the way a Honeywell touchscreen
 does. **Its main job is the alarm system**: it reproduces the security functions of a 6270 without
 depending on Wi-Fi or Home Assistant. Controlling Home Assistant entities is an added capability.
 
-Two references, for two different things:
-- **Screen layout and features: the Honeywell Tuxedo Touch.** Security is the main screen, with an
-  Automation section beside it. The Tuxedo's built-in Z-Wave controller (lights, locks, thermostats,
-  scenes) is the role Home Assistant fills here.
-- **Bus protocol: the 6270s already on the panel.** Every command is captured from them. A Tuxedo
-  command never seen from a 6270 is not sent (no Tuxedo is available to capture from).
+References, each for a different thing:
+- **Screen structure: Honeywell's current ProSeries touchscreen (PROWLTOUCH / PROA7PLUS UI).** Its
+  Security screen is home, and a Menu groups Favorites, Devices, Sensors, Cameras, Scenes, Events,
+  Settings and Tools. Its Z-Wave role (Devices, Favorites, Scenes) is what Home Assistant fills here.
+  It talks Wi-Fi to a ProSeries panel, not ECP, so it is a UI reference only.
+- **Vista-specific features: the Tuxedo Touch,** the last Honeywell touchscreen made for Vista/ECP:
+  Console mode, event-log filters, Show Zones filters, Night-Stay, Voice Chime.
+- **Bus protocol: the 6270s already on the panel.** Every command is captured from them. A command
+  never seen from a 6270 is not sent (no Tuxedo or ProSeries device is available to capture from).
+- All three are functional references only: original look, icons and wording (see Risks).
 
 It replaces one of the two existing 6270s. The `vista_alarm_panel` component (esphome-vistaECP-idf)
 stays on its own ESP32 at the panel and keeps publishing the alarm to Home Assistant.
@@ -91,24 +95,36 @@ uses the keypad-address path for it.
 
 ---
 
-## 2a. Screen template: the Tuxedo Touch
+## 2a. Screen template: ProSeries structure, Vista features
 
-| Tuxedo Touch area | This device | Needs HA? |
+Layout (ProSeries pattern):
+- **Security screen is home**, and where the device returns after the idle timeout. System status on
+  the left (large: Ready / Not Ready / Armed Away / Exit delay 0:45 ...), clock top-right, the arm and
+  disarm actions as big buttons, a status-filtered zone summary underneath.
+- **Panic button bottom-left on most screens**, opening Fire / Police / Medical, each press-and-hold
+  ≥ 2 s (Tuxedo and ProSeries both guard panic this way).
+- **Menu** for everything else. Any alarm, fire or trouble condition takes over the screen whatever page
+  is showing.
+- A small HA-connection indicator in the top bar; HA-backed items grey out when it is down.
+
+| Menu item (ProSeries name) | This device | Needs HA? |
 |---|---|---|
-| Home screen: security status, clock, weather, quick Arm/Disarm | Same; weather from an HA `weather` entity (hidden when HA is down) | Only for weather |
-| Security: arm Away/Stay/Night, disarm, bypass, zone list, event log, panic, chime, console keypad | Same, all from the bus | **No** |
-| Alarm / fire / trouble takeover screens, voice annunciation | Same, from the bus | **No** |
-| Automation: Z-Wave device list (lights, switches, locks, thermostats, shades) | HA entities by type; covers HA's own Z-Wave devices and everything else in HA | Yes |
-| Scenes and schedules (clock or sunrise/sunset timed) | Buttons that trigger HA scenes/scripts; schedules stay in HA automations, not on the device | Yes |
-| IP cameras (up to 4) | Later, optional: HA camera snapshots | Yes |
-| Digital picture frame / multimedia home screen | Out of scope for now; screen saver is a dimmed clock + status | No |
-| Settings: brightness, volume, screen clean, display timeout | Same, stored on the device | No |
-| Web server / Total Connect remote access | Not reproduced: HA and the panel-side ESP32 already cover remote access | — |
+| Security screen: arm Away / Stay / Night, disarm, exit countdown, quick arm | Same, from the bus. Labels follow the Vista panel: **Stay**, not ProSeries' "Home"; Night = Vista Night-Stay | **No** |
+| Sensors (zone list, bypass) | Zone list with names from the AUI download, filters Alarm / Trouble / Fault / Bypassed / Low battery / All (Tuxedo's Show Zones), bypass by ticking zones then entering a code | **No** |
+| Events (activity log) | Panel event log, filters All / System / Alarms / Troubles / Bypasses / Open-Close (Tuxedo's list; each likely one AUI `EJ` category — check in Phase 4) | **No** |
+| Console (Tuxedo only) | Virtual alpha keypad on the device's address | **No** |
+| Alarm / fire / CO / trouble screens, voice annunciation, chime / voice / voice-chime modes | From the bus | **No** |
+| Favorites | Pinned HA entities | Yes |
+| Devices (Z-Wave devices) | HA entities by type: lights, switches, locks, covers, climate; includes HA's Z-Wave devices | Yes |
+| Scenes | Buttons for HA scenes/scripts; schedules stay in HA automations | Yes |
+| Cameras | Later, optional: HA camera snapshots | Yes |
+| Weather on the Security screen | Optional, HA `weather` entity, hidden when HA is down | Yes |
+| Settings | Brightness, volume, chime mode, backlight-off / return-to-home timeouts, clean screen (touch off 30 s) | No |
+| Tools | System info (firmware, MAC, bus address, panel model/version from AUI), bus diagnostics (frame counts, checksum failures), reboot | No |
+| Not reproduced | User-code management (stays on the panel's keypads), Wi-Fi/Alexa setup, Bluetooth disarm, web/remote access (HA and the panel-side ESP32 cover it) | — |
 
-Navigation: a persistent top bar (security status, Ready/Armed, clock, HA-connection indicator) and
-a bottom bar with **Security · Automation · Scenes · Settings**. Security is the default and the
-screen the device returns to after the idle timeout. Any alarm, fire or trouble condition takes over
-the screen whatever page is showing.
+LEDs: green Ready, red Armed (Phase 2), plus an optional yellow "message/trouble" LED as on the Tuxedo
+(spare J7 GPIO4).
 
 ---
 
@@ -259,7 +275,7 @@ with NVS cache, fault/bypass lists, event log, clock. Then captured commands (di
 replace the keypad fallback one at a time. *Exit:* panel shows no trouble for the AUI; zone names and
 event log match the 6270.
 
-**Phase 6 — Security screens (Tuxedo layout, 6270 functions).** Top/bottom bars from 2a, Home (status, clock, big Arm/Disarm), Security (Away/Stay/Night/Instant
+**Phase 6 — Security screens (ProSeries structure, 6270 functions).** Layout from 2a: Security home (status, clock, big Arm/Disarm), Menu, Security (Away/Stay/Night/Instant
 with exit countdown), code pad, Zones (live list with names and states), Bypass, Event log, Alarm and
 Fire full-screen takeovers with zone names, Trouble/Check, Panic, Chime, Console, Setup (brightness,
 volume, screen clean, idle timeout, night blanking). Local feedback on tap ("Arming…") before the panel
@@ -287,6 +303,7 @@ reset plunger. *Exit:* install in place of the 6270.
 | Power budget during alarm | Firmware caps; measure in Phase 0 and Phase 8 |
 | Codes in logs | Mask in all logging; never persist |
 | Not UL-listed | Accepted for residential use; keep the remaining 6270 |
+| Honeywell / Resideo intellectual property | Tuxedo and 6270 are functional references only. Use original icons, artwork, colors and wording; never copy screenshots, graphics or manual text. Use no Honeywell/Resideo/Tuxedo names or logos on the device, its UI, or a product name; describe it only as "compatible with Vista panels". Distribute no Honeywell firmware or documents. Personal use, not sold |
 
 ---
 
