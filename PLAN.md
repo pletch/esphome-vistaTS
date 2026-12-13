@@ -137,6 +137,20 @@ Away = code+2, Stay = code+3, Night-Stay = code+33, Instant (the pad switch) = c
 panel's quick arm, `#`+key and no code pad. Silent exit and restart timer only if Phase 4 finds a
 panel-supported way; otherwise those controls are hidden.
 
+### Active partition (Security, Zones, Console)
+- Every alarm page shows the active partition as a chip beside the page title ("Partition 1 · House",
+  names from YAML). Tapping it lists each partition with a status dot and its state (green ready,
+  orange not ready / arming, red armed or alarm); picking one switches the page. The screen returns
+  to its home partition after 2 minutes, as on the ProSeries.
+- Commands go to the chosen partition and need a code valid there; Zones shows only that partition's
+  zones; Console keys go to it.
+- Config sketch: `partitions: [{number: 1, name: House}, {number: 2, name: Workshop}]`; the first is
+  home. With one partition the chip is still shown (no arrow), so the page always says which it is.
+- Vista: the touchscreen's address belongs to one partition (`*190`-`*196`). Status for others comes
+  from F8 `5A 03` (all partitions) and AUI status; commands for another partition go by the keypad
+  GOTO sequence (code + * + partition number) or an AUI partition field, whichever Phase 4 confirms.
+  An alarm on any partition takes over the screen whichever partition is active.
+
 ### Alarm, fire, CO, panic (p. 11–14)
 - Alarm takeover: full red screen with alarm type and the zone ("Intrusion Alarm · Front Door") on
   the left, code pad on the right ("Enter code to silence"). After disarm, an "alarm cancelled"
