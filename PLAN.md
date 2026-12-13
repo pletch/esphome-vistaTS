@@ -95,36 +95,91 @@ uses the keypad-address path for it.
 
 ---
 
-## 2a. Screen template: ProSeries structure, Vista features
+## 2a. Screen design: ProSeries patterns, Vista functions
 
-Layout (ProSeries pattern):
-- **Security screen is home**, and where the device returns after the idle timeout. System status on
-  the left (large: Ready / Not Ready / Armed Away / Exit delay 0:45 ...), clock top-right, the arm and
-  disarm actions as big buttons, a status-filtered zone summary underneath.
-- **Panic button bottom-left on most screens**, opening Fire / Police / Medical, each press-and-hold
-  ≥ 2 s (Tuxedo and ProSeries both guard panic this way).
-- **Menu** for everything else. Any alarm, fire or trouble condition takes over the screen whatever page
-  is showing.
-- A small HA-connection indicator in the top bar; HA-backed items grey out when it is down.
+Reference: PROA7/PROA7PLUS User Guide 800-25080A (local copy `Pro-A7-User-Manual.pdf`, git-ignored),
+whose screens the PROWLTOUCH shares. Book page n = PDF page n+8. We follow its **structure and
+behaviour**; the artwork (shield glyphs, icons, colours, wording) is our own.
 
-| Menu item (ProSeries name) | This device | Needs HA? |
-|---|---|---|
-| Security screen: arm Away / Stay / Night, disarm, exit countdown, quick arm | Same, from the bus. Labels follow the Vista panel: **Stay**, not ProSeries' "Home"; Night = Vista Night-Stay | **No** |
-| Sensors (zone list, bypass) | Zone list with names from the AUI download, filters Alarm / Trouble / Fault / Bypassed / Low battery / All (Tuxedo's Show Zones), bypass by ticking zones then entering a code | **No** |
-| Events (activity log) | Panel event log, filters All / System / Alarms / Troubles / Bypasses / Open-Close (Tuxedo's list; each likely one AUI `EJ` category — check in Phase 4) | **No** |
-| Console (Tuxedo only) | Virtual alpha keypad on the device's address | **No** |
-| Alarm / fire / CO / trouble screens, voice annunciation, chime / voice / voice-chime modes | From the bus | **No** |
-| Favorites | Pinned HA entities | Yes |
-| Devices (Z-Wave devices) | HA entities by type: lights, switches, locks, covers, climate; includes HA's Z-Wave devices | Yes |
-| Scenes | Buttons for HA scenes/scripts; schedules stay in HA automations | Yes |
-| Cameras | Later, optional: HA camera snapshots | Yes |
-| Weather on the Security screen | Optional, HA `weather` entity, hidden when HA is down | Yes |
-| Settings | Brightness, volume, chime mode, backlight-off / return-to-home timeouts, clean screen (touch off 30 s) | No |
-| Tools | System info (firmware, MAC, bus address, panel model/version from AUI), bus diagnostics (frame counts, checksum failures), reboot | No |
-| Not reproduced | User-code management (stays on the panel's keypads), Wi-Fi/Alexa setup, Bluetooth disarm, web/remote access (HA and the panel-side ESP32 cover it) | — |
+### Security home screen (manual p. 3, 7)
+- Top bar: weather top-left (optional, HA), clock top-right (from the panel), a pull-down tab at
+  top-centre for quick Display & Audio settings.
+- Left half: one large status symbol and a status line, coloured by state, with the first problem
+  under it ("Front Window Open", "Garage Door Bypassed"). Neutral = disarmed and ready; orange = not
+  ready; red = armed (symbol shows the mode); red full-screen = alarm.
+- Right half: **one context action**, not a grid of buttons:
+  - Ready → **Arm**
+  - Not ready → **Bypass & Arm** plus **Check Zones**
+  - Exit delay → full-screen countdown (below)
+  - Armed → **Disarm** (and **Quick Exit** if the panel allows it)
+- Bottom bar: panic keys bottom-left on (nearly) every screen, Menu in the centre, an Alerts pill
+  and a trouble indicator bottom-right.
 
-LEDs: green Ready, red Armed (Phase 2), plus an optional yellow "message/trouble" LED as on the Tuxedo
-(spare J7 GPIO4).
+### Arming flow (p. 9)
+1. Arm → an options sheet: **Away / Stay / Night** buttons, plus toggles for **Entry delay**
+   (off = Instant) and **Silent exit**.
+2. Code pad (skipped when the panel has quick arm enabled).
+3. Full-screen exit countdown: mode, large seconds remaining, **Cancel** (code pad → disarm) and
+   **Restart timer** where the panel supports it.
+4. Armed home screen with **Disarm**.
+
+Vista mapping (keypad path until Phase 4 captures the AUI commands), as `CommandWriter` sends them:
+Away = code+2, Stay = code+3, Night-Stay = code+33, Instant = code+7, disarm/cancel = code+1; with the
+panel's quick arm, `#`+key and no code pad. Silent exit and restart timer only if Phase 4 finds a
+panel-supported way; otherwise those controls are hidden.
+
+### Alarm, fire, CO, panic (p. 11–14)
+- Alarm takeover: full red screen with alarm type and the zone ("Intrusion Alarm · Front Door") on
+  the left, code pad on the right ("Enter code to silence"). After disarm, an "alarm cancelled"
+  confirmation with **OK**. The panel decides cancel/report; the screen only shows what it says.
+- Fire: Temporal-3 tone alternating with voice; CO: Temporal-4. Both shown until silenced and cleared.
+- Panic: bottom-left keys open an Emergency sheet with **Fire / Police / Medical** (and Silent if
+  programmed) tiles; each is press-and-hold. Then a red emergency screen with **Clear alarm** → code pad.
+  Vista mapping: the panel's A/B/C panic keys (keypad codes 0x1C–0x1E) or key pairs, per Phase 4.
+
+### Alerts / troubles (p. 15)
+- A red pill bottom-right shows the newest trouble and a count; the keypad beeps until acknowledged.
+- Alerts screen: **Active issues** and **Resolved issues**, with **Clear** (code pad).
+- Vista sources: F7 CHECK / AC LOSS / LO BAT / comm-failure text, AUI condition codes, F8. Acknowledge =
+  code + OFF, as on a Vista keypad. Beeping follows the panel's beep code, never a local timer alone.
+
+### Zones ("Sensors", p. 5, 8, 10)
+- List grouped **Problem zones** then **Normal**, each with name, state and a checkbox at the far right;
+  **Select all**, **Bypass selected** (→ code pad), filter by status / name / type. Fire, heat and CO
+  zones are not bypassable.
+- Vista: names/types from the AUI zone download. Bypass all faulted = code+600 (`CommandWriter::
+  quick_bypass`); per-zone bypass follows the 6270's AUI bypass command once Phase 4 confirms its
+  framing (the keypad path is code+6 then the zone, to be verified on the panel). Bypasses clear on
+  disarm, which the panel does itself.
+
+### Events (p. 16)
+- Code pad, then a list newest-first with date headers and a type icon per entry; a filter menu.
+- Vista: the AUI event log (100 entries), filters from the Tuxedo list (All / System / Alarms /
+  Troubles / Bypasses / Open-Close), each expected to be an `EJ` category.
+
+### Menu (p. 4)
+A side drawer: **Favorites, Devices, Zones, Cameras, Scenes, Events, Settings, Tools**, plus
+**Console** (Vista-only, from the Tuxedo).
+
+### Devices, Favorites, Scenes — Home Assistant (p. 25–26)
+- Devices: one list, filterable by type (switch, dimmer, lock, thermostat, cover), each row with
+  an inline control (toggle, slider, ± set-point); tap the name for a full-screen control with a large
+  state icon. Star to add to Favorites (max ~5). Favorites is the first Menu item.
+- Scenes: a list with a **Run** button per scene (HA scenes/scripts). Editing stays in HA.
+- Thermostat full screen: large current temperature, set-point with up/down, mode and fan.
+
+### Display & audio, screensaver, clean screen (p. 10, 29)
+- Pull-down sheet: **Voice** and **Chime** toggles, brightness and volume sliders, **Clean screen**.
+  Volume affects voice/chime/alerts only; **alarm sounds are fixed and ignore it**.
+- Clean screen: touch off with a 30 s countdown.
+- Screensaver after 5 min idle: time, date, security status, optional weather/thermostat; panic keys
+  stay available. Any alarm or entry delay wakes the screen.
+
+### LEDs (p. 3)
+ProSeries uses one multi-colour status LED: green = ready; red = armed; flashing red = alarm or alarm
+memory; amber = trouble; flashing green/amber = device trouble (armable / not armable). A **bi-colour
+red/green LED** on the two planned pins (GPIO2/3) reproduces that, with amber as both on. A separate
+power LED is optional (spare J7 GPIO4).
 
 ---
 
