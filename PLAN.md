@@ -101,30 +101,31 @@ Reference: PROA7/PROA7PLUS User Guide 800-25080A (local copy `Pro-A7-User-Manual
 whose screens the PROWLTOUCH shares. Book page n = PDF page n+8. We follow its **structure and
 behaviour**; the artwork (shield glyphs, icons, colours, wording) is our own.
 
-### Security home screen (manual p. 3, 7)
-- Top bar: weather top-left (optional, HA), clock top-right (from the panel), a pull-down tab at
-  top-centre for quick Display & Audio settings.
-- Left half: one large status symbol and a status line, coloured by state, with the first problem
-  under it ("Front Window Open", "Garage Door Bypassed"). Neutral = disarmed and ready; orange = not
-  ready; red = armed (symbol shows the mode); red full-screen = alarm.
-- Right half: **one context action**, not a grid of buttons:
-  - Ready → **Arm**
-  - Not ready → **Bypass & Arm** plus **Check Zones**
-  - Exit delay → full-screen countdown (below)
-  - Armed → **Disarm** (and **Quick Exit** if the panel allows it)
-- Bottom bar: panic keys bottom-left on (nearly) every screen, Menu in the centre, an Alerts pill
-  and a trouble indicator bottom-right.
-
-### Arming flow (p. 9)
-1. Arm → an options sheet: **Away / Stay / Night** buttons, plus toggles for **Entry delay**
-   (off = Instant) and **Silent exit**.
-2. Code pad (skipped when the panel has quick arm enabled).
-3. Full-screen exit countdown: mode, large seconds remaining, **Cancel** (code pad → disarm) and
-   **Restart timer** where the panel supports it.
-4. Armed home screen with **Disarm**.
+### Security home screen (tile style; manual p. 3, 7, 9 for behaviour)
+Same Home Assistant tile look as the device pages. Mock-up approved by Tim on 2026-12-13:
+https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Security
+- Header: weather left (optional, HA), "Security" centred, connection dots for **Panel** and **HA**, and
+  the clock (from the panel) on the right. Bottom bar and panic keys as on every page.
+- Left card: large shield badge coloured by state (green ready, orange not ready / exit delay, red
+  armed), status word, one detail line, then a short zone list (open, bypassed, alarm memory, or
+  "All N zones closed").
+- Right side, disarmed: **Arm Away / Arm Stay / Arm Night** as three large tiles, straight to the code
+  pad (the HA alarm-panel pattern, one tap fewer than the ProSeries options sheet). Below them,
+  shortcut tiles: Zones, Events, Console.
+- Not ready: the arm tiles dim and an orange bar offers **Bypass & arm** (code pad, then code+600).
+- Rarely used settings stay **off the home screen** so they can't be pressed by accident:
+  - **Instant** (no entry delay) is a switch on the code pad, shown only when arming; it resets to
+    off on every arm.
+  - **Chime** is in the Display & audio sheet (and Settings).
+- Code pad: replaces the right side; its title says what the code does (arm Stay, bypass 2 zones,
+  disarm, cancel arming); four dots; 3x4 keys; Cancel.
+- Exit delay: large countdown of the panel's remaining seconds, **Cancel arming** (code pad, then disarm).
+- Armed: red shield, a large **Disarm** tile.
+- Alarm: the whole screen goes red (see below) with the code pad and no Cancel; after silencing, the
+  home card shows the alarm memory.
 
 Vista mapping (keypad path until Phase 4 captures the AUI commands), as `CommandWriter` sends them:
-Away = code+2, Stay = code+3, Night-Stay = code+33, Instant = code+7, disarm/cancel = code+1; with the
+Away = code+2, Stay = code+3, Night-Stay = code+33, Instant (the pad switch) = code+7, disarm/cancel = code+1; with the
 panel's quick arm, `#`+key and no code pad. Silent exit and restart timer only if Phase 4 finds a
 panel-supported way; otherwise those controls are hidden.
 
