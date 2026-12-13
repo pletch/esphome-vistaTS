@@ -62,8 +62,9 @@ touchscreen at address 6).
 
 **Address plan:**
 - **Development: address 2.** Both 6270s (5, 6) stay in service until the final swap. Address 2 was
-  Total Connect's (no subscription) and is currently disabled in `*189`. Before Phase 3, set the second
-  `*189` entry to the partition the screen will control (1), then exit with `*99`. Address 1 stays the
+  Total Connect's (no subscription) and is currently disabled in `*189`. Before Phase 3, enable the second
+  `*189` entry (value 1; what the value means beyond enabling, e.g. the console partition, is to be
+  verified), then exit with `*99`. Address 1 stays the
   panel-side ESP32's `aui_addr`.
 - **Final swap:** either keep the screen on 2 and set the retired 6270's `*189` entry to 0, or move the
   screen to the retired unit's address (5 or 6) and set entry 2 back to 0. Either way, only one device
@@ -146,10 +147,15 @@ panel-supported way; otherwise those controls are hidden.
   zones; Console keys go to it.
 - Config sketch: `partitions: [{number: 1, name: House}, {number: 2, name: Workshop}]`; the first is
   home. With one partition the chip is still shown (no arrow), so the page always says which it is.
-- Vista: the touchscreen's address belongs to one partition (`*190`-`*196`). Status for others comes
-  from F8 `5A 03` (all partitions) and AUI status; commands for another partition go by the keypad
-  GOTO sequence (code + * + partition number) or an AUI partition field, whichever Phase 4 confirms.
-  An alarm on any partition takes over the screen whichever partition is active.
+- Vista: AUI devices are **not dedicated to a partition** the way keypads are (`*190`-`*196`). The AUI
+  protocol names the partition in each request (`EI=p` in the zone-name, zone-list and event-log
+  queries; `EI=0` = all, as captured), so the screen reads and commands any partition. F8 `5A 03` also
+  carries every partition's status. Phase 4 confirms the partition field in the arm/disarm commands.
+- Console mode is the exception: its keys are plain F6 replies at the screen's address, so they act
+  on whatever partition the panel gives that address (to verify: probably the `*189` value), and
+  reaching another needs the keypad GOTO (code + * + partition). Console shows that partition and
+  disables the chip until this is verified.
+- An alarm on any partition takes over the screen whichever partition is active.
 
 ### Alarm, fire, CO, panic (p. 11–14)
 - Alarm takeover: full red screen with alarm type and the zone ("Intrusion Alarm · Front Door") on
