@@ -161,12 +161,21 @@ panel-supported way; otherwise those controls are hidden.
 A side drawer: **Favorites, Devices, Zones, Cameras, Scenes, Events, Settings, Tools**, plus
 **Console** (Vista-only, from the Tuxedo).
 
-### Devices, Favorites, Scenes — Home Assistant (p. 25–26)
-- Devices: one list, filterable by type (switch, dimmer, lock, thermostat, cover), each row with
-  an inline control (toggle, slider, ± set-point); tap the name for a full-screen control with a large
-  state icon. Star to add to Favorites (max ~5). Favorites is the first Menu item.
-- Scenes: a list with a **Run** button per scene (HA scenes/scripts). Editing stays in HA.
-- Thermostat full screen: large current temperature, set-point with up/down, mode and fan.
+### Devices, Favorites, Scenes — Home Assistant (tile style, not ProSeries)
+The Home Assistant pages follow Home Assistant's own tile-card look rather than the ProSeries lists.
+Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW
+- Dark background; rounded tiles on a 4-column grid (about 239×128 px at 1024×600). Each tile has a
+  round coloured icon badge (tap = toggle), the name, and its state line. The badge is tinted when the
+  entity is on (amber light, green locked, orange open/unlocked, heat/cool colours on the thermostat).
+- Each tile has its own inline control: a brightness bar for lights, Lock/Unlock or Open/Close for locks
+  and covers, Open/Close for shades. The thermostat is a double-width tile with Heat/Cool/Off chips and a
+  ± set-point. Sensors and scenes are short tiles (one tap runs a scene).
+- Area chips across the top filter the tiles (Home Assistant areas); Favorites is the same grid.
+- Every page keeps the alarm parts: a status chip in the header (tap → Security), panic keys
+  bottom-left, a bottom bar (Security / Favorites / Devices / Zones / Menu), and a connection dot for HA.
+- HA down: tiles turn grey with "Unavailable"; the alarm parts keep working.
+- LVGL: `obj` tiles with radius, `slider`, `button`, labels, and icons from Material Design Icons
+  compiled as an ESPHome font (the set Home Assistant uses).
 
 ### Display & audio, screensaver, clean screen (p. 10, 29)
 - Pull-down sheet: **Voice** and **Chime** toggles, brightness and volume sliders, **Clean screen**.
