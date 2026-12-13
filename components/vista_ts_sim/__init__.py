@@ -1,0 +1,45 @@
+"""A pretend Vista panel that drives the touchscreen UI.
+
+On the desktop (host platform) it stands in for the panel. On the P4 it is a bring-up aid only:
+it lets the screens and touch be checked before the bus backend exists, and the header shows
+"Demo" so it can't be mistaken for the real panel.
+"""
+
+import esphome.codegen as cg
+from esphome.components.vista_ts_ui import AlarmBackend
+import esphome.config_validation as cv
+from esphome.const import CONF_ID
+
+CODEOWNERS = ["@pletch"]
+
+CONF_BYPASS_INDIVIDUALLY = "bypass_individually"
+CONF_HA_CONNECTED = "ha_connected"
+CONF_SCENARIO = "scenario"
+CONF_DEMO = "demo"
+
+SCENARIOS = ["ready", "not_ready", "exit", "armed", "alarm", "trouble"]
+
+vista_ts_sim_ns = cg.esphome_ns.namespace("vista_ts_sim")
+VistaTsSim = vista_ts_sim_ns.class_("VistaTsSim", cg.Component, AlarmBackend)
+
+CONFIG_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.GenerateID(): cv.declare_id(VistaTsSim),
+            # The real bus backend can't do this until Phase 4 captures the command.
+            cv.Optional(CONF_BYPASS_INDIVIDUALLY, default=True): cv.boolean,
+            cv.Optional(CONF_HA_CONNECTED, default=True): cv.boolean,
+            cv.Optional(CONF_SCENARIO, default="not_ready"): cv.one_of(*SCENARIOS, lower=True),
+            cv.Optional(CONF_DEMO, default=False): cv.boolean,
+        }
+    ).extend(cv.COMPONENT_SCHEMA),
+)
+
+
+async def to_code(config):
+    var = cg.new_Pvariable(config[CONF_ID])
+    await cg.register_component(var, config)
+    cg.add(var.set_bypass_individually(config[CONF_BYPASS_INDIVIDUALLY]))
+    cg.add(var.set_ha_connected(config[CONF_HA_CONNECTED]))
+    cg.add(var.set_initial_scenario(config[CONF_SCENARIO]))
+    cg.add(var.set_demo(config[CONF_DEMO]))

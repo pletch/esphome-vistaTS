@@ -323,6 +323,18 @@ by the component (alarm screens are logic-heavy and must work with no HA), and *
 from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only would get unwieldy for
 ~15 alarm screens; pure ESP-IDF LVGL would lose ESPHome's API, OTA and HA integration.
 
+**As built (Dec 2026):**
+- `components/vista_ts_ui/`: the alarm screens (Security, Zones, Console, header, bottom bar, code
+  pads, partition menu) in C++ on LVGL 9, plus `alarm_model.h`: the platform-neutral model and the
+  `AlarmBackend` interface (arm, disarm, bypass, console key, panic). No ESP-IDF dependency.
+- `components/vista_ts_sim/`: a pretend panel implementing `AlarmBackend`. On the desktop it drives
+  the simulator; on the P4 it is a bring-up stand-in with "Demo" in the header. Phase 2 makes
+  vista_touchscreen the backend and drops it from the device config.
+- `ui/fonts.yaml`: Roboto, VT323 and Material Design Icons glyphs, shared by device and simulator.
+- `sim/`: the same screens on the desktop with ESPHome's host platform and SDL display.
+  `vista-ts-sim.yaml` opens a window (mouse = touch); `vista-ts-shots.yaml` runs headless, taps
+  through a script and saves a screenshot of every state (no display needed, usable in CI).
+
 Performance targets: touch feedback <50 ms, page change <100 ms (P4 PPA/2D helps), bus task never
 delayed by rendering. The bus task runs at the highest priority and is **deliberately not pinned**:
 `vista_bus.cpp` records that pinning it away from the core where the UART ISR was installed made frame

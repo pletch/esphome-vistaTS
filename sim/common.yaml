@@ -1,0 +1,40 @@
+# Shared by the two desktop simulator configs. The screens are the same C++ the P4 runs;
+# vista_ts_sim stands in for the panel.
+
+host:
+
+logger:
+  level: DEBUG
+  logs:
+    lvgl: WARN
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components: [vista_ts_ui, vista_ts_sim]
+
+packages:
+  fonts: !include ../ui/fonts.yaml
+
+lvgl:
+  displays: screen
+  buffer_size: 100%
+  # One empty page for vista_ts_ui to build on (without it LVGL adds a demo page).
+  pages:
+    - id: ts_page
+      bg_color: 0x111318
+
+vista_ts_sim:
+  id: sim
+
+vista_ts_ui:
+  id: ui
+  backend: sim
+  partitions:
+    - number: 1
+      name: House
+    - number: 2
+      name: Workshop
+  arm_modes: [away, stay]       # Tim's house; add night to see three tiles
+  instant_modes: [away, stay]

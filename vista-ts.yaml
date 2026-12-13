@@ -1,8 +1,9 @@
 # esphome-vistaTS: 6270-class touchscreen for a Vista-20P, on the Elecrow
 # CrowPanel Advanced 7" ESP32-P4 (DHE04107D).
 #
-# Phase 1: bus bring-up, listen only.  Display, touch, audio and the LEDs
-# come in later phases (see PLAN.md).
+# Phase 0/1: display, touch and backlight, plus the bus component listening only.
+# The screens run on a simulated panel ("Demo" in the header) until Phase 2 gives
+# vista_touchscreen the backend role.  Audio and the LEDs come later (PLAN.md).
 #
 # The alarm functions must keep working with Home Assistant or Wi-Fi down.
 # ESPHome's defaults reboot the device after 15 minutes without either
@@ -14,7 +15,10 @@ substitutions:
 
 external_components:
   - source: components
-    components: [vista_touchscreen]
+    components: [vista_touchscreen, vista_ts_ui, vista_ts_sim]
+
+packages:
+  fonts: !include ui/fonts.yaml
 
 esphome:
   name: ${name}
@@ -81,3 +85,73 @@ vista_touchscreen:
   # (Phase 3).  Listening needs no address.
   address: 2
   debug_log: false
+
+# ---- Display, touch, backlight (pins from Elecrow's example for this board) ----
+
+i2c:
+  - id: touch_i2c
+    sda: GPIO45   # shared with the board's I2C header: leave that header unused
+    scl: GPIO46
+    frequency: 400kHz
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: touch_i2c
+    reset_pin: GPIO40
+    interrupt_pin: GPIO42
+
+display:
+  - platform: mipi_dsi
+    id: screen
+    model: WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B
+    reset_pin: GPIO41
+    update_interval: never
+    auto_clear_enabled: false
+    dimensions:
+      width: 1024
+      height: 600
+    color_order: RGB
+    color_depth: 16
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO31
+    # Power budget (PLAN.md): cap the backlight at about 70% so the board stays
+    # within what the 12 V supply should carry for it.
+    max_power: 0.7
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Backlight
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 250ms
+
+lvgl:
+  displays: screen
+  touchscreens: touch
+  # One empty page for vista_ts_ui to build on.
+  pages:
+    - id: ts_page
+      bg_color: 0x111318
+
+# ---- Screens ----
+
+# Bring-up only: a pretend panel so the screens and touch can be checked on day one.
+# Phase 2 replaces `backend: demo_panel` with the vista_touchscreen component.
+vista_ts_sim:
+  id: demo_panel
+  demo: true
+  ha_connected: false
+
+vista_ts_ui:
+  id: ui
+  backend: demo_panel
+  partitions:
+    - number: 1
+      name: House
+  arm_modes: [away, stay]
+  instant_modes: [away, stay]

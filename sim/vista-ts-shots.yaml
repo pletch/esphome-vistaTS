@@ -1,0 +1,85 @@
+# Headless simulator: steps through the scenarios, taps the screen as a finger would, saves a
+# screenshot (BMP) of each state, then exits. No display needed.
+#   ESPHOME_SNAPSHOT_DIR=/some/dir esphome run sim/vista-ts-shots.yaml --no-logs
+# Tap coordinates follow the 1024x600 layout in components/vista_ts_ui/vista_ts_ui.cpp.
+
+esphome:
+  name: vista-ts-shots
+  on_boot:
+    priority: -100
+    then:
+      - delay: 500ms
+      - script.execute: shots
+
+packages:
+  common: !include common.yaml
+
+display:
+  - platform: sdl
+    id: screen
+    headless: true
+    auto_clear_enabled: false
+    update_interval: never
+    dimensions:
+      width: 1024
+      height: 600
+
+script:
+  - id: snap
+    parameters:
+      name: string
+    then:
+      - delay: 400ms
+      - snapshot.take:
+          id: screen
+          filename: !lambda return name + ".bmp";
+  - id: shots
+    then:
+      # Security page in each state.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "01-security-not-ready" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "02-security-ready" }
+      - script.wait: snap
+      # Arm Stay: tile, then the Instant switch on the pad.
+      - lambda: id(ui).tap(888, 180);
+      - script.execute: { id: snap, name: "03-security-arm-pad" }
+      - script.wait: snap
+      - lambda: id(ui).tap(890, 166);
+      - script.execute: { id: snap, name: "04-security-arm-pad-instant" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "05-security-exit-delay" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("armed"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "06-security-armed" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("alarm");
+      - script.execute: { id: snap, name: "07-security-alarm" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "08-security-after-alarm" }
+      - script.wait: snap
+      # Zones: select the garage door, then bypass.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("zones");
+      - script.execute: { id: snap, name: "09-zones" }
+      - script.wait: snap
+      - lambda: id(ui).tap(130, 176);
+      - script.execute: { id: snap, name: "10-zones-selected" }
+      - script.wait: snap
+      - lambda: id(ui).tap(940, 496);
+      - script.execute: { id: snap, name: "11-zones-pad" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "12-zones-bypassed" }
+      - script.wait: snap
+      # Console.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("console");
+      - script.execute: { id: snap, name: "13-console" }
+      - script.wait: snap
+      # Partition menu.
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("security"); id(ui).tap(550, 26);
+      - script.execute: { id: snap, name: "14-partition-menu" }
+      - script.wait: snap
+      - lambda: exit(0);

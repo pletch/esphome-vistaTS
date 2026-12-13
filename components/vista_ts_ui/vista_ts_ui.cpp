@@ -1,0 +1,1442 @@
+#include "vista_ts_ui.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "esphome/core/log.h"
+
+namespace esphome {
+namespace vista_ts_ui {
+
+static const char *const TAG = "vista_ts_ui";
+
+// ---- Palette (dark, Home Assistant tile style; PLAN.md section 2a) ----
+static constexpr uint32_t C_BG = 0x111318, C_CARD = 0x1c1f26, C_CTRL = 0x2a2e37, C_LINE = 0x23262e, C_FOOT = 0x15171c,
+                          C_TEXT = 0xe8eaed, C_MUTED = 0x9aa0a8, C_SOFT = 0xc4c7cc, C_SEL_BG = 0x0d3a52,
+                          C_SEL_FG = 0x81d4fa, C_TAB = 0xaeb3ba, C_BORDER = 0x30343d, C_GREEN = 0x66bb6a,
+                          C_GREEN_FG = 0x81c784, C_ORANGE = 0xffb74d, C_ORANGE_FG = 0xffcc80, C_RED = 0xef5350,
+                          C_RED_FG = 0xef9a9a, C_RED_TITLE = 0xffcdd2, C_BLUE = 0x64b5f6, C_DIM = 0x5f6368;
+// Alarm takeover.
+static constexpr uint32_t A_PAGE = 0x3a0d0d, A_CARD = 0x5a1616, A_HEAD = 0xb71c1c, A_FOOT = 0x2a0a0a, A_LINE = 0x6d2424,
+                          A_KEY = 0x7a2222;
+
+// ---- Material Design Icons codepoints (see ui/fonts.yaml) ----
+static constexpr uint32_t I_SHIELD_CHECK = 0xF0565, I_SHIELD_ALERT = 0xF0ECC, I_SHIELD_LOCK = 0xF099D,
+                          I_SHIELD = 0xF0499, I_HOME = 0xF02DE, I_NIGHT = 0xF0594, I_EXIT = 0xF0A48, I_DOOR = 0xF081A,
+                          I_WINDOW = 0xF11DB, I_MOTION = 0xF0D91, I_GLASS = 0xF1873, I_SMOKE = 0xF0392, I_CO = 0xF12FE,
+                          I_LOCK = 0xF033E, I_UNLOCK = 0xF0FC6, I_FIRE = 0xF0238, I_POLICE = 0xF1167,
+                          I_MEDICAL = 0xF06EF, I_STAR = 0xF04CE, I_DASH = 0xF056E, I_MENU = 0xF035C,
+                          I_BACKSPACE = 0xF0B5C, I_DOWN = 0xF0140, I_LEFT = 0xF0141, I_LIST = 0xF0279,
+                          I_KEYBOARD = 0xF030C, I_CHECK = 0xF012C, I_ALERT = 0xF0028, I_ZONES = 0xF0FE6;
+
+// ---- Geometry: 1024x600, header 52, footer 60, content inset 16/14 ----
+static constexpr int32_t W = 1024, H = 600, HEAD_H = 52, FOOT_H = 60, PAD_X = 16, PAD_Y = 14, GAP = 12;
+static constexpr int32_t TOP = HEAD_H + PAD_Y;                      // 66
+static constexpr int32_t BODY_H = H - HEAD_H - FOOT_H - 2 * PAD_Y;  // 460
+static constexpr int32_t COL_W = (W - 2 * PAD_X - GAP) / 2;         // 490
+static constexpr int32_t RIGHT_X = PAD_X + COL_W + GAP;             // 518
+
+static std::string utf8(uint32_t cp) {
+  std::string s;
+  if (cp < 0x80) {
+    s += static_cast<char>(cp);
+  } else if (cp < 0x800) {
+    s += static_cast<char>(0xC0 | (cp >> 6));
+    s += static_cast<char>(0x80 | (cp & 0x3F));
+  } else if (cp < 0x10000) {
+    s += static_cast<char>(0xE0 | (cp >> 12));
+    s += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    s += static_cast<char>(0x80 | (cp & 0x3F));
+  } else {
+    s += static_cast<char>(0xF0 | (cp >> 18));
+    s += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+    s += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    s += static_cast<char>(0x80 | (cp & 0x3F));
+  }
+  return s;
+}
+
+static void show(lv_obj_t *obj, bool visible) { lv_obj_set_hidden(obj, !visible); }
+static void set_bg(lv_obj_t *obj, uint32_t color) { lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0); }
+static void set_fg(lv_obj_t *obj, uint32_t color) { lv_obj_set_style_text_color(obj, lv_color_hex(color), 0); }
+static void set_text(lv_obj_t *label, const std::string &str) { lv_label_set_text(label, str.c_str()); }
+static void set_icon(lv_obj_t *label, uint32_t cp) { lv_label_set_text(label, utf8(cp).c_str()); }
+static void center_in(lv_obj_t *obj) { lv_obj_align(obj, LV_ALIGN_CENTER, 0, 0); }
+
+static uint32_t zone_icon(ZoneType t) {
+  switch (t) {
+    case ZoneType::DOOR:
+      return I_DOOR;
+    case ZoneType::WINDOW:
+      return I_WINDOW;
+    case ZoneType::MOTION:
+      return I_MOTION;
+    case ZoneType::GLASS:
+      return I_GLASS;
+    case ZoneType::SMOKE:
+      return I_SMOKE;
+    case ZoneType::CO:
+      return I_CO;
+    default:
+      return I_SHIELD;
+  }
+}
+
+// ======================================================================================
+// Helpers
+// ======================================================================================
+
+const lv_font_t *VistaTsUi::font(FontRole role) const {
+  auto *f = this->fonts_[static_cast<size_t>(role)];
+  return f != nullptr ? f->get_lv_font() : LV_FONT_DEFAULT;
+}
+
+lv_obj_t *VistaTsUi::box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, int32_t radius) {
+  lv_obj_t *o = lv_obj_create(parent);
+  lv_obj_remove_style_all(o);
+  lv_obj_set_scrollable(o, false);
+  lv_obj_set_clickable(o, false);
+  lv_obj_set_pos(o, x, y);
+  lv_obj_set_size(o, w, h);
+  set_bg(o, color);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(o, radius, 0);
+  return o;
+}
+
+lv_obj_t *VistaTsUi::text(lv_obj_t *parent, FontRole role, uint32_t color, const std::string &str) {
+  lv_obj_t *l = lv_label_create(parent);
+  lv_obj_remove_style_all(l);
+  lv_obj_set_style_text_font(l, this->font(role), 0);
+  set_fg(l, color);
+  set_text(l, str);
+  return l;
+}
+
+lv_obj_t *VistaTsUi::icon(lv_obj_t *parent, FontRole role, uint32_t color, uint32_t codepoint) {
+  return this->text(parent, role, color, utf8(codepoint));
+}
+
+namespace {
+using Callback = std::function<void()>;
+struct Hold {
+  Callback fn;
+  uint32_t ms;
+  uint32_t start{0};
+  bool fired{false};
+};
+}  // namespace
+
+void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn) {
+  lv_obj_set_clickable(obj, true);
+  auto *cb = new Callback(std::move(fn));
+  lv_obj_add_event_cb(
+      obj, [](lv_event_t *e) { (*static_cast<Callback *>(lv_event_get_user_data(e)))(); }, LV_EVENT_CLICKED, cb);
+  lv_obj_add_event_cb(
+      obj, [](lv_event_t *e) { delete static_cast<Callback *>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, cb);
+}
+
+// Press-and-hold, used for the panic keys so a brush of the screen can't raise an alarm.
+void VistaTsUi::on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn) {
+  lv_obj_set_clickable(obj, true);
+  auto *h = new Hold{std::move(fn), ms};
+  lv_obj_add_event_cb(
+      obj,
+      [](lv_event_t *e) {
+        auto *h = static_cast<Hold *>(lv_event_get_user_data(e));
+        switch (lv_event_get_code(e)) {
+          case LV_EVENT_PRESSED:
+            h->start = lv_tick_get();
+            h->fired = false;
+            break;
+          case LV_EVENT_PRESSING:
+            if (!h->fired && lv_tick_elaps(h->start) >= h->ms) {
+              h->fired = true;
+              h->fn();
+            }
+            break;
+          case LV_EVENT_DELETE:
+            delete h;
+            break;
+          default:
+            break;
+        }
+      },
+      LV_EVENT_ALL, h);
+}
+
+// ======================================================================================
+// CodePad
+// ======================================================================================
+
+void CodePad::build(VistaTsUi *ui, lv_obj_t *parent, int32_t w, int32_t top, int32_t key_h) {
+  this->ui_ = ui;
+  this->box_ = parent;
+  this->key_h_ = key_h;
+  this->title_ = ui->text(parent, FontRole::R18M, C_TEXT, "");
+  lv_obj_align(this->title_, LV_ALIGN_TOP_MID, 0, top);
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *d = ui->box(parent, (w - 98) / 2 + i * 28, top + 34, 14, 14, C_TEXT, 7);
+    lv_obj_set_style_border_width(d, 2, 0);
+    lv_obj_set_style_border_color(d, lv_color_hex(C_SOFT), 0);
+    this->dots_[i] = d;
+  }
+  // Optional row between the dots and the keys (the Instant switch on the Security pad).
+  this->instant_row_ = ui->box(parent, (w - 304) / 2, top + 62, 304, 40, C_CARD, 0);
+  lv_obj_set_style_bg_opa(this->instant_row_, LV_OPA_TRANSP, 0);
+  this->keys_box_ = ui->box(parent, (w - 304) / 2, top + 62, 304, 4 * key_h + 24, C_CARD, 0);
+  lv_obj_set_style_bg_opa(this->keys_box_, LV_OPA_TRANSP, 0);
+  this->keys_top_ = top + 62;
+  static const char LABELS[] = "123456789C0<";
+  for (int i = 0; i < 12; i++) {
+    char k = LABELS[i];
+    lv_obj_t *key = ui->box(this->keys_box_, (i % 3) * 104, (i / 3) * (key_h + 8), 96, key_h, C_CTRL, 14);
+    lv_obj_set_style_bg_color(key, lv_color_hex(0x3a3f4a), LV_STATE_PRESSED);
+    lv_obj_t *l = k == '<' ? ui->icon(key, FontRole::ICON26, C_TEXT, I_BACKSPACE)
+                           : ui->text(key, FontRole::R26M, C_TEXT, std::string(1, k));
+    center_in(l);
+    ui->on_click(key, [this, k]() { this->press_(k); });
+    this->keys_.push_back(key);
+  }
+  this->cancel_ = ui->box(parent, (w - 120) / 2, this->keys_top_ + 4 * key_h + 24 + 12, 120, 36, C_CARD, 18);
+  lv_obj_set_style_bg_opa(this->cancel_, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(this->cancel_, 1, 0);
+  lv_obj_set_style_border_color(this->cancel_, lv_color_hex(C_BORDER), 0);
+  center_in(ui->text(this->cancel_, FontRole::R14, C_SOFT, "Cancel"));
+  ui->on_click(this->cancel_, [this]() {
+    this->wipe_();
+    if (this->on_cancel)
+      this->on_cancel();
+  });
+  this->show_dots_();
+}
+
+void CodePad::set_keys_top(int32_t top) {
+  this->keys_top_ = top;
+  lv_obj_set_y(this->keys_box_, top);
+  lv_obj_set_y(this->cancel_, top + 4 * this->key_h_ + 24 + 12);
+}
+
+void CodePad::begin(const std::string &title, bool can_cancel) {
+  this->wipe_();
+  this->set_title(title);
+  show(this->cancel_, can_cancel);
+}
+
+void CodePad::set_title(const std::string &title) { set_text(this->title_, title); }
+
+void CodePad::set_colors(uint32_t key_bg) {
+  for (auto *k : this->keys_)
+    set_bg(k, key_bg);
+}
+
+void CodePad::press_(char key) {
+  if (key == 'C') {
+    this->wipe_();
+    return;
+  }
+  if (key == '<') {
+    if (this->count_ > 0)
+      this->digits_[--this->count_] = 0;
+    this->show_dots_();
+    return;
+  }
+  if (this->count_ < 4)
+    this->digits_[this->count_++] = key;
+  this->show_dots_();
+  if (this->count_ == 4) {
+    char code[5];
+    memcpy(code, this->digits_, sizeof(code));
+    this->wipe_();
+    if (this->on_complete)
+      this->on_complete(code);
+    memset(code, 0, sizeof(code));
+  }
+}
+
+void CodePad::wipe_() {
+  memset(this->digits_, 0, sizeof(this->digits_));
+  this->count_ = 0;
+  this->show_dots_();
+}
+
+void CodePad::show_dots_() {
+  for (int i = 0; i < 4; i++)
+    lv_obj_set_style_bg_opa(this->dots_[i], i < this->count_ ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+}
+
+// ======================================================================================
+// Setup
+// ======================================================================================
+
+void VistaTsUi::setup() {
+  if (this->backend_ == nullptr) {
+    ESP_LOGE(TAG, "No backend");
+    this->mark_failed();
+    return;
+  }
+  if (this->partition_names_.empty())
+    this->partition_names_.emplace_back(1, "");
+  this->partition_ = this->partition_names_.front().first;
+
+  // Everything hangs off one full-screen object on the active LVGL page. The YAML declares that
+  // page with no widgets; nothing else may own objects on it.
+  lv_obj_t *scr = lv_screen_active();
+  lv_obj_set_scrollable(scr, false);
+  this->root_ = this->box(scr, 0, 0, W, H, C_BG);
+
+  this->build_security_();
+  this->build_zones_();
+  this->build_console_();
+  this->build_placeholder_();
+  this->build_header_();
+  this->build_footer_();
+  this->build_partition_menu_();
+  this->go_(Page::SECURITY);
+}
+
+void VistaTsUi::dump_config() {
+  ESP_LOGCONFIG(TAG, "Vista touchscreen UI:");
+  for (auto &p : this->partition_names_)
+    ESP_LOGCONFIG(TAG, "  Partition %u: %s", p.first, p.second.c_str());
+  ESP_LOGCONFIG(TAG, "  Arm modes: %s%s%s", (this->arm_modes_ & 1) ? "away " : "",
+                (this->arm_modes_ & 2) ? "stay " : "", (this->arm_modes_ & 4) ? "night" : "");
+}
+
+void VistaTsUi::loop() {
+  if (this->backend_ == nullptr)
+    return;
+  // Back to the home partition after 2 minutes untouched, as on the ProSeries.
+  if (this->partition_ != this->partition_names_.front().first && lv_display_get_inactive_time(nullptr) > 120000) {
+    this->select_partition_(this->partition_names_.front().first);
+  }
+  const auto &m = this->backend_->model();
+  if (m.version != this->seen_version_ || this->dirty_flag_) {
+    this->seen_version_ = m.version;
+    this->dirty_flag_ = false;
+    this->refresh_();
+  }
+}
+
+// ======================================================================================
+// Header
+// ======================================================================================
+
+void VistaTsUi::build_header_() {
+  auto &h = this->hdr_;
+  h.bar = this->box(this->root_, 0, 0, W, HEAD_H, C_BG);
+  lv_obj_set_style_bg_opa(h.bar, LV_OPA_TRANSP, 0);
+  h.line = this->box(this->root_, 0, HEAD_H - 1, W, 1, C_LINE);
+
+  // Left: the alarm status chip (on non-Security pages) or the back button (Console).
+  h.chip = this->box(h.bar, 20, 8, 240, 36, C_CARD, 18);
+  h.chip_icon = this->icon(h.chip, FontRole::ICON20, C_GREEN_FG, I_SHIELD_CHECK);
+  lv_obj_align(h.chip_icon, LV_ALIGN_LEFT_MID, 10, 0);
+  h.chip_text = this->text(h.chip, FontRole::R14M, C_TEXT, "");
+  lv_obj_align(h.chip_text, LV_ALIGN_LEFT_MID, 40, 0);
+  this->on_click(h.chip, [this]() { this->go_(Page::SECURITY); });
+
+  h.back = this->box(h.bar, 14, 8, 130, 36, C_BG, 18);
+  lv_obj_set_style_bg_opa(h.back, LV_OPA_TRANSP, 0);
+  lv_obj_t *bi = this->icon(h.back, FontRole::ICON26, C_SOFT, I_LEFT);
+  lv_obj_align(bi, LV_ALIGN_LEFT_MID, 0, 0);
+  lv_obj_t *bt = this->text(h.back, FontRole::R16, C_SOFT, "Security");
+  lv_obj_align(bt, LV_ALIGN_LEFT_MID, 28, 0);
+  this->on_click(h.back, [this]() { this->go_(Page::SECURITY); });
+
+  // Centre: page title and the partition chip; positioned in refresh_header_().
+  h.title = this->text(h.bar, FontRole::R18M, C_TEXT, "");
+  h.part = this->box(h.bar, 0, 11, 160, 30, C_CARD, 15);
+  lv_obj_set_style_border_width(h.part, 1, 0);
+  lv_obj_set_style_border_color(h.part, lv_color_hex(0x3a3f4a), 0);
+  h.part_text = this->text(h.part, FontRole::R14M, C_TEXT, "");
+  lv_obj_align(h.part_text, LV_ALIGN_LEFT_MID, 12, 0);
+  h.part_arrow = this->icon(h.part, FontRole::ICON20, C_TEXT, I_DOWN);
+  this->on_click(h.part, [this]() {
+    if (this->page_ == Page::CONSOLE)
+      return;  // console keys follow the address's own partition (PLAN.md 2a)
+    this->partition_menu_open_ = !this->partition_menu_open_;
+    this->dirty_();
+  });
+
+  // Right: connection dots and the clock.
+  h.clock = this->text(h.bar, FontRole::R18M, C_TEXT, "");
+  h.ha_text = this->text(h.bar, FontRole::R16, C_SOFT, "HA");
+  h.ha_dot = this->box(h.bar, 0, 0, 8, 8, C_GREEN, 4);
+  h.panel_text = this->text(h.bar, FontRole::R16, C_SOFT, "Panel");
+  h.panel_dot = this->box(h.bar, 0, 0, 8, 8, C_GREEN, 4);
+}
+
+void VistaTsUi::refresh_header_() {
+  auto &h = this->hdr_;
+  const auto &m = this->backend_->model();
+  const Partition *p = this->active_partition_();
+  bool alarm = this->alarm_active_();
+
+  set_bg(h.bar, alarm ? A_HEAD : C_BG);
+  lv_obj_set_style_bg_opa(h.bar, alarm ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+  set_bg(h.line, alarm ? A_LINE : C_LINE);
+
+  // Status chip.
+  bool chip = this->page_ != Page::SECURITY && this->page_ != Page::CONSOLE;
+  show(h.chip, chip);
+  show(h.back, this->page_ == Page::CONSOLE);
+  if (chip && p != nullptr) {
+    uint32_t bg = 0x1b2a1e, fg = 0xa5d6a7, ic = I_SHIELD_CHECK;
+    std::string t;
+    size_t open = 0;
+    for (auto *z : this->zones_in_partition_())
+      open += z->state == ZoneState::OPEN;
+    switch (p->state) {
+      case PartitionState::ALARM:
+        bg = A_CARD, fg = C_RED_TITLE, ic = I_SHIELD_ALERT, t = "Alarm";
+        break;
+      case PartitionState::ARMED:
+        bg = 0x3a1a1a, fg = C_RED_FG, ic = I_SHIELD_LOCK, t = std::string("Armed ") + arm_mode_name(p->mode);
+        break;
+      case PartitionState::EXIT_DELAY:
+        bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD, t = std::string("Arming ") + arm_mode_name(p->mode);
+        break;
+      default:
+        if (!p->ready) {
+          bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD_ALERT;
+          t = "Not ready · " + std::to_string(open) + " open";
+        } else {
+          t = "Disarmed · Ready to arm";
+        }
+    }
+    set_bg(h.chip, bg);
+    set_fg(h.chip_icon, fg);
+    set_icon(h.chip_icon, ic);
+    set_fg(h.chip_text, fg);
+    set_text(h.chip_text, t);
+  }
+
+  // Title and partition chip, centred together.
+  const char *title = "Security";
+  switch (this->page_) {
+    case Page::ZONES:
+      title = "Zones";
+      break;
+    case Page::CONSOLE:
+      title = "Console";
+      break;
+    case Page::DEVICES:
+      title = "Devices";
+      break;
+    case Page::FAVORITES:
+      title = "Favorites";
+      break;
+    case Page::MENU:
+      title = "Menu";
+      break;
+    default:
+      break;
+  }
+  set_text(h.title, alarm && this->page_ == Page::SECURITY ? "ALARM" : title);
+  bool part_chip = this->page_ == Page::SECURITY || this->page_ == Page::ZONES || this->page_ == Page::CONSOLE;
+  show(h.part, part_chip);
+  bool multi = this->partition_names_.size() > 1 && this->page_ != Page::CONSOLE;
+  show(h.part_arrow, multi);
+  set_text(h.part_text,
+           "Partition " + std::to_string(this->partition_) +
+               (partition_name_(this->partition_).empty() ? "" : " · " + partition_name_(this->partition_)));
+  lv_obj_update_layout(h.title);
+  lv_obj_update_layout(h.part_text);
+  int32_t tw = lv_obj_get_width(h.title);
+  int32_t pw = lv_obj_get_width(h.part_text) + 24 + (multi ? 22 : 0);
+  lv_obj_set_width(h.part, pw);
+  lv_obj_align(h.part_arrow, LV_ALIGN_RIGHT_MID, -8, 0);
+  int32_t total = tw + (part_chip ? 10 + pw : 0);
+  int32_t x0 = (W - total) / 2;
+  lv_obj_align(h.title, LV_ALIGN_LEFT_MID, x0, 0);
+  lv_obj_set_x(h.part, x0 + tw + 10);
+
+  // Right side.
+  set_text(h.clock, m.clock);
+  lv_obj_align(h.clock, LV_ALIGN_RIGHT_MID, -20, 0);
+  lv_obj_align_to(h.ha_text, h.clock, LV_ALIGN_OUT_LEFT_MID, -18, 0);
+  lv_obj_align_to(h.ha_dot, h.ha_text, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+  lv_obj_align_to(h.panel_text, h.ha_dot, LV_ALIGN_OUT_LEFT_MID, -18, 0);
+  lv_obj_align_to(h.panel_dot, h.panel_text, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+  set_text(h.panel_text, m.demo ? "Demo" : "Panel");
+  set_fg(h.panel_text, m.demo ? C_ORANGE_FG : C_SOFT);
+  lv_obj_align_to(h.panel_dot, h.panel_text, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+  set_bg(h.panel_dot, m.demo ? C_ORANGE : (m.panel_connected ? C_GREEN : C_RED));
+  set_bg(h.ha_dot, m.ha_connected ? C_GREEN : C_DIM);
+}
+
+// ======================================================================================
+// Footer
+// ======================================================================================
+
+void VistaTsUi::build_footer_() {
+  auto &f = this->ftr_;
+  f.bar = this->box(this->root_, 0, H - FOOT_H, W, FOOT_H, C_FOOT);
+  f.line = this->box(this->root_, 0, H - FOOT_H, W, 1, C_LINE);
+
+  static const uint32_t PANIC_ICONS[3] = {I_FIRE, I_POLICE, I_MEDICAL};
+  static const PanicType PANIC_TYPES[3] = {PanicType::FIRE, PanicType::POLICE, PanicType::MEDICAL};
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *b = this->box(f.bar, 16 + i * 52, 8, 44, 44, 0x2a1717, 22);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0x5c2b2b), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x5c2b2b), LV_STATE_PRESSED);
+    center_in(this->icon(b, FontRole::ICON20, C_RED_FG, PANIC_ICONS[i]));
+    PanicType type = PANIC_TYPES[i];
+    this->on_hold(b, 2000, [this, type]() { this->backend_->panic(this->partition_, type); });
+    f.panic[i] = b;
+  }
+
+  static const char *TAB_NAMES[5] = {"Security", "Favorites", "Devices", "Zones", "Menu"};
+  static const uint32_t TAB_ICONS[5] = {I_SHIELD, I_STAR, I_DASH, I_ZONES, I_MENU};
+  static const Page TAB_PAGES[5] = {Page::SECURITY, Page::FAVORITES, Page::DEVICES, Page::ZONES, Page::MENU};
+  int32_t x0 = (W - (5 * 88 + 4 * 4)) / 2;
+  for (int i = 0; i < 5; i++) {
+    lv_obj_t *t = this->box(f.bar, x0 + i * 92, 6, 88, 48, C_FOOT, 12);
+    lv_obj_t *ic = this->icon(t, FontRole::ICON20, C_TAB, TAB_ICONS[i]);
+    lv_obj_align(ic, LV_ALIGN_TOP_MID, 0, 5);
+    lv_obj_t *lb = this->text(t, FontRole::R12M, C_TAB, TAB_NAMES[i]);
+    lv_obj_align(lb, LV_ALIGN_BOTTOM_MID, 0, -5);
+    Page page = TAB_PAGES[i];
+    this->on_click(t, [this, page]() { this->go_(page); });
+    f.tabs[i] = t;
+  }
+  f.alerts = this->text(f.bar, FontRole::R14, C_MUTED, "");
+}
+
+void VistaTsUi::refresh_footer_() {
+  auto &f = this->ftr_;
+  bool alarm = this->alarm_active_();
+  set_bg(f.bar, alarm ? A_FOOT : C_FOOT);
+  set_bg(f.line, alarm ? A_LINE : C_LINE);
+  static const Page TAB_PAGES[5] = {Page::SECURITY, Page::FAVORITES, Page::DEVICES, Page::ZONES, Page::MENU};
+  for (int i = 0; i < 5; i++) {
+    bool on = TAB_PAGES[i] == this->page_ || (this->page_ == Page::CONSOLE && i == 0);
+    set_bg(f.tabs[i], on ? (alarm ? A_CARD : C_SEL_BG) : (alarm ? A_FOOT : C_FOOT));
+    uint32_t fg = on ? (alarm ? C_RED_TITLE : C_SEL_FG) : C_TAB;
+    for (uint32_t c = 0; c < lv_obj_get_child_count(f.tabs[i]); c++)
+      set_fg(lv_obj_get_child(f.tabs[i], c), fg);
+  }
+  size_t troubles = 0;
+  for (auto *z : this->zones_in_partition_())
+    troubles += z->state == ZoneState::TROUBLE;
+  set_text(f.alerts,
+           troubles == 0 ? "No alerts" : std::to_string(troubles) + (troubles == 1 ? " trouble" : " troubles"));
+  set_fg(f.alerts, troubles == 0 ? C_MUTED : C_ORANGE_FG);
+  lv_obj_align(f.alerts, LV_ALIGN_RIGHT_MID, -16, 0);
+}
+
+// ======================================================================================
+// Security page
+// ======================================================================================
+
+void VistaTsUi::build_security_() {
+  auto &s = this->sec_;
+  s.page = this->box(this->root_, 0, 0, W, H, C_BG);
+  lv_obj_set_style_bg_opa(s.page, LV_OPA_TRANSP, 0);
+
+  // Left card: status.
+  s.card = this->box(s.page, PAD_X, TOP, COL_W, BODY_H, C_CARD, 16);
+  s.badge = this->box(s.card, 24, 24, 96, 96, 0x293b32, 48);
+  s.badge_icon = this->icon(s.badge, FontRole::ICON52, C_GREEN_FG, I_SHIELD_CHECK);
+  center_in(s.badge_icon);
+  s.title = this->text(s.card, FontRole::R34M, C_TEXT, "");
+  lv_obj_set_pos(s.title, 140, 34);
+  s.sub = this->text(s.card, FontRole::R16, C_SOFT, "");
+  lv_obj_set_pos(s.sub, 140, 82);
+  lv_obj_set_size(s.sub, COL_W - 140 - 20, lv_font_get_line_height(this->font(FontRole::R16)));
+  lv_label_set_long_mode(s.sub, LV_LABEL_LONG_MODE_DOTS);
+  s.top_line = this->box(s.card, 24, 140, COL_W - 48, 1, C_LINE);
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *row = this->box(s.card, 24, 141 + i * 53, COL_W - 48, 52, C_CARD);
+    s.rows[i] = row;
+    s.row_dot[i] = this->box(row, 0, 21, 10, 10, C_GREEN, 5);
+    s.row_label[i] = this->text(row, FontRole::R16, C_TEXT, "");
+    lv_obj_align(s.row_label[i], LV_ALIGN_LEFT_MID, 22, 0);
+    s.row_value[i] = this->text(row, FontRole::R16M, C_MUTED, "");
+    lv_obj_align(s.row_value[i], LV_ALIGN_RIGHT_MID, 0, 0);
+    s.row_line[i] = this->box(s.card, 24, 141 + i * 53 + 52, COL_W - 48, 1, C_LINE);
+  }
+
+  // Right: "not ready" bar.
+  s.not_ready = this->box(s.page, RIGHT_X, TOP, COL_W, 64, 0x2e271e, 16);
+  lv_obj_t *nt = this->text(s.not_ready, FontRole::R16, C_ORANGE_FG, "Zones are open. Close them or bypass to arm.");
+  lv_obj_align(nt, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_set_width(nt, COL_W - 16 - 160);
+  lv_label_set_long_mode(nt, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_t *nb = this->box(s.not_ready, COL_W - 12 - 140, 12, 140, 40, C_ORANGE, 12);
+  center_in(this->text(nb, FontRole::R14M, 0x1a1205, "Bypass & arm"));
+  this->on_click(nb, [this]() { this->start_pad_(PadAction::BYPASS_OPEN); });
+
+  // Right: arm mode tiles, one per enabled mode.
+  s.modes = this->box(s.page, RIGHT_X, TOP, COL_W, 236, C_BG);
+  lv_obj_set_style_bg_opa(s.modes, LV_OPA_TRANSP, 0);
+  static const uint32_t MODE_ICONS[3] = {I_EXIT, I_HOME, I_NIGHT};
+  static const char *MODE_NOTES[3] = {"Everyone is leaving", "Doors and windows only", "Stay plus chosen motions"};
+  int n = __builtin_popcount(this->arm_modes_ & 0b111);
+  if (n == 0)
+    n = 1;
+  int32_t tw = (COL_W - (n - 1) * GAP) / n;
+  int idx = 0;
+  for (int m = 0; m < 3; m++) {
+    if (!(this->arm_modes_ & (1 << m)))
+      continue;
+    lv_obj_t *t = this->box(s.modes, idx * (tw + GAP), 0, tw, 236, C_CARD, 16);
+    lv_obj_set_style_bg_color(t, lv_color_hex(0x262a33), LV_STATE_PRESSED);
+    lv_obj_t *b = this->box(t, 20, 20, 52, 52, 0x3e272d, 26);
+    center_in(this->icon(b, FontRole::ICON26, C_RED_FG, MODE_ICONS[m]));
+    lv_obj_t *title =
+        this->text(t, FontRole::R22M, C_TEXT, std::string("Arm ") + arm_mode_name(static_cast<ArmMode>(m)));
+    lv_obj_set_pos(title, 20, 160);
+    lv_obj_t *note = this->text(t, FontRole::R14, C_MUTED, MODE_NOTES[m]);
+    lv_obj_set_pos(note, 20, 192);
+    lv_obj_set_width(note, tw - 40);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_MODE_WRAP);
+    ArmMode mode = static_cast<ArmMode>(m);
+    this->on_click(t, [this, mode]() {
+      const Partition *p = this->active_partition_();
+      if (p == nullptr || !p->ready)
+        return;
+      this->pad_mode_ = mode;
+      this->start_pad_(PadAction::ARM);
+    });
+    s.mode_tiles.push_back(t);
+    idx++;
+  }
+
+  // Right: shortcut tiles along the bottom.
+  s.shortcuts = this->box(s.page, RIGHT_X, TOP + BODY_H - 72, COL_W, 72, C_BG);
+  lv_obj_set_style_bg_opa(s.shortcuts, LV_OPA_TRANSP, 0);
+  static const char *SC_NAMES[3] = {"Zones", "Events", "Console"};
+  static const char *SC_NOTES[3] = {"All zones", "Newest first", "Keypad view"};
+  static const uint32_t SC_ICONS[3] = {I_ZONES, I_LIST, I_KEYBOARD};
+  int32_t sw = (COL_W - 2 * GAP) / 3;
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *t = this->box(s.shortcuts, i * (sw + GAP), 0, sw, 72, C_CARD, 16);
+    lv_obj_set_style_bg_color(t, lv_color_hex(0x262a33), LV_STATE_PRESSED);
+    lv_obj_t *b = this->box(t, 14, 16, 40, 40, 0x1e2a38, 20);
+    center_in(this->icon(b, FontRole::ICON20, C_BLUE, SC_ICONS[i]));
+    lv_obj_set_pos(this->text(t, FontRole::R16M, C_TEXT, SC_NAMES[i]), 66, 16);
+    lv_obj_set_pos(this->text(t, FontRole::R12, C_MUTED, SC_NOTES[i]), 66, 40);
+    if (i == 0)
+      this->on_click(t, [this]() { this->go_(Page::ZONES); });
+    else if (i == 2)
+      this->on_click(t, [this]() { this->go_(Page::CONSOLE); });
+  }
+
+  // Right: code pad card.
+  s.pad_card = this->box(s.page, RIGHT_X, TOP, COL_W, BODY_H, C_CARD, 16);
+  this->sec_pad_.build(this, s.pad_card, COL_W, 18, 56);
+  this->sec_pad_.on_complete = [this](const char *code) { this->finish_pad_(code); };
+  this->sec_pad_.on_cancel = [this]() { this->cancel_pad_(); };
+  lv_obj_t *row = this->sec_pad_.instant_row();
+  lv_obj_t *il = this->text(row, FontRole::R14M, C_TEXT, "Instant");
+  lv_obj_set_pos(il, 0, 2);
+  s.instant_note = this->text(row, FontRole::R12, C_MUTED, "");
+  lv_obj_set_pos(s.instant_note, 0, 22);
+  s.instant_switch = this->box(row, 304 - 48, 6, 48, 28, 0x3a3f4a, 14);
+  s.instant_knob = this->box(s.instant_switch, 3, 3, 22, 22, 0xffffff, 11);
+  this->on_click(s.instant_switch, [this]() {
+    this->pad_instant_ = !this->pad_instant_;
+    this->dirty_();
+  });
+
+  // Right: exit delay countdown.
+  s.exit_card = this->box(s.page, RIGHT_X, TOP, COL_W, BODY_H, C_CARD, 16);
+  s.exit_title = this->text(s.exit_card, FontRole::R16, C_ORANGE_FG, "");
+  lv_obj_align(s.exit_title, LV_ALIGN_TOP_MID, 0, 70);
+  s.exit_digits = this->text(s.exit_card, FontRole::DIGITS, C_TEXT, "");
+  lv_obj_align(s.exit_digits, LV_ALIGN_TOP_MID, 0, 100);
+  lv_obj_t *el = this->text(s.exit_card, FontRole::R16, C_MUTED, "seconds to leave");
+  lv_obj_align(el, LV_ALIGN_TOP_MID, 0, 250);
+  lv_obj_t *eb = this->box(s.exit_card, (COL_W - 240) / 2, 300, 240, 52, C_CTRL, 14);
+  lv_obj_set_style_bg_color(eb, lv_color_hex(0x3a3f4a), LV_STATE_PRESSED);
+  center_in(this->text(eb, FontRole::R18M, C_TEXT, "Cancel arming"));
+  this->on_click(eb, [this]() { this->start_pad_(PadAction::CANCEL_ARMING); });
+
+  // Right: disarm tile (armed).
+  s.disarm_tile = this->box(s.page, RIGHT_X, TOP, COL_W, 168, 0x1d2b23, 16);
+  lv_obj_set_style_bg_color(s.disarm_tile, lv_color_hex(0x24372b), LV_STATE_PRESSED);
+  lv_obj_t *db = this->box(s.disarm_tile, 20, 48, 72, 72, 0x2d4b33, 36);
+  center_in(this->icon(db, FontRole::ICON40, C_GREEN_FG, I_UNLOCK));
+  lv_obj_set_pos(this->text(s.disarm_tile, FontRole::R26M, C_TEXT, "Disarm"), 112, 52);
+  lv_obj_set_pos(this->text(s.disarm_tile, FontRole::R14, 0xa5d6a7, "Enter your code to turn the system off"), 112, 90);
+  this->on_click(s.disarm_tile, [this]() { this->start_pad_(PadAction::DISARM); });
+}
+
+void VistaTsUi::refresh_security_() {
+  auto &s = this->sec_;
+  const Partition *p = this->active_partition_();
+  if (p == nullptr)
+    return;
+  bool alarm = p->state == PartitionState::ALARM;
+  std::vector<const Zone *> zones = this->zones_in_partition_();
+  std::vector<const Zone *> open, bypassed, trouble;
+  for (auto *z : zones) {
+    if (z->state == ZoneState::OPEN)
+      open.push_back(z);
+    else if (z->state == ZoneState::BYPASSED)
+      bypassed.push_back(z);
+    else if (z->state == ZoneState::TROUBLE)
+      trouble.push_back(z);
+  }
+  auto zone_name = [&](uint16_t n) -> std::string {
+    const Zone *z = this->backend_->model().zone(n);
+    return z != nullptr ? z->name : "Zone " + std::to_string(n);
+  };
+
+  // Page colours.
+  set_bg(this->root_, alarm ? A_PAGE : C_BG);
+  set_bg(s.card, alarm ? A_CARD : C_CARD);
+  set_bg(s.pad_card, alarm ? A_CARD : C_CARD);
+  set_bg(s.top_line, alarm ? A_LINE : C_LINE);
+  this->sec_pad_.set_colors(alarm ? A_KEY : C_CTRL);
+
+  // Status.
+  uint32_t badge = 0x293b32, ic_color = C_GREEN_FG, title_color = C_TEXT, ic = I_SHIELD_CHECK;
+  std::string title, sub;
+  switch (p->state) {
+    case PartitionState::ALARM:
+      badge = 0x6e3232, ic_color = 0xffffff, title_color = 0xffffff, ic = I_SHIELD_ALERT;
+      title = p->alarm_text.empty() ? "Alarm" : p->alarm_text;
+      sub = p->alarm_zone ? zone_name(p->alarm_zone) + " · zone " + std::to_string(p->alarm_zone) : "";
+      break;
+    case PartitionState::EXIT_DELAY:
+      badge = 0x453a2d, ic_color = C_ORANGE, ic = I_SHIELD;
+      title = std::string("Arming ") + arm_mode_name(p->mode);
+      sub = "Exit now · " + std::to_string(p->exit_remaining) + " s left";
+      break;
+    case PartitionState::ARMED:
+      badge = 0x4a2a2f, ic_color = C_RED_FG, title_color = C_RED_TITLE, ic = I_SHIELD_LOCK;
+      title = std::string("Armed ") + arm_mode_name(p->mode);
+      sub = p->instant ? "Instant · no entry delay" : "Entry delay on";
+      break;
+    default:
+      if (!p->ready) {
+        badge = 0x453a2d, ic_color = C_ORANGE, title_color = C_ORANGE_FG, ic = I_SHIELD_ALERT;
+        title = "Not ready";
+        sub = open.empty() ? "Check zones" : open.front()->name + " open";
+      } else {
+        title = "Disarmed";
+        sub = bypassed.empty() ? "Ready to arm"
+                               : "Ready · " + std::to_string(bypassed.size()) +
+                                     (bypassed.size() == 1 ? " zone bypassed" : " zones bypassed");
+      }
+  }
+  set_bg(s.badge, badge);
+  set_fg(s.badge_icon, ic_color);
+  set_icon(s.badge_icon, ic);
+  set_fg(s.title, title_color);
+  set_text(s.title, title);
+  set_text(s.sub, sub);
+
+  // Rows: alarm memory first, then what needs attention, else a summary.
+  struct Row {
+    std::string label, value;
+    uint32_t dot, color;
+  };
+  std::vector<Row> rows;
+  if (alarm) {
+    rows.push_back({p->alarm_zone ? zone_name(p->alarm_zone) : "Alarm", "Alarm", C_RED, C_RED_TITLE});
+    rows.push_back({"Siren", "Sounding", C_RED, C_RED_TITLE});
+  } else {
+    if (p->memory_zone)
+      rows.push_back({"Alarm memory", zone_name(p->memory_zone), C_RED, C_RED_TITLE});
+    for (auto *z : open)
+      rows.push_back({z->name, "Open", C_ORANGE, C_ORANGE_FG});
+    for (auto *z : bypassed)
+      rows.push_back({z->name, "Bypassed", 0xb39ddb, 0xd1c4e9});
+    for (auto *z : trouble)
+      rows.push_back({z->name, z->trouble.empty() ? "Trouble" : z->trouble, 0xffd54f, 0xffe082});
+    size_t closed = zones.size() - open.size() - bypassed.size() - trouble.size();
+    if (open.empty() && bypassed.empty() && trouble.empty()) {
+      rows.push_back({"All " + std::to_string(zones.size()) + " zones", "Closed", C_GREEN, C_MUTED});
+      rows.push_back({"Bypassed", "None", C_DIM, C_MUTED});
+      rows.push_back({"Troubles", "None", C_DIM, C_MUTED});
+    } else if (closed > 0) {
+      rows.push_back({"Other " + std::to_string(closed) + " zones", "Closed", C_GREEN, C_MUTED});
+    }
+  }
+  if (rows.size() > 4) {
+    size_t extra = rows.size() - 3;
+    rows.resize(3);
+    rows.push_back({"And " + std::to_string(extra) + " more", "See Zones", C_DIM, C_MUTED});
+  }
+  for (size_t i = 0; i < 4; i++) {
+    bool on = i < rows.size();
+    show(s.rows[i], on);
+    show(s.row_line[i], on);
+    if (!on)
+      continue;
+    set_bg(s.rows[i], alarm ? A_CARD : C_CARD);
+    set_bg(s.row_line[i], alarm ? A_LINE : C_LINE);
+    set_bg(s.row_dot[i], rows[i].dot);
+    set_text(s.row_label[i], rows[i].label);
+    set_text(s.row_value[i], rows[i].value);
+    set_fg(s.row_value[i], rows[i].color);
+    lv_obj_align(s.row_value[i], LV_ALIGN_RIGHT_MID, 0, 0);
+  }
+
+  // Right side: exactly one of pad / exit countdown / armed / arm tiles.
+  bool pad = alarm || (this->pad_action_ != PadAction::NONE && this->pad_action_ != PadAction::BYPASS_SELECTED);
+  bool exit = !pad && p->state == PartitionState::EXIT_DELAY;
+  bool armed = !pad && p->state == PartitionState::ARMED;
+  bool home = !pad && p->state == PartitionState::DISARMED;
+  show(s.pad_card, pad);
+  show(s.exit_card, exit);
+  show(s.disarm_tile, armed);
+  show(s.not_ready, home && !p->ready);
+  show(s.modes, home);
+  show(s.shortcuts, home || armed);
+  lv_obj_set_y(s.modes, (home && !p->ready) ? TOP + 64 + GAP : TOP);
+  for (auto *t : s.mode_tiles)
+    lv_obj_set_style_opa(t, p->ready ? LV_OPA_COVER : LV_OPA_40, 0);
+
+  if (exit) {
+    set_text(s.exit_title, std::string("Exit delay · Arming ") + arm_mode_name(p->mode));
+    set_text(s.exit_digits, std::to_string(p->exit_remaining));
+  }
+  if (pad) {
+    if (alarm && this->pad_action_ != PadAction::SILENCE) {
+      this->pad_action_ = PadAction::SILENCE;
+      this->sec_pad_.begin("Enter code to silence", false);
+    }
+    bool instant =
+        this->pad_action_ == PadAction::ARM && (this->instant_modes_ & (1 << static_cast<int>(this->pad_mode_)));
+    show(this->sec_pad_.instant_row(), instant);
+    this->sec_pad_.set_keys_top(instant ? 18 + 62 + 48 : 18 + 62);
+    set_bg(s.instant_switch, this->pad_instant_ ? 0x039be5 : 0x3a3f4a);
+    lv_obj_set_x(s.instant_knob, this->pad_instant_ ? 48 - 25 : 3);
+    set_text(s.instant_note, this->pad_instant_ ? "No entry delay this time" : "Doors give time to disarm");
+  }
+}
+
+// ======================================================================================
+// Code pad flow
+// ======================================================================================
+
+void VistaTsUi::start_pad_(PadAction action) {
+  this->pad_action_ = action;
+  if (action == PadAction::ARM)
+    this->pad_instant_ = false;  // Instant never carries over to the next arm
+  std::string title;
+  size_t n = 0;
+  switch (action) {
+    case PadAction::ARM:
+      title = std::string("Enter code to arm ") + arm_mode_name(this->pad_mode_);
+      break;
+    case PadAction::DISARM:
+      title = "Enter code to disarm";
+      break;
+    case PadAction::CANCEL_ARMING:
+      title = "Enter code to cancel arming";
+      break;
+    case PadAction::BYPASS_OPEN:
+      for (auto *z : this->zones_in_partition_())
+        n += z->state == ZoneState::OPEN && z->bypassable();
+      title = "Enter code to bypass " + std::to_string(n) + (n == 1 ? " zone" : " zones");
+      break;
+    case PadAction::BYPASS_SELECTED:
+      n = this->selected_.size();
+      title = "Enter code to bypass " + std::to_string(n) + (n == 1 ? " zone" : " zones");
+      this->zone_pad_.begin(title, true);
+      this->dirty_();
+      return;
+    case PadAction::SILENCE:
+      title = "Enter code to silence";
+      break;
+    default:
+      return;
+  }
+  this->sec_pad_.begin(title, action != PadAction::SILENCE);
+  this->dirty_();
+}
+
+void VistaTsUi::finish_pad_(const char *code) {
+  uint8_t part = this->partition_;
+  PadAction action = this->pad_action_;
+  this->pad_action_ = PadAction::NONE;
+  switch (action) {
+    case PadAction::ARM:
+      this->backend_->arm(part, this->pad_mode_, this->pad_instant_, code);
+      break;
+    case PadAction::DISARM:
+    case PadAction::CANCEL_ARMING:
+    case PadAction::SILENCE:
+      this->backend_->disarm(part, code);
+      break;
+    case PadAction::BYPASS_OPEN: {
+      std::vector<uint16_t> zones;
+      for (auto *z : this->zones_in_partition_())
+        if (z->state == ZoneState::OPEN && z->bypassable())
+          zones.push_back(z->number);
+      this->backend_->bypass(part, zones, code);
+      break;
+    }
+    case PadAction::BYPASS_SELECTED: {
+      std::vector<uint16_t> zones(this->selected_.begin(), this->selected_.end());
+      this->backend_->bypass(part, zones, code);
+      this->selected_.clear();
+      break;
+    }
+    default:
+      break;
+  }
+  this->pad_instant_ = false;
+  this->dirty_();
+}
+
+void VistaTsUi::cancel_pad_() {
+  this->pad_action_ = PadAction::NONE;
+  this->pad_instant_ = false;
+  this->dirty_();
+}
+
+// ======================================================================================
+// Zones page
+// ======================================================================================
+
+void VistaTsUi::build_zones_() {
+  auto &z = this->zon_;
+  z.page = this->box(this->root_, 0, 0, W, H, C_BG);
+  lv_obj_set_style_bg_opa(z.page, LV_OPA_TRANSP, 0);
+
+  static const char *CHIPS[5] = {"All", "Open", "Bypassed", "Trouble", "Fire & CO"};
+  for (int i = 0; i < 5; i++) {
+    lv_obj_t *c = this->box(z.page, 0, TOP, 80, 36, C_BG, 18);
+    lv_obj_set_style_border_width(c, 1, 0);
+    this->text(c, FontRole::R14M, C_SOFT, CHIPS[i]);
+    uint8_t filter = i;
+    this->on_click(c, [this, filter]() {
+      this->zone_filter_ = filter;
+      this->dirty_();
+    });
+    z.chips[i] = c;
+  }
+  z.select_open = this->box(z.page, 0, TOP, 150, 36, 0x3a2a14, 18);
+  center_in(this->text(z.select_open, FontRole::R14M, C_ORANGE_FG, "Select all open"));
+  this->on_click(z.select_open, [this]() {
+    for (auto *zn : this->zones_in_partition_())
+      if (zn->state == ZoneState::OPEN && zn->bypassable())
+        this->selected_.insert(zn->number);
+    this->dirty_();
+  });
+
+  z.armed_note = this->box(z.page, PAD_X, TOP + 48, W - 2 * PAD_X, 40, C_CARD, 12);
+  lv_obj_align(this->text(z.armed_note, FontRole::R14, C_SOFT,
+                          "The system is armed. Zones can be bypassed only while it is disarmed."),
+               LV_ALIGN_LEFT_MID, 14, 0);
+
+  z.scroll = this->box(z.page, PAD_X, TOP + 48, W - 2 * PAD_X, BODY_H - 48, C_BG);
+  lv_obj_set_style_bg_opa(z.scroll, LV_OPA_TRANSP, 0);
+  lv_obj_set_scrollable(z.scroll, true);
+  lv_obj_set_clickable(z.scroll, true);
+  lv_obj_set_scroll_dir(z.scroll, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(z.scroll, LV_SCROLLBAR_MODE_ACTIVE);
+
+  z.bar = this->box(z.page, PAD_X, TOP + BODY_H - 60, W - 2 * PAD_X, 60, C_SEL_BG, 16);
+  z.bar_text = this->text(z.bar, FontRole::R16M, 0xe1f5fe, "");
+  lv_obj_align(z.bar_text, LV_ALIGN_LEFT_MID, 20, 0);
+  lv_obj_t *bypass = this->box(z.bar, W - 2 * PAD_X - 12 - 110, 10, 110, 40, 0x4fc3f7, 12);
+  center_in(this->text(bypass, FontRole::R16M, 0x04263a, "Bypass"));
+  this->on_click(bypass, [this]() { this->start_pad_(PadAction::BYPASS_SELECTED); });
+  lv_obj_t *clear = this->box(z.bar, W - 2 * PAD_X - 12 - 110 - 12 - 90, 10, 90, 40, C_SEL_BG, 12);
+  lv_obj_set_style_border_width(clear, 1, 0);
+  lv_obj_set_style_border_color(clear, lv_color_hex(0x4f8fb0), 0);
+  center_in(this->text(clear, FontRole::R14, 0xe1f5fe, "Clear"));
+  this->on_click(clear, [this]() {
+    this->selected_.clear();
+    this->dirty_();
+  });
+
+  // Code pad over the page.
+  z.overlay = this->box(z.page, 0, HEAD_H, W, H - HEAD_H - FOOT_H, 0x050608);
+  lv_obj_set_style_bg_opa(z.overlay, LV_OPA_70, 0);
+  lv_obj_set_clickable(z.overlay, true);  // swallow taps behind the pad
+  lv_obj_t *card = this->box(z.overlay, (W - 360) / 2, 14, 360, H - HEAD_H - FOOT_H - 28, C_CARD, 20);
+  this->zone_pad_.build(this, card, 360, 16, 52);
+  show(this->zone_pad_.instant_row(), false);
+  this->zone_pad_.on_complete = [this](const char *code) { this->finish_pad_(code); };
+  this->zone_pad_.on_cancel = [this]() { this->cancel_pad_(); };
+}
+
+void VistaTsUi::refresh_zones_() {
+  auto &z = this->zon_;
+  const Partition *p = this->active_partition_();
+  bool armed = p != nullptr && p->state != PartitionState::DISARMED;
+  bool individual = this->backend_->can_bypass_individually();
+  std::vector<const Zone *> zones = this->zones_in_partition_();
+
+  size_t n_open = 0, n_byp = 0, n_tr = 0;
+  for (auto *zn : zones) {
+    n_open += zn->state == ZoneState::OPEN;
+    n_byp += zn->state == ZoneState::BYPASSED;
+    n_tr += zn->state == ZoneState::TROUBLE;
+  }
+  static const char *CHIPS[5] = {"All", "Open", "Bypassed", "Trouble", "Fire & CO"};
+  size_t counts[5] = {0, n_open, n_byp, n_tr, 0};
+  int32_t x = PAD_X;
+  for (int i = 0; i < 5; i++) {
+    lv_obj_t *c = z.chips[i];
+    lv_obj_t *l = lv_obj_get_child(c, 0);
+    bool on = this->zone_filter_ == i;
+    set_text(l, counts[i] ? std::string(CHIPS[i]) + " · " + std::to_string(counts[i]) : CHIPS[i]);
+    set_fg(l, on ? C_SEL_FG : C_SOFT);
+    set_bg(c, on ? C_SEL_BG : C_BG);
+    lv_obj_set_style_bg_opa(c, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(c, lv_color_hex(on ? C_SEL_BG : C_BORDER), 0);
+    lv_obj_update_layout(l);
+    int32_t w = lv_obj_get_width(l) + 32;
+    lv_obj_set_width(c, w);
+    center_in(l);
+    lv_obj_set_x(c, x);
+    x += w + 8;
+  }
+  // "Select all open" only where zones can be picked one by one; otherwise the bar's
+  // Bypass works on every open zone at once.
+  show(z.select_open, !armed && n_open > 0);
+  lv_obj_set_x(z.select_open, W - PAD_X - 150);
+
+  show(z.armed_note, armed);
+  bool bar = !armed && (individual ? !this->selected_.empty() : false);
+  show(z.bar, bar);
+  if (bar) {
+    size_t n = this->selected_.size();
+    set_text(z.bar_text,
+             std::to_string(n) + (n == 1 ? " zone" : " zones") + " selected · bypassed until the next disarm");
+  }
+  int32_t top = TOP + 48 + (armed ? 52 : 0);
+  lv_obj_set_y(z.scroll, top);
+  lv_obj_set_height(z.scroll, TOP + BODY_H - top - (bar ? 72 : 0));
+  show(z.overlay, this->pad_action_ == PadAction::BYPASS_SELECTED);
+  this->rebuild_zone_grid_();
+}
+
+void VistaTsUi::rebuild_zone_grid_() {
+  auto &z = this->zon_;
+  const Partition *p = this->active_partition_();
+  bool armed = p != nullptr && p->state != PartitionState::DISARMED;
+  bool individual = this->backend_->can_bypass_individually();
+  std::vector<const Zone *> zones = this->zones_in_partition_();
+
+  // Skip the rebuild (and keep the scroll position) when nothing visible changed.
+  std::string key = std::to_string(this->partition_) + "/" + std::to_string(this->zone_filter_) + "/" +
+                    std::to_string(armed) + "/" + std::to_string(individual) + "/";
+  for (auto *zn : zones)
+    key += std::to_string(zn->number) + ":" + std::to_string(static_cast<int>(zn->state)) + ":" + zn->name + ",";
+  for (auto n : this->selected_)
+    key += "s" + std::to_string(n);
+  if (key == this->zone_grid_key_)
+    return;
+  this->zone_grid_key_ = key;
+  int32_t scroll_y = lv_obj_get_scroll_y(z.scroll);
+  lv_obj_clean(z.scroll);
+
+  auto match = [&](const Zone *zn) {
+    switch (this->zone_filter_) {
+      case 1:
+        return zn->state == ZoneState::OPEN;
+      case 2:
+        return zn->state == ZoneState::BYPASSED;
+      case 3:
+        return zn->state == ZoneState::TROUBLE;
+      case 4:
+        return zn->type == ZoneType::SMOKE || zn->type == ZoneType::CO;
+      default:
+        return true;
+    }
+  };
+  std::vector<const Zone *> attention, rest;
+  for (auto *zn : zones) {
+    if (!match(zn))
+      continue;
+    (zn->state == ZoneState::CLOSED ? rest : attention).push_back(zn);
+  }
+
+  const int32_t gw = W - 2 * PAD_X, tile_w = (gw - 3 * 10) / 4, tile_h = 72;
+  int32_t y = 0;
+  auto section = [&](const std::string &title, const std::vector<const Zone *> &list) {
+    lv_obj_t *t = this->text(z.scroll, FontRole::R12M, C_MUTED, title);
+    lv_obj_set_style_text_letter_space(t, 1, 0);
+    lv_obj_set_pos(t, 2, y + 4);
+    y += 26;
+    for (size_t i = 0; i < list.size(); i++) {
+      const Zone *zn = list[i];
+      bool sel = this->selected_.count(zn->number) > 0;
+      uint32_t badge = C_CTRL, ic = C_MUTED, st = C_MUTED;
+      std::string label = "Closed";
+      switch (zn->state) {
+        case ZoneState::OPEN:
+          badge = 0x453a2d, ic = C_ORANGE, st = C_ORANGE_FG, label = "Open";
+          break;
+        case ZoneState::TROUBLE:
+          badge = 0x403c2d, ic = 0xffd54f, st = 0xffe082, label = zn->trouble.empty() ? "Trouble" : zn->trouble;
+          break;
+        case ZoneState::BYPASSED:
+          badge = 0x373647, ic = 0xb39ddb, st = 0xd1c4e9, label = "Bypassed";
+          break;
+        case ZoneState::ALARM:
+          badge = 0x4a2a2f, ic = C_RED, st = C_RED_TITLE, label = "Alarm";
+          break;
+        default:
+          break;
+      }
+      int32_t tx = (i % 4) * (tile_w + 10), ty = y + (i / 4) * (tile_h + 10);
+      lv_obj_t *t = this->box(z.scroll, tx, ty, tile_w, tile_h, sel ? 0x14293a : C_CARD, 16);
+      lv_obj_set_style_border_width(t, 1, 0);
+      lv_obj_set_style_border_color(t, lv_color_hex(sel ? 0x2a6f99 : C_CARD), 0);
+      lv_obj_t *b = this->box(t, 12, 15, 40, 40, badge, 20);
+      center_in(this->icon(b, FontRole::ICON20, ic, zone_icon(zn->type)));
+      lv_obj_t *name = this->text(t, FontRole::R14M, C_TEXT, zn->name);
+      lv_obj_set_pos(name, 62, 16);
+      lv_obj_set_size(name, tile_w - 62 - 52, lv_font_get_line_height(this->font(FontRole::R14M)));
+      lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_t *sub = this->text(t, FontRole::R12, st, "Zone " + std::to_string(zn->number) + " · " + label);
+      lv_obj_set_pos(sub, 62, 38);
+      if (!zn->bypassable()) {
+        lv_obj_t *lk = this->icon(t, FontRole::ICON20, 0x6f757e, I_LOCK);
+        lv_obj_align(lk, LV_ALIGN_RIGHT_MID, -18, 0);
+      } else if (!armed && individual && zn->state != ZoneState::BYPASSED) {
+        lv_obj_t *cb = this->box(t, tile_w - 10 - 36, 18, 36, 36, sel ? 0x4fc3f7 : C_CARD, 10);
+        lv_obj_set_style_border_width(cb, 2, 0);
+        lv_obj_set_style_border_color(cb, lv_color_hex(sel ? 0x4fc3f7 : 0x4a4f5a), 0);
+        if (sel)
+          center_in(this->icon(cb, FontRole::ICON20, 0x04263a, I_CHECK));
+        uint16_t num = zn->number;
+        // The whole tile toggles the selection: a bigger target than the box alone.
+        this->on_click(t, [this, num]() {
+          if (!this->selected_.erase(num))
+            this->selected_.insert(num);
+          this->dirty_();
+        });
+      }
+    }
+    y += ((list.size() + 3) / 4) * (tile_h + 10) + 6;
+  };
+  if (!attention.empty())
+    section("NEEDS ATTENTION · " + std::to_string(attention.size()), attention);
+  if (!rest.empty())
+    section(
+        this->zone_filter_ == 0 ? "CLOSED · " + std::to_string(rest.size()) : std::to_string(rest.size()) + " ZONES",
+        rest);
+  if (attention.empty() && rest.empty())
+    section("NO ZONES MATCH THIS FILTER", rest);
+  lv_obj_update_layout(z.scroll);
+  lv_obj_scroll_to_y(z.scroll, scroll_y, LV_ANIM_OFF);
+}
+
+// ======================================================================================
+// Console page
+// ======================================================================================
+
+void VistaTsUi::build_console_() {
+  auto &c = this->con_;
+  c.page = this->box(this->root_, 0, 0, W, H, C_BG);
+  lv_obj_set_style_bg_opa(c.page, LV_OPA_TRANSP, 0);
+
+  lv_obj_t *card = this->box(c.page, PAD_X, TOP, COL_W, BODY_H, C_CARD, 16);
+  lv_obj_t *lcd = this->box(card, 24, 24, COL_W - 48, 140, 0x0a1a1f, 12);
+  lv_obj_set_style_border_width(lcd, 1, 0);
+  lv_obj_set_style_border_color(lcd, lv_color_hex(0x1f3b44), 0);
+  c.line1 = this->text(lcd, FontRole::LCD, 0x7fe0f0, "");
+  lv_obj_set_pos(c.line1, 20, 14);
+  c.line2 = this->text(lcd, FontRole::LCD, 0x7fe0f0, "");
+  lv_obj_set_pos(c.line2, 20, 68);
+
+  static const char *LEDS[3] = {"Ready", "Armed", "Power"};
+  int32_t lw = (COL_W - 48 - 20) / 3;
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *pill = this->box(card, 24 + i * (lw + 10), 182, lw, 44, C_LINE, 12);
+    c.led_text[i] = this->text(pill, FontRole::R14M, C_TEXT, LEDS[i]);
+    lv_obj_align(c.led_text[i], LV_ALIGN_CENTER, 12, 0);
+    c.led_dot[i] = this->box(pill, 0, 0, 14, 14, 0x3a3f4a, 7);
+    lv_obj_align_to(c.led_dot[i], c.led_text[i], LV_ALIGN_OUT_LEFT_MID, -10, 0);
+  }
+
+  lv_obj_t *kl = this->text(card, FontRole::R12M, C_MUTED, "KEYS SENT (DIGITS HIDDEN)");
+  lv_obj_set_style_text_letter_space(kl, 1, 0);
+  lv_obj_set_pos(kl, 24, 246);
+  lv_obj_t *strip = this->box(card, 24, 266, COL_W - 48, 40, C_FOOT, 10);
+  c.sent = this->text(strip, FontRole::R18M, C_SOFT, "");
+  lv_obj_set_style_text_letter_space(c.sent, 4, 0);
+  lv_obj_align(c.sent, LV_ALIGN_LEFT_MID, 14, 0);
+
+  lv_obj_t *note = this->text(card, FontRole::R14, C_MUTED,
+                              "Works like a wired keypad: every key goes straight to the panel and the display "
+                              "shows what the panel sends back. Use it for anything the touch screens don't "
+                              "cover, such as programming.");
+  lv_obj_set_pos(note, 24, 324);
+  lv_obj_set_width(note, COL_W - 48);
+  lv_label_set_long_mode(note, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_line_space(note, 4, 0);
+
+  // Keypad.
+  lv_obj_t *pad = this->box(c.page, RIGHT_X, TOP, COL_W, BODY_H, C_CARD, 16);
+  static const char ORDER[] = "123A456B789C*0#D";
+  static const char *LEGEND[16] = {"OFF",     "AWAY", "STAY",  "FUNCTION", "MAX",   "TEST", "BYPASS", "FUNCTION",
+                                   "INSTANT", "CODE", "CHIME", "FUNCTION", "READY", "",     "",       "FUNCTION"};
+  int32_t kw = (COL_W - 36 - 30) / 4, kh = (BODY_H - 36 - 30) / 4;
+  for (int i = 0; i < 16; i++) {
+    char k = ORDER[i];
+    bool fn = k >= 'A' && k <= 'D';
+    lv_obj_t *key =
+        this->box(pad, 18 + (i % 4) * (kw + 10), 18 + (i / 4) * (kh + 10), kw, kh, fn ? 0x1e2a38 : C_CTRL, 14);
+    lv_obj_set_style_bg_color(key, lv_color_hex(fn ? 0x29405a : 0x3a3f4a), LV_STATE_PRESSED);
+    lv_obj_t *main = this->text(key, FontRole::R30, fn ? 0x90caf9 : C_TEXT, std::string(1, k));
+    lv_obj_align(main, LV_ALIGN_CENTER, 0, LEGEND[i][0] ? -9 : 0);
+    if (LEGEND[i][0]) {
+      lv_obj_t *sub = this->text(key, FontRole::R12M, fn ? C_BLUE : C_MUTED, LEGEND[i]);
+      lv_obj_set_style_text_letter_space(sub, 1, 0);
+      lv_obj_align(sub, LV_ALIGN_CENTER, 0, 20);
+    }
+    this->on_click(key, [this, k]() {
+      // Never show a code: digits appear as dots.
+      this->console_sent_ += (k >= '0' && k <= '9') ? "•" : std::string(1, k);
+      // Keep the last 14 keys (a dot is 3 bytes in UTF-8, so trim by characters).
+      size_t chars = 0;
+      for (size_t i = 0; i < this->console_sent_.size(); i++)
+        chars += (this->console_sent_[i] & 0xC0) != 0x80;
+      while (chars > 14) {
+        size_t len = (this->console_sent_[0] & 0x80) ? 3 : 1;
+        this->console_sent_.erase(0, len);
+        chars--;
+      }
+      this->backend_->console_key(this->partition_, k);
+      this->dirty_();
+    });
+  }
+}
+
+void VistaTsUi::refresh_console_() {
+  auto &c = this->con_;
+  const auto &m = this->backend_->model();
+  set_text(c.line1, m.lcd_line1);
+  set_text(c.line2, m.lcd_line2);
+  bool on[3] = {m.led_ready, m.led_armed, m.ac_power};
+  uint32_t color[3] = {C_GREEN, C_RED, C_GREEN};
+  for (int i = 0; i < 3; i++) {
+    set_bg(c.led_dot[i], on[i] ? color[i] : 0x3a3f4a);
+    lv_obj_set_style_shadow_width(c.led_dot[i], on[i] ? 12 : 0, 0);
+    lv_obj_set_style_shadow_color(c.led_dot[i], lv_color_hex(color[i]), 0);
+    set_fg(c.led_text[i], on[i] ? C_TEXT : 0x7c828b);
+  }
+  set_text(c.sent, this->console_sent_.empty() ? "—" : this->console_sent_);
+}
+
+// ======================================================================================
+// Placeholder (Home Assistant pages, Phase 7) and partition menu
+// ======================================================================================
+
+void VistaTsUi::build_placeholder_() {
+  this->placeholder_ = this->box(this->root_, PAD_X, TOP, W - 2 * PAD_X, BODY_H, C_CARD, 16);
+  this->placeholder_text_ = this->text(this->placeholder_, FontRole::R16, C_MUTED, "");
+  center_in(this->placeholder_text_);
+}
+
+void VistaTsUi::build_partition_menu_() {
+  auto &pm = this->pmenu_;
+  pm.catcher = this->box(this->root_, 0, 0, W, H, C_BG);
+  lv_obj_set_style_bg_opa(pm.catcher, LV_OPA_TRANSP, 0);
+  this->on_click(pm.catcher, [this]() {
+    this->partition_menu_open_ = false;
+    this->dirty_();
+  });
+  int32_t n = this->partition_names_.size();
+  pm.menu = this->box(this->root_, (W - 320) / 2, 46, 320, 12 + n * 52 + 48, 0x23262e, 14);
+  lv_obj_set_style_border_width(pm.menu, 1, 0);
+  lv_obj_set_style_border_color(pm.menu, lv_color_hex(0x3a3f4a), 0);
+  lv_obj_set_style_shadow_width(pm.menu, 32, 0);
+  lv_obj_set_style_shadow_color(pm.menu, lv_color_hex(0x000000), 0);
+  lv_obj_set_style_shadow_opa(pm.menu, LV_OPA_50, 0);
+  for (int i = 0; i < n; i++) {
+    uint8_t num = this->partition_names_[i].first;
+    lv_obj_t *item = this->box(pm.menu, 6, 6 + i * 52, 306, 52, 0x23262e, 10);
+    this->box(item, 12, 21, 10, 10, C_GREEN, 5);
+    std::string name = "Partition " + std::to_string(num);
+    if (!this->partition_names_[i].second.empty())
+      name += " · " + this->partition_names_[i].second;
+    lv_obj_set_pos(this->text(item, FontRole::R16M, C_TEXT, name), 34, 8);
+    lv_obj_set_pos(this->text(item, FontRole::R12, C_MUTED, ""), 34, 30);
+    this->on_click(item, [this, num]() { this->select_partition_(num); });
+    pm.items.push_back(item);
+  }
+  lv_obj_t *note =
+      this->text(pm.menu, FontRole::R12, C_MUTED,
+                 "Returns to Partition " + std::to_string(this->partition_names_.front().first) + " after 2 minutes.");
+  lv_obj_set_pos(note, 18, 12 + n * 52 + 12);
+}
+
+void VistaTsUi::refresh_partition_menu_() {
+  auto &pm = this->pmenu_;
+  show(pm.catcher, this->partition_menu_open_);
+  show(pm.menu, this->partition_menu_open_);
+  if (!this->partition_menu_open_)
+    return;
+  const auto &m = this->backend_->model();
+  for (size_t i = 0; i < pm.items.size(); i++) {
+    uint8_t num = this->partition_names_[i].first;
+    const Partition *p = m.partition(num);
+    std::string status = "Unknown";
+    uint32_t dot = C_DIM;
+    if (p != nullptr) {
+      switch (p->state) {
+        case PartitionState::ALARM:
+          status = "Alarm", dot = C_RED;
+          break;
+        case PartitionState::ARMED:
+          status = std::string("Armed ") + arm_mode_name(p->mode), dot = C_RED;
+          break;
+        case PartitionState::EXIT_DELAY:
+          status = std::string("Arming ") + arm_mode_name(p->mode), dot = C_ORANGE;
+          break;
+        default:
+          status = p->ready ? "Disarmed · Ready" : "Not ready", dot = p->ready ? C_GREEN : C_ORANGE;
+      }
+    }
+    lv_obj_t *item = pm.items[i];
+    set_bg(item, num == this->partition_ ? C_SEL_BG : 0x23262e);
+    set_bg(lv_obj_get_child(item, 0), dot);
+    set_text(lv_obj_get_child(item, 2), status);
+  }
+  lv_obj_move_foreground(pm.catcher);
+  lv_obj_move_foreground(pm.menu);
+}
+
+// ======================================================================================
+// Navigation and refresh
+// ======================================================================================
+
+void VistaTsUi::go_(Page page) {
+  if (this->alarm_active_())
+    page = Page::SECURITY;  // the alarm takeover stays until silenced
+  if (page != this->page_) {
+    // Leaving a page abandons an unfinished code entry.
+    if (this->pad_action_ != PadAction::SILENCE)
+      this->pad_action_ = PadAction::NONE;
+    this->sec_pad_.begin("", true);
+    this->zone_pad_.begin("", true);
+  }
+  this->page_ = page;
+  this->partition_menu_open_ = false;
+  this->dirty_();
+}
+
+void VistaTsUi::select_partition_(uint8_t number) {
+  if (number != this->partition_) {
+    this->selected_.clear();
+    if (this->pad_action_ != PadAction::SILENCE)
+      this->pad_action_ = PadAction::NONE;
+  }
+  this->partition_ = number;
+  this->partition_menu_open_ = false;
+  this->dirty_();
+}
+
+void VistaTsUi::refresh_() {
+  uint8_t alarm_part = 0;
+  if (this->alarm_active_(&alarm_part)) {
+    this->page_ = Page::SECURITY;
+    this->partition_ = alarm_part;
+    this->partition_menu_open_ = false;
+  } else if (this->pad_action_ == PadAction::SILENCE) {
+    this->pad_action_ = PadAction::NONE;
+  }
+  // Selections that no longer apply (bypassed or closed meanwhile) drop out.
+  const auto &m = this->backend_->model();
+  for (auto it = this->selected_.begin(); it != this->selected_.end();) {
+    const Zone *z = m.zone(*it);
+    it = (z == nullptr || z->state == ZoneState::BYPASSED) ? this->selected_.erase(it) : std::next(it);
+  }
+
+  show(this->sec_.page, this->page_ == Page::SECURITY);
+  show(this->zon_.page, this->page_ == Page::ZONES);
+  show(this->con_.page, this->page_ == Page::CONSOLE);
+  bool placeholder = this->page_ == Page::FAVORITES || this->page_ == Page::DEVICES || this->page_ == Page::MENU;
+  show(this->placeholder_, placeholder);
+  if (placeholder) {
+    set_text(this->placeholder_text_, this->page_ == Page::MENU
+                                          ? "Menu: Events, Settings and Tools arrive in later phases."
+                                          : "Home Assistant pages arrive in Phase 7.");
+    center_in(this->placeholder_text_);
+  }
+  if (!this->alarm_active_())
+    set_bg(this->root_, C_BG);
+
+  if (this->page_ == Page::SECURITY)
+    this->refresh_security_();
+  else if (this->page_ == Page::ZONES)
+    this->refresh_zones_();
+  else if (this->page_ == Page::CONSOLE)
+    this->refresh_console_();
+  this->refresh_header_();
+  this->refresh_footer_();
+  this->refresh_partition_menu_();
+}
+
+const Partition *VistaTsUi::active_partition_() const { return this->backend_->model().partition(this->partition_); }
+
+const std::string &VistaTsUi::partition_name_(uint8_t number) const {
+  static const std::string EMPTY;
+  for (auto &p : this->partition_names_)
+    if (p.first == number)
+      return p.second;
+  return EMPTY;
+}
+
+bool VistaTsUi::alarm_active_(uint8_t *partition) const {
+  for (auto &p : this->backend_->model().partitions) {
+    if (p.state == PartitionState::ALARM) {
+      if (partition != nullptr)
+        *partition = p.number;
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<const Zone *> VistaTsUi::zones_in_partition_() const {
+  std::vector<const Zone *> out;
+  for (auto &z : this->backend_->model().zones)
+    if (z.partition == this->partition_)
+      out.push_back(&z);
+  return out;
+}
+
+// ======================================================================================
+// Scripting (simulator screenshots, tests)
+// ======================================================================================
+
+void VistaTsUi::show_page(const std::string &name) {
+  if (name == "zones")
+    this->go_(Page::ZONES);
+  else if (name == "console")
+    this->go_(Page::CONSOLE);
+  else if (name == "devices")
+    this->go_(Page::DEVICES);
+  else
+    this->go_(Page::SECURITY);
+  this->refresh_();
+}
+
+void VistaTsUi::tap(int32_t x, int32_t y) {
+  this->refresh_();
+  lv_point_t pt{x, y};
+  lv_obj_t *obj = lv_indev_search_obj(lv_screen_active(), &pt);
+  if (obj == nullptr) {
+    ESP_LOGW(TAG, "tap(%d, %d): nothing there", (int) x, (int) y);
+    return;
+  }
+  lv_obj_send_event(obj, LV_EVENT_CLICKED, nullptr);
+  this->refresh_();
+}
+
+void VistaTsUi::type_code(const char *digits) {
+  // Press the keys on whichever pad is showing.
+  CodePad &pad = this->pad_action_ == PadAction::BYPASS_SELECTED ? this->zone_pad_ : this->sec_pad_;
+  pad.type(digits);
+  this->refresh_();
+}
+
+}  // namespace vista_ts_ui
+}  // namespace esphome

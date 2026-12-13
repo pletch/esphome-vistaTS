@@ -1,0 +1,23 @@
+# Desktop simulator in a window: click with the mouse as you would touch the screen.
+#   esphome run sim/vista-ts-sim.yaml
+# Needs a desktop session (or ssh -X) and libsdl2-dev.
+
+esphome:
+  name: vista-ts-sim
+
+packages:
+  common: !include common.yaml
+
+display:
+  - platform: sdl
+    id: screen
+    auto_clear_enabled: false
+    update_interval: never
+    snapshot_key: SDLK_F12   # saves a screenshot (BMP) under .esphome/snapshots
+    dimensions:
+      width: 1024
+      height: 600
+
+touchscreen:
+  - platform: sdl
+    sdl_id: screen
