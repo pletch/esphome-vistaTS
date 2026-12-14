@@ -16,6 +16,7 @@
 
 #include "esphome/components/font/font.h"
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 
 #include "alarm_model.h"
 #include "ha_model.h"
@@ -76,6 +77,9 @@ struct ScreenSettings {
   bool settings_need_code{true};
   bool clock_24h{false};
 };
+// Saved to flash as raw bytes: one byte per field, so no padding, and a new field needs a new key
+// (SETTINGS_KEY in vista_ts_ui.cpp) so an old save isn't read into the wrong fields.
+static_assert(sizeof(ScreenSettings) == 13, "ScreenSettings changed: update SETTINGS_KEY");
 
 // What a completed code entry does.
 enum class PadAction : uint8_t { NONE, ARM, DISARM, CANCEL_ARMING, BYPASS_OPEN, BYPASS_SELECTED, SILENCE };
@@ -131,6 +135,8 @@ class VistaTsUi : public Component {
   void set_instant_modes(uint8_t mask) { this->instant_modes_ = mask; }
   // Home Assistant: only what the YAML lists is shown.
   void set_ha_backend(HaBackend *ha) { this->ha_ = ha; }
+  // Keep Settings and Favorites across restarts (off for the screenshot run, so it's repeatable).
+  void set_save_settings(bool on) { this->save_settings_ = on; }
   void add_ha_entity(const std::string &id, const std::string &name, const std::string &area, uint8_t kind,
                      uint32_t icon, const std::string &note, int8_t arm);
   void add_ha_camera(const std::string &id, const std::string &name, const std::string &tag, const std::string &about);
@@ -274,6 +280,15 @@ class VistaTsUi : public Component {
   std::string zone_grid_key_;
   Page previous_page_{Page::SECURITY};
   ScreenSettings settings_;
+  // Flash copies of settings_ and favorites_: saved a few seconds after the last change.
+  void load_saved_();
+  void save_loop_();
+  bool save_settings_{true};
+  ESPPreferenceObject settings_pref_;
+  ESPPreferenceObject favorites_pref_;
+  ScreenSettings saved_settings_;
+  std::vector<std::string> saved_favorites_;
+  uint32_t unsaved_since_{0};
   // Protected pages stay open for 5 minutes after the panel accepts a code.
   uint32_t unlocked_at_{0};
   bool unlocked_master_{false};
@@ -303,7 +318,7 @@ class VistaTsUi : public Component {
   HaBackend *ha_{nullptr};
   std::vector<HaEntity> ha_entities_;  // from the YAML, handed to the backend at setup
   std::vector<HaCamera> ha_cameras_;
-  std::vector<std::string> favorites_;  // stored on the screen (RAM until Phase 6)
+  std::vector<std::string> favorites_;  // saved to flash; the YAML's list until first changed
   uint32_t ha_version_seen_{0};
   bool ha_seen_up_{false};
   std::string area_{"All"};

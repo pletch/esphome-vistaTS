@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "esphome/core/hal.h"
+#include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
 namespace esphome {
@@ -214,6 +215,78 @@ void CodePad::show_dots_() {
 // Setup
 // ======================================================================================
 
+// ---- Saved settings ----------------------------------------------------------------------
+
+static constexpr uint32_t SETTINGS_KEY = 0x76547301;   // "vTs" + layout 1 of ScreenSettings
+static constexpr uint32_t FAVORITES_KEY = 0x76547401;  // layout 1 of SavedFavorites
+static constexpr uint32_t SAVE_AFTER_MS = 5000;        // a run of changes is written once
+
+// Favorites by entity id hash, in order. Ids no longer listed in the YAML are dropped on load.
+struct SavedFavorites {
+  uint8_t count;
+  uint32_t ids[31];
+};
+
+void VistaTsUi::load_saved_() {
+  this->saved_settings_ = this->settings_;
+  this->saved_favorites_ = this->favorites_;
+  if (!this->save_settings_)
+    return;
+  this->settings_pref_ = global_preferences->make_preference<ScreenSettings>(SETTINGS_KEY, true);
+  this->favorites_pref_ = global_preferences->make_preference<SavedFavorites>(FAVORITES_KEY, true);
+  ScreenSettings st;
+  if (this->settings_pref_.load(&st)) {
+    this->settings_ = st;
+    ESP_LOGD(TAG, "Settings loaded from flash");
+  }
+  SavedFavorites sf{};
+  if (this->favorites_pref_.load(&sf) && sf.count <= 31) {
+    this->favorites_.clear();
+    for (uint8_t i = 0; i < sf.count; i++) {
+      for (auto &e : this->ha_entities_) {
+        if (fnv1_hash(e.id) == sf.ids[i]) {
+          this->favorites_.push_back(e.id);
+          break;
+        }
+      }
+    }
+    ESP_LOGD(TAG, "Favorites loaded from flash: %u", static_cast<unsigned>(this->favorites_.size()));
+  }
+  this->saved_settings_ = this->settings_;
+  this->saved_favorites_ = this->favorites_;
+}
+
+void VistaTsUi::save_loop_() {
+  if (!this->save_settings_)
+    return;
+  const bool changed = memcmp(&this->settings_, &this->saved_settings_, sizeof(ScreenSettings)) != 0 ||
+                       this->favorites_ != this->saved_favorites_;
+  if (!changed) {
+    this->unsaved_since_ = 0;
+    return;
+  }
+  const uint32_t now = millis();
+  if (this->unsaved_since_ == 0) {
+    this->unsaved_since_ = now == 0 ? 1 : now;
+    return;
+  }
+  if (now - this->unsaved_since_ < SAVE_AFTER_MS)
+    return;
+  SavedFavorites sf{};
+  for (auto &id : this->favorites_) {
+    if (sf.count == 31)
+      break;
+    sf.ids[sf.count++] = fnv1_hash(id);
+  }
+  bool ok = this->settings_pref_.save(&this->settings_) && this->favorites_pref_.save(&sf);
+  // Written now rather than at the next periodic flush, so a restart soon after keeps the change.
+  ok = global_preferences->sync() && ok;
+  ESP_LOGD(TAG, "Settings %s", ok ? "saved" : "not saved");
+  this->saved_settings_ = this->settings_;
+  this->saved_favorites_ = this->favorites_;
+  this->unsaved_since_ = 0;
+}
+
 void VistaTsUi::setup() {
   if (this->backend_ == nullptr) {
     ESP_LOGE(TAG, "No backend");
@@ -242,6 +315,7 @@ void VistaTsUi::setup() {
     for (auto &c : this->ha_cameras_)
       this->ha_->add_camera(c);
   }
+  this->load_saved_();
   this->build_favorites_();
   this->build_devices_();
   this->build_scenes_();
@@ -275,6 +349,7 @@ void VistaTsUi::dump_config() {
 void VistaTsUi::loop() {
   if (this->backend_ == nullptr)
     return;
+  this->save_loop_();
   const auto &m = this->backend_->model();
   uint32_t idle = lv_display_get_inactive_time(nullptr);
   uint32_t now = millis();

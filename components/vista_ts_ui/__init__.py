@@ -22,6 +22,7 @@ CONF_ARM_MODES = "arm_modes"
 CONF_INSTANT_MODES = "instant_modes"
 CONF_FONTS = "fonts"
 CONF_HA_BACKEND = "ha_backend"
+CONF_SAVE_SETTINGS = "save_settings"
 CONF_HOME_ASSISTANT = "home_assistant"
 CONF_ENTITIES = "entities"
 CONF_FAVORITES = "favorites"
@@ -199,6 +200,8 @@ CONFIG_SCHEMA = cv.All(
             cv.GenerateID(): cv.declare_id(VistaTsUi),
             cv.Required(CONF_BACKEND): cv.use_id(AlarmBackend),
             cv.Optional(CONF_HA_BACKEND): cv.use_id(HaBackend),
+            # Keep Settings and Favorites across restarts, in flash.
+            cv.Optional(CONF_SAVE_SETTINGS, default=True): cv.boolean,
             cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
@@ -247,6 +250,7 @@ async def to_code(config):
         cg.add(var.add_partition(p[CONF_NUMBER], p[CONF_NAME]))
     cg.add(var.set_arm_modes(_mask(config[CONF_ARM_MODES])))
     cg.add(var.set_instant_modes(_mask(config[CONF_INSTANT_MODES])))
+    cg.add(var.set_save_settings(config[CONF_SAVE_SETTINGS]))
     if CONF_HA_BACKEND in config:
         ha = await cg.get_variable(config[CONF_HA_BACKEND])
         cg.add(var.set_ha_backend(ha))

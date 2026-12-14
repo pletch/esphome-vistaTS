@@ -409,8 +409,10 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
   Clear on Alerts sends code + Off and is offered only while the partition is disarmed.
 - The simulator: 1234 is the master code, 0000 a wrong code, any other 4 digits a user code; new
   scenarios `entry` and `alerts`; `set_panel_connected(false)` for lost contact.
-- Settings live in RAM for now (Phase 6 saves them). Not built yet: fire/CO two-stage silencing
-  and the "alarm cancelled" confirmation.
+- Settings and Favorites are saved to flash (ESPHome preferences) 5 s after the last change, so a
+  run of taps is one write; favorites are kept as entity-id hashes, and ids no longer in the YAML
+  drop out. `save_settings: false` turns it off (the screenshot run does, to stay repeatable).
+  Not built yet: fire/CO two-stage silencing and the "alarm cancelled" confirmation.
 - `components/vista_ts_ui/pages_ha.cpp` and `ha_model.h`: Favorites, Devices, Scenes and Cameras.
   **Only what `vista_ts_ui: home_assistant:` lists is shown** (Tim, Dec 2026): `entities` (light,
   switch, input_boolean, fan, lock, cover, climate, sensor, binary_sensor, scene, script; each with
