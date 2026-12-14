@@ -409,7 +409,8 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
     Event-log filters (`k 09 EJ=`): 15 system, 1 alarms, 3 troubles, 5 bypasses, 7 open/close, 14 all.
   - Keys from the 6270: fire `0C` (zone 95), panic `0D` (zone 99) – now the touchscreen's defaults
     (medical greyed out); A `1C` = fire 95 and B `1D` = panic 99 on this panel, C `1E` and D `1F`
-    unprogrammed. Silence on the 6270 sends key `01`.
+    unprogrammed. The 6270's Silence button (Tim confirmed) sends key `01` with no code: the fire
+    bit drops (sounders off), "FIRE 95" stays, and code + Off twice then clears it.
   - Display/bits: exit delay counts down in the zone byte and "May Exit Now 45" (45 s here) – used,
     and no longer mistaken for zones 1–45; entry shows "DISARM SYSTEM / or alarm occurs" with no
     zone. Burglary: in-alarm until the first code + Off, then "ALARM 09 …" memory alternating with
