@@ -10,8 +10,10 @@ only compiles source files directly in a component's folder.
 
 ## Copied files
 
-Source commit: `3a14779` (idf branch, "Name the AUI number replies from the query
-that asked for them"), copied 2026-12-13.
+Source commit: `500392a` (idf branch, "Mask code checks, keep silenced fire alarms
+triggered, tidy AUI decode"), synced 2026-12-14: only `helper_structs.h` changed
+among the copied files (`PartitionState::fire_held`, unused here). Previously
+`3a14779`, copied 2026-12-13.
 
 | File | Local changes |
 |---|---|
