@@ -938,7 +938,7 @@ void VistaTsUi::refresh_cameras_() {
                     std::to_string(this->ha_ ? this->ha_->ha_version() : 0) + this->unlock_confirm_;
   if (cams != nullptr)
     for (auto &cam : *cams)
-      key += cam.motion + ",";
+      key += cam.motion + (cam.updated.empty() ? "-," : "+,");
   if (key != this->cam_key_) {
     this->cam_key_ = key;
     lv_obj_clean(c.grid);
@@ -953,7 +953,9 @@ void VistaTsUi::refresh_cameras_() {
       for (int i = 0; i < n; i++) {
         const HaCamera &cam = (*cams)[i];
         lv_obj_t *card = this->box(c.grid, (i % 2) * (cw + GAP), (i / 2) * (ch + GAP), cw, ch, C_CARD, 14);
-        draw_picture(this, card, i, cw, ch, !up);
+        // No time yet means no picture has arrived: say so rather than draw the stand-in.
+        if (!cam.updated.empty())
+          draw_picture(this, card, i, cw, ch, !up);
         lv_obj_t *strip = this->box(card, 0, ch - 58, cw, 58, 0x000000, 0);
         lv_obj_set_style_bg_opa(strip, LV_OPA_50, 0);
         lv_obj_set_pos(this->text(strip, FontRole::R18M, C_TEXT, cam.name), 16, 6);
@@ -966,10 +968,12 @@ void VistaTsUi::refresh_cameras_() {
           lv_obj_t *mo = pill(this, card, cam.motion, 0x3a2414, C_ORANGE_FG);
           lv_obj_align(mo, LV_ALIGN_TOP_RIGHT, -12, 12);
         }
-        if (!up) {
-          lv_obj_t *l = this->text(card, FontRole::R14M, C_SOFT, "No picture · Home Assistant is not reachable");
+        if (!up || cam.updated.empty()) {
+          lv_obj_t *l = this->text(card, FontRole::R14M, C_SOFT,
+                                   !up ? "No picture · Home Assistant is not reachable" : "No picture yet");
           lv_obj_align(l, LV_ALIGN_CENTER, 0, -20);
-        } else {
+        }
+        if (up) {
           this->on_click(card, [this, i]() {
             this->cam_open_ = i;
             this->dirty_();
@@ -981,8 +985,13 @@ void VistaTsUi::refresh_cameras_() {
       const HaCamera &cam = (*cams)[i];
       int32_t pw = 660;
       lv_obj_t *frame = this->box(c.detail, 0, 0, pw, BODY_H, C_CARD, 14);
-      draw_picture(this, frame, i, pw, BODY_H, false);
-      lv_obj_t *tg = pill(this, frame, cam.tag + " · every 2 s", 0x000000, C_SOFT);
+      if (!cam.updated.empty()) {
+        draw_picture(this, frame, i, pw, BODY_H, false);
+      } else {
+        lv_obj_t *l = this->text(frame, FontRole::R14M, C_SOFT, "No picture yet");
+        lv_obj_align(l, LV_ALIGN_CENTER, 0, 0);
+      }
+      lv_obj_t *tg = pill(this, frame, cam.updated.empty() ? cam.tag : cam.tag + " · every 2 s", 0x000000, C_SOFT);
       lv_obj_set_pos(tg, 14, 14);
       if (!cam.motion.empty()) {
         lv_obj_t *mo = pill(this, frame, cam.motion, 0x3a2414, C_ORANGE_FG);
@@ -1068,7 +1077,7 @@ void VistaTsUi::refresh_cameras_() {
     if (cams == nullptr || idx >= n)
       continue;
     const HaCamera &cam = (*cams)[idx];
-    set_text(c.updated[i], up ? "Updated " + cam.updated : "Last picture " + cam.updated);
+    set_text(c.updated[i], cam.updated.empty() ? "" : (up ? "Updated " : "Last picture ") + cam.updated);
   }
 }
 

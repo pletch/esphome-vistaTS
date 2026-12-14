@@ -447,6 +447,16 @@ vista_touchscreen:
   (requires "Allow the device to perform Home Assistant actions" on the device in HA).
 - When the API is disconnected, HA tiles grey out with "Home Assistant unavailable"; alarm screens
   are unaffected.
+- **As built (Dec 2026):** the `vista_ts_ha` component is the real `HaBackend`. It watches only
+  the entities listed under `vista_ts_ui: home_assistant:` (state plus brightness, cover position,
+  climate set point and indoor temperature, sensor unit) and sends Home Assistant actions (toggle,
+  `light.turn_on` with `brightness_pct`, `cover.set_cover_position`, lock/unlock, open/close,
+  `climate.set_hvac_mode`/`set_temperature`, `scene`/`script.turn_on`). Lights, switches and climate
+  change on screen at once; locks and covers only when HA reports the new state, so a jammed lock
+  never looks locked. A scene's last run comes from its state (a timestamp). "Connected" means HA
+  itself is subscribed, not any API client. Parsing is in `ha_state.{h,cpp}` and tested by
+  `tests/run.sh`. Camera pictures are not fetched yet: a camera tile says "No picture yet" (the
+  stand-in pictures are the simulator's only).
 - The touchscreen does **not** republish alarm state to HA (the panel-side ESP32 already does — avoid
   two sources). It exposes only its own entities: backlight, volume, screen on/off, bus-connected,
   restart button, firmware/C6 update.

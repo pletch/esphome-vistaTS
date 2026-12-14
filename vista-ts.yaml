@@ -15,7 +15,7 @@ substitutions:
 
 external_components:
   - source: components
-    components: [vista_touchscreen, vista_ts_ui, vista_ts_sim]
+    components: [vista_touchscreen, vista_ts_ui, vista_ts_sim, vista_ts_ha]
 
 packages:
   fonts: !include ui/fonts.yaml
@@ -160,9 +160,21 @@ vista_ts_sim:
   demo: true
   ha_connected: false
 
+# Home Assistant tiles over the native API.  In Home Assistant, turn on "Allow the
+# device to perform Home Assistant actions" in this device's ESPHome integration options.
+vista_ts_ha:
+  id: ha_tiles
+
 vista_ts_ui:
   id: ui
   backend: demo_panel
+  ha_backend: ha_tiles
+  # Only what is listed here is shown (see sim/common.yaml for a full example).
+  # home_assistant:
+  #   entities:
+  #     - { entity_id: light.kitchen, name: Kitchen lights, area: Kitchen }
+  #     - { entity_id: scene.good_night, name: Good night, arm: stay }
+  #   favorites: [light.kitchen]
   partitions:
     - number: 1
       name: House

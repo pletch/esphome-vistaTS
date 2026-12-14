@@ -7,7 +7,14 @@ out=${TMPDIR:-/tmp}/vista-ts-tests
 mkdir -p "$out/esphome"
 # The sources include "esphome/components/...", as in an ESPHome build.
 ln -sfn "$root/components" "$out/esphome/components"
-${CXX:-g++} -std=c++17 -Wall -Wextra -Wno-unused-parameter -O1 -I"$out" \
-  "$here/test_panel_decoder.cpp" "$root/components/vista_touchscreen/panel_decoder.cpp" \
-  -o "$out/test_panel_decoder"
-"$out/test_panel_decoder"
+
+build_and_run() {
+  name=$1
+  shift
+  echo "== $name"
+  ${CXX:-g++} -std=c++17 -Wall -Wextra -Wno-unused-parameter -O1 -I"$out" "$here/$name.cpp" "$@" -o "$out/$name"
+  "$out/$name"
+}
+
+build_and_run test_panel_decoder "$root/components/vista_touchscreen/panel_decoder.cpp"
+build_and_run test_ha_state "$root/components/vista_ts_ha/ha_state.cpp"
