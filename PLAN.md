@@ -220,6 +220,30 @@ Mock-up approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehcys1Qiwnki
 - Vista: the AUI event log (100 entries), filters from the Tuxedo list (All / System / Alarms /
   Troubles / Bypasses / Open-Close), each expected to be an `EJ` category.
 
+### Full mock-up set (Dec 2026)
+All on one canvas: https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW (one artboard per page, each
+interactive). Rules the later mock-ups assume, proposed and not yet confirmed by Tim unless noted:
+- **Menu** is a full page of tiles (Security / Home / This touchscreen), not a side drawer.
+- **Settings** and **Tools** need a **master** code, **Events** any code for the partition; the panel
+  validates it (Phase 4 capture). Unlocked for 5 minutes or until the page is left; three refusals
+  lock the pad for a few seconds. Items set in the YAML show a padlock and can't be changed on screen.
+- **Entry delay** takes over every page, wakes the screen at full brightness and counts down with the
+  code pad; a refused code says so and clears. When time runs out the alarm page follows.
+- **Panel lost**: after a few seconds without bus traffic, a red banner, "Status unknown" with the last
+  known state, and arming/disarming/bypass switched off; nothing pressed is queued. On reconnect the
+  status is read before anything can be sent. HA is told so it can notify.
+- **Start-up** shows its steps; the alarm pages open as soon as the panel answers, HA is optional.
+- **Partitions** page: one card per partition with status, zones, troubles, arm/disarm (the panel
+  checks the code's partition access) and "Show on this screen"; Vista-20P common partition 3 shown
+  read-only if used.
+- **Alerts** (from the trouble count): Needs attention / Alarm memory / From Home Assistant, a plain
+  "what it means / what to do" card, and Silence & clear = code + Off (to confirm in Phase 4).
+- **Screensaver**: clock, date, alarm status, home row from HA; the wake touch does nothing else;
+  Emergency stays usable; content shifts once a minute.
+- **Cameras**: snapshots every 2 s from HA (JPEG, hardware-decoded), not live video; off by default.
+- **Tools**: bus diagnostics (digits always •), system test (code + Test, monitoring on test first),
+  touch test, sound test, clean screen, restart/update.
+
 ### Menu (p. 4)
 A side drawer: **Favorites, Devices, Zones, Cameras, Scenes, Events, Settings, Tools**, plus
 **Console** (Vista-only, from the Tuxedo).
