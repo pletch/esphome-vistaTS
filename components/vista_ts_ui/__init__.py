@@ -7,7 +7,7 @@ alarm model and carries out the commands.
 """
 
 import esphome.codegen as cg
-from esphome.components import font
+from esphome.components import font, light
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
 from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
@@ -23,6 +23,7 @@ CONF_INSTANT_MODES = "instant_modes"
 CONF_FONTS = "fonts"
 CONF_HA_BACKEND = "ha_backend"
 CONF_SAVE_SETTINGS = "save_settings"
+CONF_BACKLIGHT = "backlight"
 CONF_HOME_ASSISTANT = "home_assistant"
 CONF_ENTITIES = "entities"
 CONF_FAVORITES = "favorites"
@@ -202,6 +203,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_HA_BACKEND): cv.use_id(HaBackend),
             # Keep Settings and Favorites across restarts, in flash.
             cv.Optional(CONF_SAVE_SETTINGS, default=True): cv.boolean,
+            # The display's backlight: brightness, night dimming and "screen off" follow Settings.
+            cv.Optional(CONF_BACKLIGHT): cv.use_id(light.LightState),
             cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
@@ -251,6 +254,8 @@ async def to_code(config):
     cg.add(var.set_arm_modes(_mask(config[CONF_ARM_MODES])))
     cg.add(var.set_instant_modes(_mask(config[CONF_INSTANT_MODES])))
     cg.add(var.set_save_settings(config[CONF_SAVE_SETTINGS]))
+    if CONF_BACKLIGHT in config:
+        cg.add(var.set_backlight(await cg.get_variable(config[CONF_BACKLIGHT])))
     if CONF_HA_BACKEND in config:
         ha = await cg.get_variable(config[CONF_HA_BACKEND])
         cg.add(var.set_ha_backend(ha))

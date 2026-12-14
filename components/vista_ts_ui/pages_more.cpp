@@ -941,7 +941,7 @@ void VistaTsUi::rebuild_settings_pane_() {
           ss = i;
       seg(row("Screensaver after", "An alarm or a delay always wakes the screen"),
           {"1 min", "5 min", "10 min", "Never"}, ss, [&st](int i) { st.sleep_minutes = SLEEP[i]; });
-      seg(row("Screensaver shows", ""), {"Clock", "Security", "Nothing"}, st.idle_show,
+      seg(row("Screensaver shows", ""), {"Clock", "Security", "Screen off"}, st.idle_show,
           [&st](int i) { st.idle_show = i; });
       action(row("Clean the screen", "Ignores touches for 30 seconds"), "Start", [this]() {
         this->clean_until_ = millis() + 30000;

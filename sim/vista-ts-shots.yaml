@@ -120,6 +120,12 @@ script:
       - lambda: id(ui).tap(136, 156);
       - script.execute: { id: snap, name: "51-settings-sounds" }
       - script.wait: snap
+      # Tapping a setting rebuilds the pane under the tap (it once crashed): Spoken announcements
+      # off for the picture, then back on.
+      - lambda: id(ui).tap(956, 251);
+      - script.execute: { id: snap, name: "53-settings-sounds-voice-off" }
+      - script.wait: snap
+      - lambda: id(ui).tap(956, 251);
       # Tools (still unlocked).
       - lambda: id(ui).show_page("tools");
       - delay: 2s

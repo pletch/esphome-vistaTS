@@ -44,7 +44,8 @@ CHANNEL_THRESHOLD = 24
 # script: which display message the bus log caught depends on the machine's timing.
 # (left, top, right, bottom), per screen.
 MASKS = {
-    "22-tools-bus.png": [(292, 184, 984, 472)],
+    # The live log and the frame/poll counters move with timing.
+    "22-tools-bus.png": [(292, 184, 984, 472), (292, 86, 808, 170)],
 }
 
 

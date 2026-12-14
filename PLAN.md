@@ -384,6 +384,11 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   - Fire/CO silenced: "Sounders silenced".
   - Played by the annunciator (Phase 3), from the same model changes the screens use. Tools →
     Sound test has "Voice: armed" and "Voice: fire".
+- **Backlight follows Settings (Dec 2026):** `vista_ts_ui: backlight:` names the display's light.
+  Day brightness, night brightness (10 PM–6 AM once the clock is set) and **Screensaver shows: Screen
+  off** set it; off after the screensaver time, and a touch wakes it without reaching the page. An
+  alarm, a delay or the code pad wakes it at day brightness. Checked in the simulator (off after
+  1 min, on with a tap); on the board the light's 70% cap still applies.
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

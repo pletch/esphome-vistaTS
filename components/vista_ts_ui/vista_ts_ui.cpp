@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ctime>
 
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
@@ -63,7 +64,14 @@ void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn) {
   lv_obj_set_clickable(obj, true);
   auto *cb = new Callback(std::move(fn));
   lv_obj_add_event_cb(
-      obj, [](lv_event_t *e) { (*static_cast<Callback *>(lv_event_get_user_data(e)))(); }, LV_EVENT_CLICKED, cb);
+      obj,
+      [](lv_event_t *e) {
+        // Run a copy: many handlers rebuild the page, which deletes this object and with it
+        // the original (LV_EVENT_DELETE below) while it would still be running.
+        Callback fn = *static_cast<Callback *>(lv_event_get_user_data(e));
+        fn();
+      },
+      LV_EVENT_CLICKED, cb);
   lv_obj_add_event_cb(
       obj, [](lv_event_t *e) { delete static_cast<Callback *>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, cb);
 }
@@ -90,7 +98,8 @@ void VistaTsUi::on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn, st
               h->active = false;
               if (h->progress)
                 h->progress(-1.0f);
-              h->fn();
+              Callback fn = h->fn;  // a copy, as in on_click: the handler may delete this object
+              fn();
             } else if (h->progress) {
               h->progress(static_cast<float>(lv_tick_elaps(h->start)) / h->ms);
             }
@@ -419,6 +428,7 @@ void VistaTsUi::loop() {
     this->saver_step_ = (this->saver_step_ + 1) % 6;  // drift a little so nothing stays put for hours
     this->dirty_();
   }
+  this->backlight_loop_(urgent);
   // Clean screen countdown.
   if (this->clean_until_ != 0) {
     if (static_cast<int32_t>(now - this->clean_until_) >= 0) {
@@ -1804,6 +1814,7 @@ void VistaTsUi::show_page(const std::string &name) {
 }
 
 void VistaTsUi::tap(int32_t x, int32_t y) {
+  lv_display_trigger_activity(nullptr);  // as a real touch does: the screensaver times from it
   this->refresh_();
   lv_point_t pt{x, y};
   lv_obj_t *obj = lv_indev_search_obj(lv_screen_active(), &pt);
@@ -1824,6 +1835,35 @@ void VistaTsUi::type_code(const char *digits) {
   else
     (this->pad_action_ == PadAction::BYPASS_SELECTED ? this->zone_pad_ : this->sec_pad_).type(digits);
   this->refresh_();
+}
+
+// The backlight follows Settings: off while the screensaver shows nothing, the night level from
+// 10 PM to 6 AM (once the clock is set), else the day level. Anything urgent (alarm, delays, the
+// code pad) wakes it at the day level; a touch on the dark screen wakes it and is not passed on.
+void VistaTsUi::backlight_loop_(bool urgent) {
+  const auto &st = this->settings_;
+  int level = st.brightness;
+  if (this->saver_on_ && st.idle_show == 2) {
+    level = 0;
+  } else if (st.dim_at_night && !urgent) {
+    time_t t = ::time(nullptr);
+    struct tm lt;
+    if (t > 1600000000 && localtime_r(&t, &lt) != nullptr && (lt.tm_hour >= 22 || lt.tm_hour < 6))
+      level = std::min<int>(st.night_brightness, st.brightness);
+  }
+  if (level == this->backlight_set_)
+    return;
+  this->backlight_set_ = level;
+  ESP_LOGD(TAG, "Backlight %d%%", level);
+#ifdef USE_LIGHT
+  if (this->backlight_ == nullptr)
+    return;
+  auto call = this->backlight_->make_call();
+  call.set_state(level > 0);
+  if (level > 0)
+    call.set_brightness(level / 100.0f);
+  call.perform();
+#endif
 }
 
 }  // namespace vista_ts_ui
