@@ -202,4 +202,23 @@ script:
       - lambda: id(ui).show_page("favorites");
       - script.execute: { id: snap, name: "45-favorites-ha-down" }
       - script.wait: snap
+      # Fire: the first code silences, the second clears.
+      - lambda: id(sim).set_ha_connected(true); id(sim).set_scenario("fire"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "46-fire" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "47-fire-silenced" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "48-fire-cleared" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("co"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "49-co" }
+      - script.wait: snap
+      # A burglary alarm disarmed: the panel reports it cancelled, and the screen says so.
+      - lambda: id(sim).set_scenario("alarm"); id(ui).show_page("security");
+      - delay: 300ms
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "50-alarm-cancelled" }
+      - script.wait: snap
       - lambda: exit(0);

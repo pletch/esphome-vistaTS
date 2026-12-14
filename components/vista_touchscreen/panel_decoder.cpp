@@ -14,6 +14,7 @@
 
 namespace esphome::vista_touchscreen {
 
+using vista_ts_ui::AlarmKind;
 using vista_ts_ui::ArmMode;
 using vista_ts_ui::Partition;
 using vista_ts_ui::PartitionState;
@@ -286,15 +287,40 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
   }
 
   // ---- Partition state ----
+  // "CANCELED ALARM" (or similar): an alarm stopped by a disarm was reported as cancelled. The
+  // exact text is one of the Phase 4 captures; anything with CANCEL in it counts, once per showing.
+  const bool cancel_text = !armed && text.find("CANCEL") != std::string::npos;
+  if (cancel_text && !t.cancel_shown)
+    p->cancels++;
+  t.cancel_shown = cancel_text;
   p->ready = f.ready;
   p->chime = f.chime;
   if (alarm_frame) {
     t.last_alarm_ms = now;
-    t.alarm_fire = f.fire || f.fire_zone;
-    p->state = PartitionState::ALARM;
-    p->alarm_text = t.alarm_fire ? "Fire alarm" : "Intrusion alarm";
     if (zn != 0)
       p->alarm_zone = zn;
+    const Zone *az = p->alarm_zone != 0 ? this->model_.zone(p->alarm_zone) : nullptr;
+    // Fire by the panel's fire bits; CO by the zone's type; 95, 96 and 99 are the panic keys' zones.
+    AlarmKind kind = AlarmKind::BURGLARY;
+    if (f.fire || f.fire_zone)
+      kind = AlarmKind::FIRE;
+    else if (az != nullptr && az->type == ZoneType::CO)
+      kind = AlarmKind::CO;
+    else if (zn == 95 || zn == 96 || zn == 99)
+      kind = AlarmKind::PANIC;
+    t.alarm_fire = kind == AlarmKind::FIRE || kind == AlarmKind::CO;
+    if (p->state != PartitionState::ALARM)
+      p->silenced = false;
+    p->state = PartitionState::ALARM;
+    p->alarm_kind = kind;
+    p->alarm_text = kind == AlarmKind::FIRE    ? "Fire alarm"
+                    : kind == AlarmKind::CO    ? "CO alarm"
+                    : kind == AlarmKind::PANIC ? "Panic alarm"
+                                               : "Intrusion alarm";
+    // After the first code + Off a fire alarm stays on the display with the sounders off. Taken as
+    // the in-alarm bit dropping while the fire bits stay: to be confirmed by the Phase 4 fire capture.
+    if (t.alarm_fire && !f.in_alarm)
+      p->silenced = true;
     if (armed)
       p->mode = f.armed_away ? ArmMode::AWAY : f.night ? ArmMode::NIGHT : ArmMode::STAY;
   } else if (p->state == PartitionState::ALARM && now - t.last_alarm_ms < ALARM_HOLD_MS && (armed || t.alarm_fire)) {
@@ -304,6 +330,8 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       p->memory_zone = p->alarm_zone;
       p->alarm_text.clear();
       p->alarm_zone = 0;
+      p->alarm_kind = AlarmKind::BURGLARY;
+      p->silenced = false;
       for (auto &z : this->model_.zones)
         if (z.partition == t.number && z.state == ZoneState::ALARM)
           z.state = ZoneState::CLOSED;

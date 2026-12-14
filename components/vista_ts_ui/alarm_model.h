@@ -19,6 +19,8 @@ enum class PartitionState : uint8_t { DISARMED, EXIT_DELAY, ENTRY_DELAY, ARMED, 
 enum class ZoneType : uint8_t { DOOR, WINDOW, MOTION, GLASS, SMOKE, CO, OTHER };
 enum class ZoneState : uint8_t { CLOSED, OPEN, TROUBLE, BYPASSED, ALARM };
 enum class PanicType : uint8_t { FIRE, POLICE, MEDICAL };
+// What an alarm is: fire and CO are silenced first and cleared with a second code + Off.
+enum class AlarmKind : uint8_t { BURGLARY, FIRE, CO, PANIC };
 // The panel's answer to a code check (Phase 4 captures how a 6270 asks).
 enum class CodeCheck : uint8_t { MASTER, USER, REFUSED, NO_ANSWER };
 // Event-log categories, as the Tuxedo filters them.
@@ -52,15 +54,19 @@ struct Partition {
   PartitionState state{PartitionState::DISARMED};
   bool ready{true};  // the panel's Ready light: disarmed with no faulted zones (or all bypassed)
   ArmMode mode{ArmMode::AWAY};
-  bool instant{false};          // armed with no entry delay (Instant / Maximum)
-  uint16_t exit_remaining{0};   // seconds, while EXIT_DELAY
-  std::string alarm_text;       // e.g. "Intrusion alarm", while ALARM
+  bool instant{false};         // armed with no entry delay (Instant / Maximum)
+  uint16_t exit_remaining{0};  // seconds, while EXIT_DELAY
+  std::string alarm_text;      // e.g. "Intrusion alarm", while ALARM
+  AlarmKind alarm_kind{AlarmKind::BURGLARY};
+  bool silenced{false};         // fire/CO: sounders off after code + Off; a second code + Off clears
   uint16_t alarm_zone{0};       // zone that caused the alarm, 0 if unknown
   uint16_t memory_zone{0};      // alarm memory after silencing, 0 = none
   uint16_t entry_remaining{0};  // seconds, while ENTRY_DELAY
   uint16_t entry_zone{0};       // the entry door that started it
   bool chime{false};
   bool test_mode{false};  // panel test mode (code + Test)
+  // Bumped each time the panel reports an alarm cancelled by a disarm, so the screen confirms it once.
+  uint32_t cancels{0};
 };
 
 // One entry from the panel's event log. The panel keeps no year.

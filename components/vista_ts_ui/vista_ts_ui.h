@@ -181,6 +181,7 @@ class VistaTsUi : public Component {
   void build_scenes_();
   void build_cameras_();
   void build_not_ready_();
+  void build_cancelled_();
   void build_menu_();
   void build_events_();
   void build_alerts_();
@@ -206,6 +207,8 @@ class VistaTsUi : public Component {
   void refresh_scenes_();
   void refresh_cameras_();
   void refresh_not_ready_();
+  void refresh_cancelled_();
+  static std::string silence_title_(const Partition &p);
   void scene_loop_();
   void refresh_menu_();
   void refresh_events_();
@@ -385,6 +388,15 @@ class VistaTsUi : public Component {
     lv_obj_t *layer, *card, *title, *sub;
   } opad_{};
   CodePad overlay_pad_;
+  // "Alarm cancelled": shown once per cancel the panel reports, until OK or a minute passes.
+  struct {
+    lv_obj_t *layer, *body;
+  } cancel_{};
+  uint32_t cancels_seen_{0};
+  bool cancels_primed_{false};
+  uint32_t cancel_shown_ms_{0};
+  bool cancel_open_{false};
+  bool silenced_seen_{false};  // the silence pad's title follows the first/second code + Off
   struct {
     lv_obj_t *page, *note, *add, *edit, *grid;
   } fav_{};

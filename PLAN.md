@@ -412,7 +412,13 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
 - Settings and Favorites are saved to flash (ESPHome preferences) 5 s after the last change, so a
   run of taps is one write; favorites are kept as entity-id hashes, and ids no longer in the YAML
   drop out. `save_settings: false` turns it off (the screenshot run does, to stay repeatable).
-  Not built yet: fire/CO two-stage silencing and the "alarm cancelled" confirmation.
+- Fire and CO alarms take two code entries, as on the panel: the first silences ("Sounders ·
+  Silenced", pad says "Enter code again to clear"), the second clears. The alarm card says what to do
+  first (get out / fresh air, then call 911). A burglary or panic alarm is "silence and disarm" in
+  one. When the panel reports an alarm cancelled by a disarm, an "Alarm cancelled" sheet says the
+  monitoring company may still call (OK, or gone after a minute). Simulator scenarios `fire` and `co`.
+  On the bus, silenced = fire bits still set with the in-alarm bit off, and a cancel = display text
+  containing CANCEL: both to be confirmed by the Phase 4 alarm captures.
 - `components/vista_ts_ui/pages_ha.cpp` and `ha_model.h`: Favorites, Devices, Scenes and Cameras.
   **Only what `vista_ts_ui: home_assistant:` lists is shown** (Tim, Dec 2026): `entities` (light,
   switch, input_boolean, fan, lock, cover, climate, sensor, binary_sensor, scene, script; each with

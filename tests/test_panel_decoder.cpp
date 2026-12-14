@@ -276,6 +276,49 @@ static void t_fire_while_disarmed() {
   CHECK(z != nullptr && z->type == ZoneType::SMOKE && z->state == ZoneState::ALARM);
 }
 
+static void t_fire_silence_and_cancel() {
+  Rig r;
+  r.dec.add_zone(12, 1, "CO upstairs", ZoneType::CO);
+  Frame f;
+  f.zone_bcd = 0x01;
+  f.fire = true;
+  f.fire_zone = true;
+  f.in_alarm = true;
+  f.l1 = "FIRE 01";
+  r.send(f);
+  CHECK(r.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::FIRE && !r.p1().silenced);
+  // First code + Off: still shown, sounders off.
+  f.in_alarm = false;
+  r.send(f);
+  CHECK(r.p1().state == PartitionState::ALARM && r.p1().silenced);
+  // Second: cleared.
+  Frame rd;
+  rd.ready = true;
+  rd.l1 = "****DISARMED****";
+  r.send(rd, 15000);
+  CHECK(r.p1().state == PartitionState::DISARMED && !r.p1().silenced);
+
+  Frame co;
+  co.zone_bcd = 0x12;
+  co.zone_alarm = true;
+  co.in_alarm = true;
+  co.l1 = "ALARM 12";
+  r.send(co);
+  CHECK(r.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::CO);
+  CHECK(r.p1().alarm_text == "CO alarm");
+
+  // A burglary alarm disarmed: the panel shows the cancel once per showing.
+  Rig b;
+  Frame c;
+  c.l1 = "CANCELED ALARM";
+  b.send(c);
+  b.send(c);
+  CHECK(b.p1().cancels == 1);
+  b.send(rd);
+  b.send(c);
+  CHECK(b.p1().cancels == 2);
+}
+
 static void t_troubles() {
   Rig r;
   Frame f;
@@ -350,6 +393,7 @@ int main() {
       {"night and instant", t_night_and_instant},
       {"entry, alarm, memory", t_entry_then_alarm_then_memory},
       {"fire while disarmed", t_fire_while_disarmed},
+      {"fire silence, CO, cancel", t_fire_silence_and_cancel},
       {"troubles", t_troubles},
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},

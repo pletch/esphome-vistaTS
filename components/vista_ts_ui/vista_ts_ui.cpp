@@ -332,6 +332,7 @@ void VistaTsUi::setup() {
   this->build_entry_();
   this->build_emergency_();
   this->build_not_ready_();
+  this->build_cancelled_();
   this->build_overlay_pad_();
   this->build_partition_menu_();
   this->build_saver_();
@@ -884,6 +885,8 @@ void VistaTsUi::refresh_security_() {
       badge = 0x6e3232, ic_color = 0xffffff, title_color = 0xffffff, ic = I_SHIELD_ALERT;
       title = p->alarm_text.empty() ? "Alarm" : p->alarm_text;
       sub = p->alarm_zone ? zone_name(p->alarm_zone) + " · zone " + std::to_string(p->alarm_zone) : "";
+      if (p->silenced)
+        sub = sub.empty() ? "Silenced" : "Silenced · " + sub;
       break;
     case PartitionState::EXIT_DELAY:
       badge = 0x453a2d, ic_color = C_ORANGE, ic = I_SHIELD;
@@ -921,8 +924,23 @@ void VistaTsUi::refresh_security_() {
   };
   std::vector<Row> rows;
   if (alarm) {
-    rows.push_back({p->alarm_zone ? zone_name(p->alarm_zone) : "Alarm", "Alarm", C_RED, C_RED_TITLE});
-    rows.push_back({"Siren", "Sounding", C_RED, C_RED_TITLE});
+    const bool fire = p->alarm_kind == AlarmKind::FIRE, co = p->alarm_kind == AlarmKind::CO;
+    rows.push_back({p->alarm_zone ? zone_name(p->alarm_zone) : "Alarm",
+                    fire ? "Fire"
+                    : co ? "Carbon monoxide"
+                         : "Alarm",
+                    C_RED, C_RED_TITLE});
+    if (p->silenced)
+      rows.push_back({"Sounders", "Silenced", C_AMBER, C_AMBER});
+    else
+      rows.push_back({"Siren", "Sounding", C_RED, C_RED_TITLE});
+    // What to do, in the order that matters. Silencing doesn't make a fire or CO safe.
+    if (co)
+      rows.push_back({"Everyone out to fresh air", "Then call 911", C_RED, C_RED_TITLE});
+    else if (fire && !p->silenced)
+      rows.push_back({"Get everyone out", "Then call 911", C_RED, C_RED_TITLE});
+    if ((fire || co) && p->silenced)
+      rows.push_back({"When the air is clear", "Code again to clear", C_AMBER, C_SOFT});
   } else {
     if (p->memory_zone)
       rows.push_back({"Alarm memory", zone_name(p->memory_zone), C_RED, C_RED_TITLE});
@@ -981,9 +999,10 @@ void VistaTsUi::refresh_security_() {
     set_text(s.exit_digits, std::to_string(p->exit_remaining));
   }
   if (pad) {
-    if (alarm && this->pad_action_ != PadAction::SILENCE) {
+    if (alarm && (this->pad_action_ != PadAction::SILENCE || p->silenced != this->silenced_seen_)) {
       this->pad_action_ = PadAction::SILENCE;
-      this->sec_pad_.begin("Enter code to silence", false);
+      this->silenced_seen_ = p->silenced;
+      this->sec_pad_.begin(this->silence_title_(*p), false);
     }
     bool instant =
         this->pad_action_ == PadAction::ARM && (this->instant_modes_ & (1 << static_cast<int>(this->pad_mode_)));
@@ -1026,9 +1045,11 @@ void VistaTsUi::start_pad_(PadAction action) {
       this->zone_pad_.begin(title, true);
       this->dirty_();
       return;
-    case PadAction::SILENCE:
-      title = "Enter code to silence";
+    case PadAction::SILENCE: {
+      const Partition *p = this->active_partition_();
+      title = p != nullptr ? this->silence_title_(*p) : "Enter code to silence";
       break;
+    }
     default:
       return;
   }
@@ -1680,6 +1701,7 @@ void VistaTsUi::refresh_() {
   this->refresh_entry_();
   this->refresh_emergency_();
   this->refresh_not_ready_();
+  this->refresh_cancelled_();
   this->refresh_overlay_pad_();
   this->refresh_partition_menu_();
   this->refresh_saver_();

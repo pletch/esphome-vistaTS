@@ -120,6 +120,15 @@ void VistaTsSim::set_scenario(const std::string &name) {
     p1.alarm_text = "Intrusion alarm";
     p1.alarm_zone = 3;
     zone(3).state = ZoneState::ALARM;
+  } else if (name == "fire" || name == "co") {
+    // A detector while disarmed: everything else stays as it was.
+    const bool fire = name == "fire";
+    p1.state = PartitionState::ALARM;
+    p1.ready = false;
+    p1.alarm_kind = fire ? AlarmKind::FIRE : AlarmKind::CO;
+    p1.alarm_text = fire ? "Fire alarm" : "CO alarm";
+    p1.alarm_zone = fire ? 1 : 12;
+    zone(p1.alarm_zone).state = ZoneState::ALARM;
   } else if (name == "entry") {
     p1.state = PartitionState::ENTRY_DELAY;
     p1.mode = ArmMode::AWAY;
@@ -289,6 +298,16 @@ void VistaTsSim::disarm(uint8_t partition, const char *code) {
     return;
   ESP_LOGI(TAG, "Disarm partition %u", partition);
   bool was_disarmed = p->state == PartitionState::DISARMED && !p->test_mode;
+  const bool fire_or_co = p->alarm_kind == AlarmKind::FIRE || p->alarm_kind == AlarmKind::CO;
+  if (p->state == PartitionState::ALARM && fire_or_co && !p->silenced) {
+    // The first code + Off only silences a fire or CO alarm; the second clears it.
+    p->silenced = true;
+    this->add_event_(EventKind::ALARM, partition, p->alarm_text + " silenced", "User 2", "");
+    this->changed_();
+    return;
+  }
+  // A burglary or panic alarm stopped by a disarm: the panel reports it cancelled.
+  const bool cancel = p->state == PartitionState::ALARM && !fire_or_co;
   if (p->state == PartitionState::ALARM)
     p->memory_zone = p->alarm_zone;
   else
@@ -306,6 +325,12 @@ void VistaTsSim::disarm(uint8_t partition, const char *code) {
   p->exit_remaining = 0;
   p->alarm_text.clear();
   p->alarm_zone = 0;
+  p->alarm_kind = AlarmKind::BURGLARY;
+  p->silenced = false;
+  if (cancel) {
+    p->cancels++;
+    this->add_event_(EventKind::ALARM, partition, "Alarm cancelled", "User 2", "E406 · Cancel by user");
+  }
   // The panel clears bypasses on disarm.
   bool open = false;
   for (auto &z : this->model_.zones) {
@@ -385,6 +410,8 @@ void VistaTsSim::panic(uint8_t partition, PanicType type) {
   if (p == nullptr)
     return;
   p->state = PartitionState::ALARM;
+  p->alarm_kind = type == PanicType::FIRE ? AlarmKind::FIRE : AlarmKind::PANIC;
+  p->silenced = false;
   p->alarm_text = std::string(NAMES[static_cast<int>(type)]) + " emergency";
   p->alarm_zone = 0;
   this->add_event_(EventKind::ALARM, partition, p->alarm_text, "Emergency button on the touchscreen",

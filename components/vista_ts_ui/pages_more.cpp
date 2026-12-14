@@ -1471,5 +1471,72 @@ void VistaTsUi::refresh_saver_() {
   lv_obj_set_pos(s.block, (W - 640) / 2 + DX[this->saver_step_], (H - 330) / 2 - 10 + DY[this->saver_step_]);
 }
 
+// ======================================================================================
+// Alarm silencing and "Alarm cancelled"
+// ======================================================================================
+
+// The pad's title during an alarm. On a Vista, code + Off silences a burglary alarm and disarms in
+// one go; a fire or CO alarm needs it twice: the first silences, the second clears.
+std::string VistaTsUi::silence_title_(const Partition &p) {
+  if (p.alarm_kind == AlarmKind::FIRE || p.alarm_kind == AlarmKind::CO)
+    return p.silenced ? "Enter code again to clear" : "Enter code to silence";
+  return "Enter code to silence and disarm";
+}
+
+void VistaTsUi::build_cancelled_() {
+  auto &c = this->cancel_;
+  c.layer = this->box(this->root_, 0, HEAD_H, W, H - HEAD_H, 0x000000);
+  lv_obj_set_style_bg_opa(c.layer, LV_OPA_70, 0);
+  lv_obj_set_clickable(c.layer, true);
+  const int32_t cw = 560, ch = 330;
+  lv_obj_t *card = this->box(c.layer, (W - cw) / 2, (H - HEAD_H - ch) / 2, cw, ch, C_CARD, 18);
+  lv_obj_set_style_border_width(card, 1, 0);
+  lv_obj_set_style_border_color(card, lv_color_hex(C_BORDER), 0);
+  lv_obj_t *badge = this->box(card, (cw - 72) / 2, 28, 72, 72, 0x293b32, 36);
+  center_in(this->icon(badge, FontRole::ICON40, C_GREEN_FG, I_CHECK_CIRCLE));
+  lv_obj_t *title = this->text(card, FontRole::R22M, C_TEXT, "Alarm cancelled");
+  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 116);
+  c.body = this->text(card, FontRole::R16, C_SOFT, "");
+  lv_obj_set_width(c.body, cw - 64);
+  lv_label_set_long_mode(c.body, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(c.body, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(c.body, LV_ALIGN_TOP_MID, 0, 156);
+  lv_obj_t *ok = this->box(card, (cw - 200) / 2, ch - 28 - 52, 200, 52, C_SEL_BG, 26);
+  lv_obj_set_style_bg_color(ok, lv_color_hex(C_CTRL), LV_STATE_PRESSED);
+  center_in(this->text(ok, FontRole::R18M, C_SEL_FG, "OK"));
+  this->on_click(ok, [this]() {
+    this->cancel_open_ = false;
+    this->dirty_();
+  });
+  show(c.layer, false);
+}
+
+void VistaTsUi::refresh_cancelled_() {
+  const auto &m = this->backend_->model();
+  uint32_t total = 0;
+  for (auto &p : m.partitions)
+    total += p.cancels;
+  if (!this->cancels_primed_) {
+    // Only a new cancel opens it: not the count the screen finds at start-up.
+    this->cancels_primed_ = true;
+    this->cancels_seen_ = total;
+  }
+  if (total != this->cancels_seen_) {
+    if (total > this->cancels_seen_) {
+      this->cancel_open_ = true;
+      this->cancel_shown_ms_ = millis();
+      set_text(this->cancel_.body,
+               "The system is disarmed. The panel reported the alarm as cancelled; your monitoring company "
+               "may still call to check everyone is safe.");
+    }
+    this->cancels_seen_ = total;
+  }
+  if (this->cancel_open_ && millis() - this->cancel_shown_ms_ > 60000)
+    this->cancel_open_ = false;
+  show(this->cancel_.layer, this->cancel_open_);
+  if (this->cancel_open_)
+    lv_obj_move_foreground(this->cancel_.layer);
+}
+
 }  // namespace vista_ts_ui
 }  // namespace esphome
