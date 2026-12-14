@@ -1,0 +1,33 @@
+Mouser Part Number,Manufacturer Part Number,Manufacturer,Description,Order Qty,Qty Used,Ref Des,Notes
+595-ISO7731FDW,ISO7731FDW,Texas Instruments,"Digital isolator, 3-ch (2 fwd / 1 rev), fail-safe LOW, SOIC-16 wide",2,1,U3,"Must be the F (fail-safe low) version. If out of stock, ISO7731FDWR (cut tape) is the same part. 1 spare in case of soldering damage."
+910-DIP600-SOIC-16W,DIP600-SOIC-16W,Chip Quik,"Adapter, SOIC-16 wide (300 mil body) to DIP-16 with 0.6 in row spacing",1,1,U3 adapter,Perf board build only. 0.6 in rows keep ~13 mm between the two isolated sides.
+,61304011121,Wurth Elektronik,"Header, 1x40, 2.54 mm, straight, break-away",1,1,"U3 adapter pins (2x8), perf board only",Only needed for the perf board build (the PCB solders U3 directly).
+,1729144,Phoenix Contact,"Terminal block, 4-pos, 5.08 mm pitch, MKDS 1,5/4-5,08",1,1,J1,ECP bus connection.
+,L78L05ACZ,STMicroelectronics,"Regulator, 5 V 100 mA, TO-92",2,1,U1,TO-92 pinout 1=OUT 2=GND 3=IN; confirm against the datasheet before fitting.
+512-2N3904BU,2N3904BU,onsemi,"NPN transistor 40 V 200 mA, TO-92",5,3,"Q2, Q3, Q4","Bulk, straight leads: spread outer leads to 0.1 in. 2N3904TA (ammo pack, often kinked leads) is the same transistor."
+,2N3906BU,onsemi,"PNP transistor 40 V 200 mA, TO-92",3,1,Q1,Same packaging notes as 2N3904BU.
+,SA15A,Littelfuse,"TVS diode, unidirectional, 15 V standoff, 24.4 V clamp, 500 W, DO-15 axial",6,4,"D1, D2, D3, D6",Through-hole replacement for SMBJ15A. Mount upright; band (cathode) toward the signal / +12 V.
+,1N4148,onsemi,"Small-signal diode 100 V 200 mA, DO-35",5,1,D4,Reverse-polarity protection for U1. Any 1N4148 is fine.
+603-MFR-25FBF52-220K,MFR-25FBF52-220K,Yageo,"Resistor 220k 1% 1/4 W metal film, axial",2,1,R4,
+603-MFR-25FBF52-68K,MFR-25FBF52-68K,Yageo,"Resistor 68k 1% 1/4 W metal film, axial",2,1,R6,
+603-MFR-25FBF52-100K,MFR-25FBF52-100K,Yageo,"Resistor 100k 1% 1/4 W metal film, axial",4,2,"R5, R7",
+603-MFR-25FBF52-10K,MFR-25FBF52-10K,Yageo,"Resistor 10k 1% 1/4 W metal film, axial",10,5,"R1, R3, R8, R9, R13",
+603-MFR-25FBF52-22K,MFR-25FBF52-22K,Yageo,"Resistor 22k 1% 1/4 W metal film, axial",2,1,R10,
+603-MFR-25FBF52-47K,MFR-25FBF52-47K,Yageo,"Resistor 47k 1% 1/4 W metal film, axial",2,1,R11,
+,MFR1WSJT-52-330R,Yageo,"Resistor 330 ohm 5% 1 W metal film, axial (3.3 x 9 mm body)",2,1,R12,9 mm body fits the 0.5 in spacing in the layout. Any 1 W 330 ohm axial with a body of 10 mm or less is fine.
+,C320C104K5R5TA,KEMET,"Capacitor 0.1 uF 50 V X7R ceramic, radial, 2.54 mm leads",6,4,"C2, C3, C4, C6",
+,C320C334K5R5TA,KEMET,"Capacitor 0.33 uF 50 V X7R ceramic, radial, 2.54 mm leads",2,1,C1,Layout spans 0.2 in: bend leads slightly. C333C334K5R5TA has 5.08 mm leads if you prefer a drop-in fit.
+,DWM-HC215 (315 MHz),Dwmzone,"CC1101 module, castellated, 20.65 x 12.1 mm; order the 315 MHz centre-frequency option",2,1,U4,"Not sold by Mouser: dwmzone.com, about $3.50. Pin 7 (GDO2) unused."
+,132136,Amphenol RF,"SMA jack, right-angle, PCB through-hole, 4 legs, 50 ohm",1,1,J3,"Female jack. If the antenna's connector is also female, add an SMA male-to-male adapter. Check the leg pattern against the datasheet before ordering the PCB."
+,PPTC151LFBN-RC,Sullins,"Female header 1x15, 2.54 mm, 8.5 mm tall",2,1,J4,Socket for the T-ETH-Lite S3 left row. Stocked at DigiKey; any 1x15 2.54 mm female header of similar height works.
+,PPTC161LFBN-RC,Sullins,"Female header 1x16, 2.54 mm, 8.5 mm tall",2,1,J5,Socket for the T-ETH-Lite S3 right row.
+,C320C475K3R5TA,KEMET,"Capacitor 4.7 uF 25 V X7R ceramic, radial, 2.54 mm leads",6,4,"C5, C7, C8, C9","4.7 uF 25 V: CC1101 bulk (C5), +5V_ISO (C7), converter input (C8) and output filter (C9)."
+392-333011,333011,Soldered,"USB-C female breakout, 22 x 22 mm, 8 pins (GND, CC2, SBU2, D-, D+, SBU1, CC1, VUSB)",1,1,J6,"Plugs in on its own pin header. Measure CC1 to GND first: if it reads ~5.1k the breakout already has pull-downs, so leave R14/R15 off."
+,MF-R050,Bourns,"Resettable fuse (PTC), 0.5 A hold, radial, 5.1 mm leads",2,1,F1,USB 5 V input protection (now feeds D8).
+,SA5.0A,Littelfuse,"TVS diode, unidirectional, 5 V standoff, 500 W, DO-15 axial",2,1,D5,"USB 5 V surge clamp; mount upright, band toward F1."
+603-MFR-25FBF52-5K1,MFR-25FBF52-5K1,Yageo,"Resistor 5.1k 1% 1/4 W metal film, axial",4,2,"R14, R15",USB-C CC pull-downs so USB-C chargers supply 5 V (see J6 note).
+,TMR 3-1211HI,Traco Power,"Isolated DC-DC, 9-18 V in, 5 V 600 mA out, 3 W, 3000 VDC I/O isolation, SIP-8",1,1,PS1,"Straddles the isolation barrier. Pins 1 -Vin, 2 +Vin, 3 Remote (open = on), 6 +Vout, 7 -Vout, 8 NC."
+,1729128,Phoenix Contact,"Terminal block, 2-pos, 5.08 mm, MKDS 1,5/2-5,08",1,1,J7,"12 V Mean Well input (+12V, 0V). Check the part number against Phoenix's MKDS 1,5 table."
+,MF-R075,Bourns,"Resettable fuse (PTC), 0.75 A hold, radial, 5.1 mm leads",2,1,F2,Mean Well 12 V input. Converter draws ~110-150 mA at 12 V; 0.75 A hold rides through start-up inrush.
+,78F100J-RC,Bourns,"Inductor 10 uH, 370 mA, axial, 2.8 x 7.1 mm",2,1,L1,Output LC filter with C9 (keeps converter ripple away from the CC1101). Lies flat; low profile.
+,1N5819,"(any: onsemi, Vishay, Diodes Inc.)","Schottky diode 40 V 1 A, DO-41",4,2,"D7, D8","Diode-OR: converter (D7) and USB-C (D8) into T-ETH 5V IN. Mount upright, band toward +5V_ISO."
