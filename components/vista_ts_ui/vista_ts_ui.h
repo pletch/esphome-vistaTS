@@ -76,10 +76,13 @@ struct ScreenSettings {
   bool events_need_code{true};
   bool settings_need_code{true};
   bool clock_24h{false};
+  // Spoken arming, disarming and alarm announcements (a fixed phrase list, PLAN.md); no zone names.
+  // Alarm tones play either way.
+  bool voice{true};
 };
 // Saved to flash as raw bytes: one byte per field, so no padding, and a new field needs a new key
 // (SETTINGS_KEY in vista_ts_ui.cpp) so an old save isn't read into the wrong fields.
-static_assert(sizeof(ScreenSettings) == 13, "ScreenSettings changed: update SETTINGS_KEY");
+static_assert(sizeof(ScreenSettings) == 14, "ScreenSettings changed: update SETTINGS_KEY");
 
 // What a completed code entry does.
 enum class PadAction : uint8_t { NONE, ARM, DISARM, CANCEL_ARMING, BYPASS_OPEN, BYPASS_SELECTED, SILENCE };

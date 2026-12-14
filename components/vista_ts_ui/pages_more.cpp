@@ -950,9 +950,10 @@ void VistaTsUi::rebuild_settings_pane_() {
       break;
     }
     case 1:
-      seg(row("Volume", "Key beeps and chimes from this screen"), {"Low", "Medium", "High"}, st.volume,
+      seg(row("Volume", "Key beeps, chimes and spoken announcements"), {"Low", "Medium", "High"}, st.volume,
           [&st](int i) { st.volume = i; });
       toggle(row("Key beeps", ""), st.key_beeps, [&st]() { st.key_beeps = !st.key_beeps; });
+      toggle(row("Spoken announcements", "Arming, disarming and alarms"), st.voice, [&st]() { st.voice = !st.voice; });
       toggle(row("Entry and exit delay beeps", "The panel's own keypads beep regardless"), st.delay_beeps,
              [&st]() { st.delay_beeps = !st.delay_beeps; });
       {
@@ -1128,8 +1129,9 @@ void VistaTsUi::rebuild_tools_pane_() {
     case 3: {
       heading("Sound test", "Plays each of this screen's sounds once. The panel's own keypads and siren are "
                             "not used.");
-      static const char *const SOUNDS[] = {"Key beep", "Chime", "Entry delay", "Alarm (2 s)"};
-      for (int i = 0; i < 4; i++) {
+      static const char *const SOUNDS[] = {"Key beep",    "Chime",        "Entry delay",
+                                           "Alarm (2 s)", "Voice: armed", "Voice: fire"};
+      for (int i = 0; i < 6; i++) {
         lv_obj_t *b = button(this, pane, 24 + (i % 2) * 230, 110 + (i / 2) * 64, 216, 52, SOUNDS[i]);
         std::string name = SOUNDS[i];
         this->on_click(b, [this, name]() {
@@ -1138,7 +1140,7 @@ void VistaTsUi::rebuild_tools_pane_() {
           this->dirty_();
         });
       }
-      t.sound_note = wrap_text(this, pane, FontRole::R16, C_SOFT, "", 24, 260, pw - 48);
+      t.sound_note = wrap_text(this, pane, FontRole::R16, C_SOFT, "", 24, 324, pw - 48);
       break;
     }
     case 4: {

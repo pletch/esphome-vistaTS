@@ -97,7 +97,7 @@ touchscreen at address 6).
 | Chime on/off, Test, other "More choices" | Probably keypad sequences or AUI commands | **Not captured** |
 | Low-battery / trouble lists | One of EJ 3/4/6 | **Not identified** |
 | Setup: brightness, volume, screen clean, screen saver | Local to the device | Nothing to decode |
-| Voice / message center (6270V-type features) | Local | Decide whether wanted |
+| Voice / message center (6270V-type features) | Local | Spoken announcements: fixed phrase list, no zone names (Tim, Dec 2026) |
 
 The unknown items are handled by a dedicated capture phase (Phase 4) using the remaining 6270 and
 the passive AUI decoder already in vistaECP-idf (`debug_log`). Until a command is captured, the UI
@@ -371,6 +371,19 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   have the panel check a code (Phase 4 capture), `can_check_codes()` is false and Events, Settings and
   Tools show "… aren't available yet" with no keypad. No bypass option. Turn it on in
   `vista_touchscreen` together with `check_code()`.
+- **Spoken announcements (Tim, Dec 2026):** only a short fixed list is spoken; zones are never
+  spoken (the number and name show on the screen), so there is no text-to-speech and nothing depends
+  on Home Assistant. Settings → Sounds has **Spoken announcements** on/off (default on, saved);
+  the door chime stays a tone. Volume applies to it; alarm tones are fixed and sound either way.
+  Clips are recorded ahead of time and stored in flash. Phrases:
+  - Arming: "Armed away", "Armed stay", "Armed night", "Armed instant", "Armed max",
+    "Exit now", "Disarmed", "Ready to arm", "Not ready".
+  - Delays: "Entry delay. Disarm now".
+  - Alarms (between the tone bursts): "Fire. Fire", "Carbon monoxide. Leave now",
+    "Burglary alarm", "Panic alarm", "Alarm cancelled".
+  - Fire/CO silenced: "Sounders silenced".
+  - Played by the annunciator (Phase 3), from the same model changes the screens use. Tools →
+    Sound test has "Voice: armed" and "Voice: fire".
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

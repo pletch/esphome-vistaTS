@@ -217,7 +217,7 @@ void CodePad::show_dots_() {
 
 // ---- Saved settings ----------------------------------------------------------------------
 
-static constexpr uint32_t SETTINGS_KEY = 0x76547301;   // "vTs" + layout 1 of ScreenSettings
+static constexpr uint32_t SETTINGS_KEY = 0x76547302;   // "vTs" + layout 2 of ScreenSettings (+voice)
 static constexpr uint32_t FAVORITES_KEY = 0x76547401;  // layout 1 of SavedFavorites
 static constexpr uint32_t SAVE_AFTER_MS = 5000;        // a run of changes is written once
 

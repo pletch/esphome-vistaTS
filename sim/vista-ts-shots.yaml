@@ -117,6 +117,9 @@ script:
       - lambda: id(ui).tap(136, 212);
       - script.execute: { id: snap, name: "21-settings-security" }
       - script.wait: snap
+      - lambda: id(ui).tap(136, 156);
+      - script.execute: { id: snap, name: "51-settings-sounds" }
+      - script.wait: snap
       # Tools (still unlocked).
       - lambda: id(ui).show_page("tools");
       - delay: 2s
@@ -124,6 +127,9 @@ script:
       - script.wait: snap
       - lambda: id(ui).tap(136, 156);
       - script.execute: { id: snap, name: "23-tools-system-test" }
+      - script.wait: snap
+      - lambda: id(ui).tap(136, 268);
+      - script.execute: { id: snap, name: "52-tools-sound-test" }
       - script.wait: snap
       # Events, then only the alarms.
       - lambda: id(ui).show_page("events");
