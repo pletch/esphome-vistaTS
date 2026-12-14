@@ -1,4 +1,5 @@
-"""Alarm screens (Security, Zones, Console) for the Vista touchscreen.
+"""Alarm screens for the Vista touchscreen: Security, Zones, Console, Events, Alerts, Partitions,
+Menu, Settings and Tools.
 
 Platform-neutral: builds for the ESP32-P4 and for the desktop (host platform + SDL display).
 A backend component (vista_touchscreen on the bus, vista_ts_sim on the desktop) supplies the

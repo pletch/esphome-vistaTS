@@ -90,4 +90,74 @@ script:
       - lambda: id(ui).tap(268, 286); id(ui).tap(512, 446);
       - script.execute: { id: snap, name: "16-emergency-cancelled" }
       - script.wait: snap
+      # Menu, then the code gate in front of Settings: 0000 is the simulator's wrong code,
+      # 1234 its master code.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("menu");
+      - script.execute: { id: snap, name: "17-menu" }
+      - script.wait: snap
+      - lambda: id(ui).show_page("settings");
+      - script.execute: { id: snap, name: "18-code-gate" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("0000");
+      - script.execute: { id: snap, name: "19-code-gate-refused" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "20-settings-display" }
+      - script.wait: snap
+      - lambda: id(ui).tap(136, 212);
+      - script.execute: { id: snap, name: "21-settings-security" }
+      - script.wait: snap
+      # Tools (still unlocked).
+      - lambda: id(ui).show_page("tools");
+      - delay: 2s
+      - script.execute: { id: snap, name: "22-tools-bus" }
+      - script.wait: snap
+      - lambda: id(ui).tap(136, 156);
+      - script.execute: { id: snap, name: "23-tools-system-test" }
+      - script.wait: snap
+      # Events, then only the alarms.
+      - lambda: id(ui).show_page("events");
+      - script.execute: { id: snap, name: "24-events" }
+      - script.wait: snap
+      - lambda: id(ui).tap(150, 86);
+      - script.execute: { id: snap, name: "25-events-alarms" }
+      - script.wait: snap
+      # Alerts with troubles, then with none.
+      - lambda: id(sim).set_scenario("alerts"); id(ui).show_page("alerts");
+      - script.execute: { id: snap, name: "26-alerts" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("alerts");
+      - script.execute: { id: snap, name: "27-alerts-none" }
+      - script.wait: snap
+      # Partitions, and the code pad from Disarm on the Workshop card.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("partitions");
+      - script.execute: { id: snap, name: "28-partitions" }
+      - script.wait: snap
+      - lambda: id(ui).tap(649, 348);
+      - script.execute: { id: snap, name: "29-partitions-disarm-pad" }
+      - script.wait: snap
+      # Entry delay takeover, and a refused code on it.
+      - lambda: id(sim).set_scenario("entry"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "30-entry-delay" }
+      - script.wait: snap
+      - lambda: id(ui).type_code("0000");
+      - script.execute: { id: snap, name: "31-entry-delay-refused" }
+      - script.wait: snap
+      # Panel goes quiet.
+      - lambda: id(sim).set_scenario("ready"); id(sim).set_panel_connected(false); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "32-panel-lost" }
+      - script.wait: snap
+      # Screensaver; a touch only wakes it.
+      - lambda: id(sim).set_panel_connected(true); id(ui).show_page("security"); id(ui).show_screensaver();
+      - script.execute: { id: snap, name: "33-screensaver" }
+      - script.wait: snap
+      - lambda: id(ui).tap(512, 300);
+      - script.execute: { id: snap, name: "34-screensaver-woken" }
+      - script.wait: snap
+      # Clean screen, from Tools.
+      - lambda: id(ui).show_page("tools"); id(ui).tap(136, 324);
+      - delay: 300ms
+      - lambda: id(ui).tap(392, 212);
+      - script.execute: { id: snap, name: "35-clean-screen" }
+      - script.wait: snap
       - lambda: exit(0);

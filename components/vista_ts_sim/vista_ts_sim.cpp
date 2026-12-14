@@ -18,6 +18,12 @@ void VistaTsSim::setup() {
   this->set_scenario(this->initial_scenario_);
 }
 
+void VistaTsSim::set_panel_connected(bool connected) {
+  this->model_.panel_connected = connected;
+  ESP_LOGI(TAG, "Panel %s", connected ? "connected" : "silent");
+  this->changed_();
+}
+
 void VistaTsSim::dump_config() {
   ESP_LOGCONFIG(TAG, "Simulated Vista panel:");
   ESP_LOGCONFIG(TAG, "  Per-zone bypass: %s", YESNO(this->bypass_individually_));
@@ -65,6 +71,11 @@ void VistaTsSim::reset_zones_() {
 void VistaTsSim::set_scenario(const std::string &name) {
   this->reset_zones_();
   this->model_.partitions.clear();
+  this->model_.ac_power = true;
+  this->model_.comm_failure = false;
+  this->model_.low_battery = false;
+  this->model_.panel_connected = true;
+  this->seed_events_();
   Partition p1;
   p1.number = 1;
   Partition p2;
@@ -87,6 +98,13 @@ void VistaTsSim::set_scenario(const std::string &name) {
     zone(13).state = ZoneState::TROUBLE;
     zone(13).trouble = "Low battery";
   }
+  if (name == "alerts") {
+    this->model_.ac_power = false;
+    this->model_.comm_failure = true;
+    zone(13).state = ZoneState::TROUBLE;
+    zone(13).trouble = "Low battery";
+    p1.memory_zone = 3;
+  }
   if (name == "exit") {
     p1.state = PartitionState::EXIT_DELAY;
     p1.mode = ArmMode::AWAY;
@@ -102,6 +120,12 @@ void VistaTsSim::set_scenario(const std::string &name) {
     p1.alarm_text = "Intrusion alarm";
     p1.alarm_zone = 3;
     zone(3).state = ZoneState::ALARM;
+  } else if (name == "entry") {
+    p1.state = PartitionState::ENTRY_DELAY;
+    p1.mode = ArmMode::AWAY;
+    p1.ready = false;
+    p1.entry_remaining = 30;
+    p1.entry_zone = 2;
   }
   this->model_.partitions.push_back(p1);
   this->model_.partitions.push_back(p2);
@@ -123,12 +147,127 @@ bool VistaTsSim::code_ok_(const char *code) const {
   for (int i = 0; i < 4; i++)
     if (!isdigit(static_cast<unsigned char>(code[i])))
       return false;
-  return true;
+  return strcmp(code, "0000") != 0;
+}
+
+bool VistaTsSim::code_accepted_(const char *code) {
+  if (this->code_ok_(code))
+    return true;
+  // The keypad beeps and shows nothing new; the screen learns the code was wrong.
+  this->model_.code_refusals++;
+  this->bus_line_("Panel refused a code (wrong code)");
+  this->changed_();
+  return false;
+}
+
+void VistaTsSim::check_code(uint8_t partition, const char *code, std::function<void(CodeCheck)> done) {
+  if (!this->model_.panel_connected) {
+    done(CodeCheck::NO_ANSWER);
+    return;
+  }
+  if (!this->code_accepted_(code)) {
+    done(CodeCheck::REFUSED);
+    return;
+  }
+  done(strcmp(code, "1234") == 0 ? CodeCheck::MASTER : CodeCheck::USER);
+}
+
+void VistaTsSim::chime(uint8_t partition, const char *code) {
+  Partition *p = this->part_(partition);
+  if (p == nullptr || !this->code_accepted_(code))
+    return;
+  p->chime = !p->chime;
+  this->changed_();
+}
+
+void VistaTsSim::test_mode(uint8_t partition, const char *code) {
+  Partition *p = this->part_(partition);
+  if (p == nullptr || !this->code_accepted_(code) || p->state != PartitionState::DISARMED)
+    return;
+  ESP_LOGI(TAG, "Test mode on partition %u", partition);
+  p->test_mode = true;
+  this->walk_zone_ = 0;
+  this->add_event_(EventKind::SYSTEM, partition, "Test mode started", "User 2", "E607 · Walk test");
+  this->changed_();
+}
+
+void VistaTsSim::bus_line_(const std::string &line) {
+  time_t t = time(nullptr);
+  struct tm tm_buf;
+  localtime_r(&t, &tm_buf);
+  char stamp[12];
+  snprintf(stamp, sizeof(stamp), "%02d:%02d:%02d  ", tm_buf.tm_hour, tm_buf.tm_min, tm_buf.tm_sec);
+  auto &r = this->model_.bus.recent;
+  r.insert(r.begin(), stamp + line);
+  if (r.size() > 14)
+    r.pop_back();
+}
+
+void VistaTsSim::add_event_(EventKind kind, uint8_t partition, const std::string &title, const std::string &sub,
+                            const std::string &code) {
+  time_t t = time(nullptr);
+  struct tm tm_buf;
+  localtime_r(&t, &tm_buf);
+  Event e;
+  e.month = tm_buf.tm_mon + 1;
+  e.day = tm_buf.tm_mday;
+  e.hour = tm_buf.tm_hour;
+  e.minute = tm_buf.tm_min;
+  e.kind = kind;
+  e.partition = partition;
+  e.title = title;
+  e.sub = sub;
+  e.code = code;
+  auto &ev = this->model_.events;
+  ev.insert(ev.begin(), e);
+  if (ev.size() > 100)  // the panel's log holds 100 or so
+    ev.pop_back();
+}
+
+void VistaTsSim::seed_events_() {
+  // A plausible few days of the panel's log, oldest last. Times are fixed so screenshots match.
+  struct S {
+    uint8_t mo, d, h, mi;
+    EventKind k;
+    uint8_t p;
+    const char *title, *sub, *code;
+  };
+  static const S SEED[] = {
+      {12, 13, 7, 42, EventKind::OPEN_CLOSE, 1, "Disarmed", "User 2", "R401 · Open by user"},
+      {12, 12, 22, 51, EventKind::OPEN_CLOSE, 1, "Armed Stay", "User 2", "E441 · Armed Stay"},
+      {12, 12, 18, 5, EventKind::OPEN_CLOSE, 2, "Armed Away", "User 3", "E401 · Close by user"},
+      {12, 12, 17, 58, EventKind::BYPASS, 1, "Zone bypassed", "Basement window · zone 13", "E570 · Bypass"},
+      {12, 12, 9, 14, EventKind::TROUBLE, 1, "Low battery", "Basement window · zone 13", "E384 · RF low battery"},
+      {12, 11, 23, 2, EventKind::OPEN_CLOSE, 1, "Disarmed", "User 2", "R401 · Open by user"},
+      {12, 11, 22, 48, EventKind::ALARM, 1, "Alarm", "Back door · zone 3", "E134 · Entry/exit burglary"},
+      {12, 11, 22, 47, EventKind::ALARM, 1, "Alarm cancelled", "User 2", "E406 · Cancel"},
+      {12, 11, 8, 30, EventKind::OPEN_CLOSE, 1, "Disarmed", "User 4", "R401 · Open by user"},
+      {12, 10, 23, 15, EventKind::OPEN_CLOSE, 1, "Armed Stay", "User 2", "E441 · Armed Stay"},
+      {12, 10, 3, 12, EventKind::SYSTEM, 0, "AC power restored", "Panel", "R301 · AC loss"},
+      {12, 10, 2, 40, EventKind::TROUBLE, 0, "AC power lost", "Panel", "E301 · AC loss"},
+      {12, 9, 14, 0, EventKind::SYSTEM, 0, "Periodic test", "Central station", "E602 · Periodic test report"},
+      {12, 9, 7, 55, EventKind::OPEN_CLOSE, 1, "Disarmed", "User 2", "R401 · Open by user"},
+  };
+  auto &ev = this->model_.events;
+  ev.clear();
+  for (auto &s : SEED) {
+    Event e;
+    e.month = s.mo;
+    e.day = s.d;
+    e.hour = s.h;
+    e.minute = s.mi;
+    e.kind = s.k;
+    e.partition = s.p;
+    e.title = s.title;
+    e.sub = s.sub;
+    e.code = s.code;
+    ev.push_back(e);
+  }
 }
 
 void VistaTsSim::arm(uint8_t partition, ArmMode mode, bool instant, const char *code) {
   Partition *p = this->part_(partition);
-  if (p == nullptr || !this->code_ok_(code))
+  if (p == nullptr || !this->code_accepted_(code))
     return;
   if (p->state != PartitionState::DISARMED || !p->ready) {
     ESP_LOGW(TAG, "Arm %s refused on partition %u: not ready", arm_mode_name(mode), partition);
@@ -139,18 +278,29 @@ void VistaTsSim::arm(uint8_t partition, ArmMode mode, bool instant, const char *
   p->mode = mode;
   p->instant = instant;
   p->exit_remaining = mode == ArmMode::AWAY ? 45 : 30;
+  this->add_event_(EventKind::OPEN_CLOSE, partition, std::string("Armed ") + arm_mode_name(mode), "User 2",
+                   mode == ArmMode::AWAY ? "E401 · Close by user" : "E441 · Armed Stay");
   this->changed_();
 }
 
 void VistaTsSim::disarm(uint8_t partition, const char *code) {
   Partition *p = this->part_(partition);
-  if (p == nullptr || !this->code_ok_(code))
+  if (p == nullptr || !this->code_accepted_(code))
     return;
   ESP_LOGI(TAG, "Disarm partition %u", partition);
+  bool was_disarmed = p->state == PartitionState::DISARMED && !p->test_mode;
   if (p->state == PartitionState::ALARM)
     p->memory_zone = p->alarm_zone;
   else
     p->memory_zone = 0;
+  // Code + Off while disarmed clears the alarm memory and the troubles the panel has shown.
+  if (was_disarmed)
+    this->model_.comm_failure = false;
+  else
+    this->add_event_(EventKind::OPEN_CLOSE, partition, "Disarmed", "User 2", "R401 · Open by user");
+  p->test_mode = false;
+  p->entry_remaining = 0;
+  p->entry_zone = 0;
   p->state = PartitionState::DISARMED;
   p->instant = false;
   p->exit_remaining = 0;
@@ -171,13 +321,16 @@ void VistaTsSim::disarm(uint8_t partition, const char *code) {
 
 void VistaTsSim::bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) {
   Partition *p = this->part_(partition);
-  if (p == nullptr || !this->code_ok_(code) || p->state != PartitionState::DISARMED)
+  if (p == nullptr || !this->code_accepted_(code) || p->state != PartitionState::DISARMED)
     return;
   ESP_LOGI(TAG, "Bypass %u zone(s) on partition %u", (unsigned) zones.size(), partition);
   for (auto n : zones) {
     for (auto &z : this->model_.zones)
-      if (z.number == n && z.partition == partition && z.bypassable())
+      if (z.number == n && z.partition == partition && z.bypassable()) {
         z.state = ZoneState::BYPASSED;
+        this->add_event_(EventKind::BYPASS, partition, "Zone bypassed", z.name + " · zone " + std::to_string(n),
+                         "E570 · Bypass");
+      }
   }
   bool open = false;
   for (auto &z : this->model_.zones)
@@ -234,6 +387,10 @@ void VistaTsSim::panic(uint8_t partition, PanicType type) {
   p->state = PartitionState::ALARM;
   p->alarm_text = std::string(NAMES[static_cast<int>(type)]) + " emergency";
   p->alarm_zone = 0;
+  this->add_event_(EventKind::ALARM, partition, p->alarm_text, "Emergency button on the touchscreen",
+                   type == PanicType::FIRE      ? "E115 · Fire, pull station"
+                   : type == PanicType::MEDICAL ? "E100 · Medical"
+                                                : "E120 · Panic");
   this->changed_();
 }
 
@@ -250,6 +407,9 @@ void VistaTsSim::update_lcd_() {
   } else if (p->state == PartitionState::ALARM) {
     l1 = "ALARM 03";
     l2 = "BACK DOOR";
+  } else if (p->state == PartitionState::ENTRY_DELAY) {
+    l1 = "DISARM SYSTEM";
+    l2 = "Or alarm occurs";
   } else if (p->state == PartitionState::EXIT_DELAY || p->state == PartitionState::ARMED) {
     static const char *NAMES[] = {"***AWAY***", "***STAY***", "**NIGHT**"};
     l1 = std::string("ARMED ") +
@@ -302,9 +462,67 @@ void VistaTsSim::loop() {
       changed = true;
     }
   }
+  for (auto &p : this->model_.partitions) {
+    if (p.state != PartitionState::ENTRY_DELAY)
+      continue;
+    if (p.entry_remaining <= 1) {
+      p.state = PartitionState::ALARM;
+      p.entry_remaining = 0;
+      p.alarm_text = "Intrusion alarm";
+      p.alarm_zone = p.entry_zone;
+      this->add_event_(EventKind::ALARM, p.number, "Alarm", "Front door · zone 2", "E134 · Entry/exit burglary");
+    } else {
+      p.entry_remaining--;
+    }
+    changed = true;
+  }
+  // Walk test: a zone opens and closes every few seconds while test mode is on.
+  for (auto &p : this->model_.partitions) {
+    if (!p.test_mode || this->lcd_cycle_ % 3 != 0)
+      continue;
+    std::vector<Zone *> zs;
+    for (auto &z : this->model_.zones)
+      if (z.partition == p.number)
+        zs.push_back(&z);
+    for (auto *z : zs)
+      if (z->state == ZoneState::OPEN)
+        z->state = ZoneState::CLOSED;
+    if (!zs.empty())
+      zs[this->walk_zone_++ % zs.size()]->state = ZoneState::OPEN;
+    changed = true;
+  }
   // Fault messages cycle on the keypad display every few seconds.
   if (++this->lcd_cycle_ % 3 == 0)
     changed = true;
+  // Bus traffic for Tools → Bus diagnostics. A Vista polls keypads several times a second.
+  if (this->model_.panel_connected) {
+    auto &bus = this->model_.bus;
+    bus.frames += 37;
+    bus.polls += 9;
+    if (this->lcd_cycle_ % 47 == 0)
+      bus.errors++;
+    std::string l1 = this->model_.lcd_line1;
+    while (!l1.empty() && l1.back() == ' ')
+      l1.pop_back();
+    this->bus_line_("F7  display · \"" + l1 + "\"");
+    if (this->lcd_cycle_ % 2 == 0)
+      this->bus_line_("F6  keypad poll · address 2 · nothing to send");
+    if (this->lcd_cycle_ % 5 == 0)
+      this->bus_line_("F2  status · partition 1");
+    changed = true;
+  }
+  {
+    static const char *const DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+    static const char *const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
+                                         "July",    "August",   "September", "October", "November", "December"};
+    time_t t = time(nullptr);
+    struct tm tm_d;
+    localtime_r(&t, &tm_d);
+    this->model_.month = tm_d.tm_mon + 1;
+    this->model_.day = tm_d.tm_mday;
+    this->model_.date =
+        std::string(DAYS[tm_d.tm_wday]) + ", " + MONTHS[tm_d.tm_mon] + " " + std::to_string(tm_d.tm_mday);
+  }
   time_t t = time(nullptr);
   struct tm tm_buf;
   localtime_r(&t, &tm_buf);

@@ -7,6 +7,7 @@
 // may depend on ESP-IDF.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -14,10 +15,14 @@ namespace esphome {
 namespace vista_ts_ui {
 
 enum class ArmMode : uint8_t { AWAY = 0, STAY = 1, NIGHT = 2 };
-enum class PartitionState : uint8_t { DISARMED, EXIT_DELAY, ARMED, ALARM };
+enum class PartitionState : uint8_t { DISARMED, EXIT_DELAY, ENTRY_DELAY, ARMED, ALARM };
 enum class ZoneType : uint8_t { DOOR, WINDOW, MOTION, GLASS, SMOKE, CO, OTHER };
 enum class ZoneState : uint8_t { CLOSED, OPEN, TROUBLE, BYPASSED, ALARM };
 enum class PanicType : uint8_t { FIRE, POLICE, MEDICAL };
+// The panel's answer to a code check (Phase 4 captures how a 6270 asks).
+enum class CodeCheck : uint8_t { MASTER, USER, REFUSED, NO_ANSWER };
+// Event-log categories, as the Tuxedo filters them.
+enum class EventKind : uint8_t { ALARM, TROUBLE, BYPASS, OPEN_CLOSE, SYSTEM };
 
 inline const char *arm_mode_name(ArmMode mode) {
   switch (mode) {
@@ -47,11 +52,34 @@ struct Partition {
   PartitionState state{PartitionState::DISARMED};
   bool ready{true};  // the panel's Ready light: disarmed with no faulted zones (or all bypassed)
   ArmMode mode{ArmMode::AWAY};
-  bool instant{false};         // armed with no entry delay (Instant / Maximum)
-  uint16_t exit_remaining{0};  // seconds, while EXIT_DELAY
-  std::string alarm_text;      // e.g. "Intrusion alarm", while ALARM
-  uint16_t alarm_zone{0};      // zone that caused the alarm, 0 if unknown
-  uint16_t memory_zone{0};     // alarm memory after silencing, 0 = none
+  bool instant{false};          // armed with no entry delay (Instant / Maximum)
+  uint16_t exit_remaining{0};   // seconds, while EXIT_DELAY
+  std::string alarm_text;       // e.g. "Intrusion alarm", while ALARM
+  uint16_t alarm_zone{0};       // zone that caused the alarm, 0 if unknown
+  uint16_t memory_zone{0};      // alarm memory after silencing, 0 = none
+  uint16_t entry_remaining{0};  // seconds, while ENTRY_DELAY
+  uint16_t entry_zone{0};       // the entry door that started it
+  bool chime{false};
+  bool test_mode{false};  // panel test mode (code + Test)
+};
+
+// One entry from the panel's event log. The panel keeps no year.
+struct Event {
+  uint8_t month{1}, day{1}, hour{0}, minute{0};
+  EventKind kind{EventKind::SYSTEM};
+  uint8_t partition{0};  // 0 = system
+  std::string title;     // "Armed Away"
+  std::string sub;       // "User 2" or "Back door · zone 3"
+  std::string code;      // the panel's report code, e.g. "E401 · Open/close by user"
+};
+
+// Bus counters and recent traffic for Tools → Bus diagnostics. `recent` is newest first and
+// already in words; key digits in it are always shown as •.
+struct BusStats {
+  uint32_t frames{0};
+  uint32_t errors{0};
+  uint32_t polls{0};
+  std::vector<std::string> recent;
 };
 
 struct AlarmModel {
@@ -64,11 +92,20 @@ struct AlarmModel {
   bool led_ready{false};
   bool led_armed{false};
   bool ac_power{true};
+  bool comm_failure{false};  // the panel couldn't reach the central station
+  bool low_battery{false};   // the panel's standby battery
 
   bool panel_connected{false};
   bool demo{false};  // a simulated panel: the header says so, so nobody mistakes it for the real one
   bool ha_connected{false};
   std::string clock;  // "5:47 PM", from the panel
+  uint8_t month{1}, day{1};
+  std::string date;  // "Sunday, December 13"
+
+  std::vector<Event> events;  // newest first
+  BusStats bus;
+  // Bumped whenever the panel refuses a code (wrong code), so the pad can say so.
+  uint32_t code_refusals{0};
 
   // Bumped by the backend on every change; the UI redraws when it moves.
   uint32_t version{0};
@@ -107,6 +144,15 @@ class AlarmBackend {
   // One key from the Console keypad: '0'-'9', '*', '#', 'A'-'D'.
   virtual void console_key(uint8_t partition, char key) = 0;
   virtual void panic(uint8_t partition, PanicType type) = 0;
+
+  // Ask the panel whether a code is valid and what it may do; `done` runs later, once. Used to
+  // open protected pages (Events, Settings, Tools) without this device ever knowing a code.
+  virtual void check_code(uint8_t partition, const char *code, std::function<void(CodeCheck)> done) {
+    done(CodeCheck::NO_ANSWER);
+  }
+  // Code + Chime (9), and code + Test (5) to start panel test mode; disarm ends it.
+  virtual void chime(uint8_t partition, const char *code) {}
+  virtual void test_mode(uint8_t partition, const char *code) {}
 };
 
 }  // namespace vista_ts_ui

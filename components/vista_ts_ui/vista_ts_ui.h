@@ -1,8 +1,9 @@
 #pragma once
 
-// The alarm screens: Security, Zones and Console, plus the header and bottom bar every page
-// shares. Built in C++ with LVGL so they keep working when Home Assistant is down; laid out to
-// match the approved mock-ups (PLAN.md section 2a) on a 1024x600 screen.
+// The touchscreen's pages: Security, Zones, Console, Events, Alerts, Partitions, Menu, Settings
+// and Tools, plus the header and bottom bar every page shares and the screen-wide layers (alarm,
+// entry delay, emergency sheet, panel connection, screensaver). Built in C++ with LVGL so they keep working when Home
+// Assistant is down; laid out to match the approved mock-ups (PLAN.md section 2a) on a 1024x600 screen.
 
 #include <array>
 #include <cstdint>
@@ -42,7 +43,38 @@ enum class FontRole : uint8_t {
   COUNT,
 };
 
-enum class Page : uint8_t { SECURITY, FAVORITES, DEVICES, ZONES, MENU, CONSOLE };
+enum class Page : uint8_t {
+  SECURITY,
+  FAVORITES,
+  DEVICES,
+  ZONES,
+  MENU,
+  CONSOLE,
+  EVENTS,
+  ALERTS,
+  PARTITIONS,
+  SETTINGS,
+  TOOLS,
+  SCENES,
+  CAMERAS,
+};
+
+// Settings kept on this screen (Settings page). In RAM for now; saved to flash in Phase 6.
+struct ScreenSettings {
+  uint8_t brightness{70};
+  uint8_t night_brightness{20};
+  uint8_t sleep_minutes{5};  // 0 = never
+  uint8_t idle_show{0};      // 0 clock, 1 Security page, 2 screen off
+  bool dim_at_night{true};
+  uint8_t volume{1};  // 0 low, 1 medium, 2 high
+  bool key_beeps{true};
+  bool delay_beeps{true};
+  uint8_t return_home_minutes{2};
+  bool instant_default{false};
+  bool events_need_code{true};
+  bool settings_need_code{true};
+  bool clock_24h{false};
+};
 
 // What a completed code entry does.
 enum class PadAction : uint8_t { NONE, ARM, DISARM, CANCEL_ARMING, BYPASS_OPEN, BYPASS_SELECTED, SILENCE };
@@ -107,6 +139,8 @@ class VistaTsUi : public Component {
   void show_page(const std::string &name);
   void tap(int32_t x, int32_t y);
   void type_code(const char *digits);
+  // Simulator scripts: pretend the screen has been idle long enough for the screensaver.
+  void show_screensaver();
 
   const lv_font_t *font(FontRole role) const;
   // Helpers shared with CodePad.
@@ -128,6 +162,16 @@ class VistaTsUi : public Component {
   void build_placeholder_();
   void build_partition_menu_();
   void build_emergency_();
+  void build_overlay_pad_();
+  void build_menu_();
+  void build_events_();
+  void build_alerts_();
+  void build_partitions_();
+  void build_settings_();
+  void build_tools_();
+  void build_entry_();
+  void build_connection_();
+  void build_saver_();
 
   // Refreshing (whenever the model or local UI state changes).
   void refresh_();
@@ -138,6 +182,18 @@ class VistaTsUi : public Component {
   void refresh_console_();
   void refresh_partition_menu_();
   void refresh_emergency_();
+  void refresh_overlay_pad_();
+  void refresh_menu_();
+  void refresh_events_();
+  void refresh_alerts_();
+  void refresh_partitions_();
+  void refresh_settings_();
+  void refresh_tools_();
+  void refresh_entry_();
+  void refresh_connection_();
+  void refresh_saver_();
+  void rebuild_settings_pane_();
+  void rebuild_tools_pane_();
   void rebuild_zone_grid_();
 
   // Actions.
@@ -147,12 +203,24 @@ class VistaTsUi : public Component {
   void cancel_pad_();
   void select_partition_(uint8_t number);
   void open_emergency_(bool open);
+  // A code pad over the page for one-off actions (code checks, other partitions, clear troubles).
+  void ask_code_(const std::string &title, const std::string &sub, std::function<void(const char *)> done);
+  void close_overlay_pad_();
+  // Opens `page`, first asking for a code the panel accepts if the page is protected.
+  void open_protected_(Page page);
+  bool page_unlocked_(Page page) const;
+  Page back_target_() const;
+  std::string clock_text_() const;
+  bool panel_lost_() const;
+  bool entry_active_(uint8_t *partition = nullptr) const;
 
   const Partition *active_partition_() const;
   const std::string &partition_name_(uint8_t number) const;
   bool alarm_active_(uint8_t *partition = nullptr) const;
   std::vector<const Zone *> zones_in_partition_() const;
   void dirty_() { this->dirty_flag_ = true; }
+  // A wide-or-small label helper for list rows: one line, ends in "…" when too long.
+  lv_obj_t *line_label_(lv_obj_t *parent, FontRole role, uint32_t color, int32_t x, int32_t y, int32_t w);
 
   AlarmBackend *backend_{nullptr};
   std::array<font::Font *, static_cast<size_t>(FontRole::COUNT)> fonts_{};
@@ -174,6 +242,40 @@ class VistaTsUi : public Component {
   uint32_t seen_version_{UINT32_MAX};
   bool dirty_flag_{true};
   std::string zone_grid_key_;
+  Page previous_page_{Page::SECURITY};
+  ScreenSettings settings_;
+  // Protected pages stay open for 5 minutes after the panel accepts a code.
+  uint32_t unlocked_at_{0};
+  bool unlocked_master_{false};
+  bool unlocked_any_{false};
+  uint8_t gate_refusals_{0};
+  uint32_t gate_locked_until_{0};
+  uint32_t seen_refusals_{0};
+  std::function<void(const char *)> opad_done_;
+  bool opad_open_{false};
+  bool ever_connected_{false};
+  uint32_t lost_since_{0};
+  bool saver_on_{false};
+  uint32_t saver_shift_at_{0};
+  uint8_t saver_step_{0};
+  uint32_t clean_until_{0};
+  uint8_t event_filter_{0};  // 0 All, then EventKind + 1
+  size_t event_sel_{0};
+  std::string event_key_;
+  std::string alert_sel_;
+  std::string alert_key_;
+  uint8_t settings_section_{0};
+  uint8_t tools_section_{0};
+  std::set<uint16_t> test_seen_;
+  uint32_t sound_until_{0};
+  std::string sound_playing_;
+  bool restart_armed_{false};
+  bool entry_shown_{false};
+  uint32_t entry_refusal_base_{0};
+  std::string lost_clock_;
+  std::string partitions_key_;
+  std::string tools_key_;
+  uint32_t opad_refusal_base_{0};
 
   // Widgets.
   lv_obj_t *root_{nullptr};
@@ -217,6 +319,52 @@ class VistaTsUi : public Component {
     lv_obj_t *catcher, *menu;
     std::vector<lv_obj_t *> items;
   } pmenu_{};
+  struct {
+    lv_obj_t *layer, *card, *title, *sub;
+  } opad_{};
+  CodePad overlay_pad_;
+  struct {
+    lv_obj_t *page;
+    std::vector<lv_obj_t *> tile_subs;  // second line of each tile, refreshed
+    std::vector<lv_obj_t *> tiles;
+    std::vector<Page> tile_pages;
+  } menu_{};
+  struct {
+    lv_obj_t *page, *list, *summary;
+    std::array<lv_obj_t *, 6> chips;
+    lv_obj_t *d_badge, *d_icon, *d_title, *d_when, *d_note;
+    std::array<lv_obj_t *, 4> d_key, d_val;
+  } evt_{};
+  struct {
+    lv_obj_t *page, *list, *empty, *detail;
+    lv_obj_t *d_badge, *d_icon, *d_title, *d_sub, *d_what, *d_todo, *d_clear;
+  } alr_{};
+  struct {
+    lv_obj_t *page;
+    std::vector<lv_obj_t *> cards;
+  } prt_{};
+  struct {
+    lv_obj_t *page, *pane;
+    std::vector<lv_obj_t *> nav;
+  } set_{};
+  struct {
+    lv_obj_t *page, *pane;
+    std::vector<lv_obj_t *> nav;
+    lv_obj_t *bus_stats[4], *bus_log, *test_list, *touch_area, *sound_note;
+  } tls_{};
+  struct {
+    lv_obj_t *layer, *who, *digits, *bar, *msg;
+  } ent_{};
+  CodePad entry_pad_;
+  struct {
+    lv_obj_t *boot, *boot_steps[3], *lost, *lost_title, *lost_text, *lost_card_sub;
+  } conn_{};
+  struct {
+    lv_obj_t *layer, *block, *clock, *ampm, *date, *pill, *pill_icon, *pill_text, *trouble, *emergency;
+  } saver_{};
+  struct {
+    lv_obj_t *layer, *count;
+  } clean_{};
 };
 
 }  // namespace vista_ts_ui

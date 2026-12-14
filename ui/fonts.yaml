@@ -19,7 +19,7 @@ font:
   - { id: ts_r26m, file: { type: gfonts, family: Roboto, weight: 500 }, size: 26, bpp: 4, glyphsets: [$text_glyphsets], glyphs: [$text_extra_glyphs] }
   - { id: ts_r30,  file: { type: gfonts, family: Roboto, weight: 400 }, size: 30, bpp: 4, glyphs: ["0123456789*#ABCD"] }
   - { id: ts_r34m, file: { type: gfonts, family: Roboto, weight: 500 }, size: 34, bpp: 4, glyphsets: [$text_glyphsets], glyphs: [$text_extra_glyphs] }
-  - { id: ts_digits, file: { type: gfonts, family: Roboto, weight: 300 }, size: 120, bpp: 4, glyphs: ["0123456789"] }
+  - { id: ts_digits, file: { type: gfonts, family: Roboto, weight: 300 }, size: 120, bpp: 4, glyphs: ["0123456789:"] }
   - { id: ts_lcd,  file: { type: gfonts, family: VT323 }, size: 50, bpp: 2, glyphsets: [$text_glyphsets] }
   - id: ts_icon20
     file: { type: web, url: $mdi_url }
@@ -56,6 +56,46 @@ font:
       - "\U000F0028" # alert-circle
       - "\U000F0083" # battery-alert
       - "\U000F0FE6" # texture-box
+      - "\U000F0493" # cog
+      - "\U000F05B7" # wrench
+      - "\U000F02DA" # history
+      - "\U000F009A" # bell
+      - "\U000F06A6" # power-plug-off
+      - "\U000F03F2" # phone
+      - "\U000F0335" # lightbulb
+      - "\U000F04D2" # star-outline
+      - "\U000F0674" # creation
+      - "\U000F07AE" # cctv
+      - "\U000F057E" # volume-high
+      - "\U000F0379" # monitor
+      - "\U000F05A9" # wifi
+      - "\U000F0150" # clock-outline
+      - "\U000F02FD" # information-outline
+      - "\U000F0709" # restart
+      - "\U000F00E2" # broom
+      - "\U000F0741" # gesture-tap
+      - "\U000F0430" # pulse
+      - "\U000F0668" # test-tube
+      - "\U000F050F" # thermometer
+      - "\U000F058E" # water-percent
+      - "\U000F0210" # fan
+      - "\U000F06D9" # garage
+      - "\U000F06DA" # garage-open
+      - "\U000F00AB" # blinds
+      - "\U000F0425" # power
+      - "\U000F0393" # thermostat
+      - "\U000F0595" # weather-partly-cloudy
+      - "\U000F0142" # chevron-right
+      - "\U000F0415" # plus
+      - "\U000F0374" # minus
+      - "\U000F0156" # close
+      - "\U000F01D7" # domain
+      - "\U000F05E0" # check-circle
+      - "\U000F0026" # alert
+      - "\U000F081C" # door-open
+      - "\U000F0338" # link-off
+      - "\U000F04E6" # sync
+      - "\U000F040A" # play
   - { id: ts_icon26, file: { type: web, url: $mdi_url }, size: 26, bpp: 4, glyphs: *mdi_glyphs }
   - { id: ts_icon40, file: { type: web, url: $mdi_url }, size: 40, bpp: 4, glyphs: *mdi_glyphs }
   - { id: ts_icon52, file: { type: web, url: $mdi_url }, size: 52, bpp: 4, glyphs: *mdi_glyphs }

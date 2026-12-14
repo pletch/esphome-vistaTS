@@ -17,7 +17,7 @@ CONF_HA_CONNECTED = "ha_connected"
 CONF_SCENARIO = "scenario"
 CONF_DEMO = "demo"
 
-SCENARIOS = ["ready", "not_ready", "exit", "armed", "alarm", "trouble"]
+SCENARIOS = ["ready", "not_ready", "exit", "armed", "alarm", "trouble", "entry", "alerts"]
 
 vista_ts_sim_ns = cg.esphome_ns.namespace("vista_ts_sim")
 VistaTsSim = vista_ts_sim_ns.class_("VistaTsSim", cg.Component, AlarmBackend)

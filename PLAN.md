@@ -378,6 +378,22 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
 - `sim/`: the same screens on the desktop with ESPHome's host platform and SDL display.
   `vista-ts-sim.yaml` opens a window (mouse = touch); `vista-ts-shots.yaml` runs headless, taps
   through a script and saves a screenshot of every state (no display needed, usable in CI).
+- `components/vista_ts_ui/pages_more.cpp`: the pages behind Menu (Partitions, Events, Alerts,
+  Settings, Tools) and the screen-wide layers: entry-delay takeover, panel start-up and lost
+  contact, screensaver, clean screen, and a code pad for one-off actions. `ui_common.h` holds the
+  palette, icons and layout shared by both page files.
+- Code gate as proposed in "Full mock-up set": Events need any user code, Settings and Tools the
+  master code. `AlarmBackend::check_code()` asks the panel; the screen remembers only the answer
+  (master or user) for 5 minutes, never the code. Three refusals lock the gate for 60 s. Both rules
+  can be switched off in Settings → Security. How a 6270 asks the panel is a Phase 4 capture.
+- The model gained: `ENTRY_DELAY` with a countdown and entry zone, AC loss, communication failure,
+  panel battery, the event log, bus statistics, chime and test mode, and a refused-code counter.
+  Clear on Alerts sends code + Off and is offered only while the partition is disarmed.
+- The simulator: 1234 is the master code, 0000 a wrong code, any other 4 digits a user code; new
+  scenarios `entry` and `alerts`; `set_panel_connected(false)` for lost contact.
+- Settings live in RAM for now (Phase 6 saves them). Not built yet: the Home Assistant pages
+  (Favorites, Devices, Scenes, Cameras: Phase 7), fire/CO two-stage silencing, and the "alarm
+  cancelled" confirmation.
 
 Performance targets: touch feedback <50 ms, page change <100 ms (P4 PPA/2D helps), bus task never
 delayed by rendering. The bus task runs at the highest priority and is **deliberately not pinned**:

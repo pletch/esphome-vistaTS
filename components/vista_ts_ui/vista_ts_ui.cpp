@@ -1,86 +1,16 @@
 #include "vista_ts_ui.h"
+#include "ui_common.h"
 
 #include <algorithm>
 #include <cstring>
 
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 namespace esphome {
 namespace vista_ts_ui {
 
 static const char *const TAG = "vista_ts_ui";
-
-// ---- Palette (dark, Home Assistant tile style; PLAN.md section 2a) ----
-static constexpr uint32_t C_BG = 0x111318, C_CARD = 0x1c1f26, C_CTRL = 0x2a2e37, C_LINE = 0x23262e, C_FOOT = 0x15171c,
-                          C_TEXT = 0xe8eaed, C_MUTED = 0x9aa0a8, C_SOFT = 0xc4c7cc, C_SEL_BG = 0x0d3a52,
-                          C_SEL_FG = 0x81d4fa, C_TAB = 0xaeb3ba, C_BORDER = 0x30343d, C_GREEN = 0x66bb6a,
-                          C_GREEN_FG = 0x81c784, C_ORANGE = 0xffb74d, C_ORANGE_FG = 0xffcc80, C_RED = 0xef5350,
-                          C_RED_FG = 0xef9a9a, C_RED_TITLE = 0xffcdd2, C_BLUE = 0x64b5f6, C_DIM = 0x5f6368;
-// Alarm takeover.
-static constexpr uint32_t A_PAGE = 0x3a0d0d, A_CARD = 0x5a1616, A_HEAD = 0xb71c1c, A_FOOT = 0x2a0a0a, A_LINE = 0x6d2424,
-                          A_KEY = 0x7a2222;
-
-// ---- Material Design Icons codepoints (see ui/fonts.yaml) ----
-static constexpr uint32_t I_SHIELD_CHECK = 0xF0565, I_SHIELD_ALERT = 0xF0ECC, I_SHIELD_LOCK = 0xF099D,
-                          I_SHIELD = 0xF0499, I_HOME = 0xF02DE, I_NIGHT = 0xF0594, I_EXIT = 0xF0A48, I_DOOR = 0xF081A,
-                          I_WINDOW = 0xF11DB, I_MOTION = 0xF0D91, I_GLASS = 0xF1873, I_SMOKE = 0xF0392, I_CO = 0xF12FE,
-                          I_LOCK = 0xF033E, I_UNLOCK = 0xF0FC6, I_FIRE = 0xF0238, I_POLICE = 0xF1167,
-                          I_MEDICAL = 0xF06EF, I_STAR = 0xF04CE, I_DASH = 0xF056E, I_MENU = 0xF035C,
-                          I_BACKSPACE = 0xF0B5C, I_DOWN = 0xF0140, I_LEFT = 0xF0141, I_LIST = 0xF0279,
-                          I_KEYBOARD = 0xF030C, I_CHECK = 0xF012C, I_ALERT = 0xF0028, I_ZONES = 0xF0FE6;
-
-// ---- Geometry: 1024x600, header 52, footer 60, content inset 16/14 ----
-static constexpr int32_t W = 1024, H = 600, HEAD_H = 52, FOOT_H = 60, PAD_X = 16, PAD_Y = 14, GAP = 12;
-static constexpr int32_t TOP = HEAD_H + PAD_Y;                      // 66
-static constexpr int32_t BODY_H = H - HEAD_H - FOOT_H - 2 * PAD_Y;  // 460
-static constexpr int32_t COL_W = (W - 2 * PAD_X - GAP) / 2;         // 490
-static constexpr int32_t RIGHT_X = PAD_X + COL_W + GAP;             // 518
-
-static std::string utf8(uint32_t cp) {
-  std::string s;
-  if (cp < 0x80) {
-    s += static_cast<char>(cp);
-  } else if (cp < 0x800) {
-    s += static_cast<char>(0xC0 | (cp >> 6));
-    s += static_cast<char>(0x80 | (cp & 0x3F));
-  } else if (cp < 0x10000) {
-    s += static_cast<char>(0xE0 | (cp >> 12));
-    s += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-    s += static_cast<char>(0x80 | (cp & 0x3F));
-  } else {
-    s += static_cast<char>(0xF0 | (cp >> 18));
-    s += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-    s += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-    s += static_cast<char>(0x80 | (cp & 0x3F));
-  }
-  return s;
-}
-
-static void show(lv_obj_t *obj, bool visible) { lv_obj_set_hidden(obj, !visible); }
-static void set_bg(lv_obj_t *obj, uint32_t color) { lv_obj_set_style_bg_color(obj, lv_color_hex(color), 0); }
-static void set_fg(lv_obj_t *obj, uint32_t color) { lv_obj_set_style_text_color(obj, lv_color_hex(color), 0); }
-static void set_text(lv_obj_t *label, const std::string &str) { lv_label_set_text(label, str.c_str()); }
-static void set_icon(lv_obj_t *label, uint32_t cp) { lv_label_set_text(label, utf8(cp).c_str()); }
-static void center_in(lv_obj_t *obj) { lv_obj_align(obj, LV_ALIGN_CENTER, 0, 0); }
-
-static uint32_t zone_icon(ZoneType t) {
-  switch (t) {
-    case ZoneType::DOOR:
-      return I_DOOR;
-    case ZoneType::WINDOW:
-      return I_WINDOW;
-    case ZoneType::MOTION:
-      return I_MOTION;
-    case ZoneType::GLASS:
-      return I_GLASS;
-    case ZoneType::SMOKE:
-      return I_SMOKE;
-    case ZoneType::CO:
-      return I_CO;
-    default:
-      return I_SHIELD;
-  }
-}
 
 // ======================================================================================
 // Helpers
@@ -300,14 +230,26 @@ void VistaTsUi::setup() {
   lv_obj_set_scrollable(scr, false);
   this->root_ = this->box(scr, 0, 0, W, H, C_BG);
 
+  // Creation order is stacking order: pages, then the header and footer, then the layers that
+  // cover them.
   this->build_security_();
   this->build_zones_();
   this->build_console_();
   this->build_placeholder_();
+  this->build_menu_();
+  this->build_events_();
+  this->build_alerts_();
+  this->build_partitions_();
+  this->build_settings_();
+  this->build_tools_();
   this->build_header_();
   this->build_footer_();
+  this->build_connection_();
+  this->build_entry_();
   this->build_emergency_();
+  this->build_overlay_pad_();
   this->build_partition_menu_();
+  this->build_saver_();
   this->go_(Page::SECURITY);
 }
 
@@ -322,14 +264,78 @@ void VistaTsUi::dump_config() {
 void VistaTsUi::loop() {
   if (this->backend_ == nullptr)
     return;
-  // Back to the home partition after 2 minutes untouched, as on the ProSeries.
-  if (this->partition_ != this->partition_names_.front().first && lv_display_get_inactive_time(nullptr) > 120000) {
-    this->select_partition_(this->partition_names_.front().first);
-  }
-  // The emergency sheet closes itself after 15 seconds untouched.
-  if (this->emergency_open_ && lv_display_get_inactive_time(nullptr) > 15000)
-    this->open_emergency_(false);
   const auto &m = this->backend_->model();
+  uint32_t idle = lv_display_get_inactive_time(nullptr);
+  uint32_t now = millis();
+  // Back to the home partition after a while untouched, as on the ProSeries.
+  if (this->partition_ != this->partition_names_.front().first && idle > this->settings_.return_home_minutes * 60000u &&
+      !this->entry_active_())
+    this->select_partition_(this->partition_names_.front().first);
+  // The emergency sheet closes itself after 15 seconds untouched.
+  if (this->emergency_open_ && idle > 15000)
+    this->open_emergency_(false);
+  // Protected pages lock again 5 minutes after the code was accepted.
+  if (this->unlocked_any_ && now - this->unlocked_at_ > 300000)
+    this->unlocked_any_ = this->unlocked_master_ = false;
+  // Panel connection: remember when it went quiet.
+  if (m.panel_connected) {
+    if (!this->ever_connected_ || this->lost_since_ != 0)
+      this->dirty_();
+    this->ever_connected_ = true;
+    this->lost_since_ = 0;
+  } else if (this->ever_connected_ && this->lost_since_ == 0) {
+    this->lost_since_ = now;
+    this->dirty_();
+  }
+  // An alarm or an entry delay ends cleaning at once.
+  if (this->clean_until_ != 0 && (this->alarm_active_() || this->entry_active_())) {
+    this->clean_until_ = 0;
+    this->dirty_();
+  }
+  // Screensaver: after the chosen idle time, unless something needs attention.
+  bool urgent = this->alarm_active_() || this->entry_active_() || this->emergency_open_ || this->opad_open_ ||
+                this->clean_until_ != 0;
+  for (auto &p : m.partitions)
+    urgent |= p.state == PartitionState::EXIT_DELAY;
+  if (!this->saver_on_ && !urgent && this->settings_.sleep_minutes != 0 &&
+      idle > this->settings_.sleep_minutes * 60000u) {
+    this->saver_on_ = true;
+    this->saver_shift_at_ = now;
+    if (this->settings_.idle_show == 1) {
+      this->select_partition_(this->partition_names_.front().first);
+      this->go_(Page::SECURITY);
+    }
+    this->dirty_();
+  } else if (this->saver_on_ && urgent) {
+    this->saver_on_ = false;
+    this->dirty_();
+  } else if (this->saver_on_ && this->settings_.idle_show == 1 && idle < 500) {
+    this->saver_on_ = false;  // "Security page" idle mode has no layer to catch the wake-up touch
+  } else if (this->saver_on_ && now - this->saver_shift_at_ > 60000) {
+    this->saver_shift_at_ = now;
+    this->saver_step_ = (this->saver_step_ + 1) % 6;  // drift a little so nothing stays put for hours
+    this->dirty_();
+  }
+  // Clean screen countdown.
+  if (this->clean_until_ != 0) {
+    if (static_cast<int32_t>(now - this->clean_until_) >= 0) {
+      this->clean_until_ = 0;
+      this->dirty_();
+    } else {
+      set_text(this->clean_.count, std::to_string((this->clean_until_ - now + 999) / 1000));
+      lv_obj_align(this->clean_.count, LV_ALIGN_CENTER, 0, -30);
+    }
+  }
+  if (this->sound_until_ != 0 && static_cast<int32_t>(now - this->sound_until_) >= 0) {
+    this->sound_until_ = 0;
+    this->sound_playing_.clear();
+    this->dirty_();
+  }
+  // A refused code: whichever pad sent it says so.
+  if (m.code_refusals != this->seen_refusals_) {
+    this->seen_refusals_ = m.code_refusals;
+    this->dirty_();
+  }
   if (m.version != this->seen_version_ || this->dirty_flag_) {
     this->seen_version_ = m.version;
     this->dirty_flag_ = false;
@@ -361,7 +367,7 @@ void VistaTsUi::build_header_() {
   lv_obj_align(bi, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_t *bt = this->text(h.back, FontRole::R16, C_SOFT, "Security");
   lv_obj_align(bt, LV_ALIGN_LEFT_MID, 28, 0);
-  this->on_click(h.back, [this]() { this->go_(Page::SECURITY); });
+  this->on_click(h.back, [this]() { this->go_(this->back_target_()); });
 
   // Centre: page title and the partition chip; positioned in refresh_header_().
   h.title = this->text(h.bar, FontRole::R18M, C_TEXT, "");
@@ -397,33 +403,46 @@ void VistaTsUi::refresh_header_() {
   set_bg(h.line, alarm ? A_LINE : C_LINE);
 
   // Status chip.
-  bool chip = this->page_ != Page::SECURITY && this->page_ != Page::CONSOLE;
+  Page pg = this->page_;
+  bool back = pg == Page::CONSOLE || pg == Page::EVENTS || pg == Page::ALERTS || pg == Page::PARTITIONS ||
+              pg == Page::SETTINGS || pg == Page::TOOLS || pg == Page::SCENES || pg == Page::CAMERAS;
+  bool chip = !back && pg != Page::SECURITY;
   show(h.chip, chip);
-  show(h.back, this->page_ == Page::CONSOLE);
+  show(h.back, back);
+  if (back) {
+    Page target = this->back_target_();
+    set_text(lv_obj_get_child(h.back, 1), pg == Page::ALERTS ? "Back" : target == Page::MENU ? "Menu" : "Security");
+  }
   if (chip && p != nullptr) {
     uint32_t bg = 0x1b2a1e, fg = 0xa5d6a7, ic = I_SHIELD_CHECK;
     std::string t;
     size_t open = 0;
     for (auto *z : this->zones_in_partition_())
       open += z->state == ZoneState::OPEN;
-    switch (p->state) {
-      case PartitionState::ALARM:
-        bg = A_CARD, fg = C_RED_TITLE, ic = I_SHIELD_ALERT, t = "Alarm";
-        break;
-      case PartitionState::ARMED:
-        bg = 0x3a1a1a, fg = C_RED_FG, ic = I_SHIELD_LOCK, t = std::string("Armed ") + arm_mode_name(p->mode);
-        break;
-      case PartitionState::EXIT_DELAY:
-        bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD, t = std::string("Arming ") + arm_mode_name(p->mode);
-        break;
-      default:
-        if (!p->ready) {
-          bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD_ALERT;
-          t = "Not ready · " + std::to_string(open) + " open";
-        } else {
-          t = "Disarmed · Ready to arm";
-        }
-    }
+    if (this->panel_lost_()) {
+      bg = C_CTRL, fg = C_SOFT, ic = I_LINK_OFF, t = "Status unknown";
+    } else
+      switch (p->state) {
+        case PartitionState::ALARM:
+          bg = A_CARD, fg = C_RED_TITLE, ic = I_SHIELD_ALERT, t = "Alarm";
+          break;
+        case PartitionState::ENTRY_DELAY:
+          bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD_ALERT, t = "Disarm now";
+          break;
+        case PartitionState::ARMED:
+          bg = 0x3a1a1a, fg = C_RED_FG, ic = I_SHIELD_LOCK, t = std::string("Armed ") + arm_mode_name(p->mode);
+          break;
+        case PartitionState::EXIT_DELAY:
+          bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD, t = std::string("Arming ") + arm_mode_name(p->mode);
+          break;
+        default:
+          if (!p->ready) {
+            bg = 0x3a2a14, fg = C_ORANGE_FG, ic = I_SHIELD_ALERT;
+            t = "Not ready · " + std::to_string(open) + " open";
+          } else {
+            t = "Disarmed · Ready to arm";
+          }
+      }
     set_bg(h.chip, bg);
     set_fg(h.chip_icon, fg);
     set_icon(h.chip_icon, ic);
@@ -449,11 +468,40 @@ void VistaTsUi::refresh_header_() {
     case Page::MENU:
       title = "Menu";
       break;
+    case Page::EVENTS:
+      title = "Events";
+      break;
+    case Page::ALERTS:
+      title = "Alerts";
+      break;
+    case Page::PARTITIONS:
+      title = "Partitions";
+      break;
+    case Page::SETTINGS:
+      title = "Settings";
+      break;
+    case Page::TOOLS:
+      title = "Tools";
+      break;
+    case Page::SCENES:
+      title = "Scenes";
+      break;
+    case Page::CAMERAS:
+      title = "Cameras";
+      break;
     default:
       break;
   }
-  set_text(h.title, alarm && this->page_ == Page::SECURITY ? "ALARM" : title);
-  bool part_chip = this->page_ == Page::SECURITY || this->page_ == Page::ZONES || this->page_ == Page::CONSOLE;
+  bool entry = !alarm && this->entry_active_();
+  set_text(h.title, alarm && this->page_ == Page::SECURITY ? "ALARM" : entry ? "Disarm now" : title);
+  if (entry) {
+    set_bg(h.bar, 0x3a2a10);
+    lv_obj_set_style_bg_opa(h.bar, LV_OPA_COVER, 0);
+    show(h.chip, false);
+    show(h.back, false);
+  }
+  bool part_chip = entry || pg == Page::SECURITY || pg == Page::ZONES || pg == Page::CONSOLE || pg == Page::EVENTS ||
+                   pg == Page::ALERTS;
   show(h.part, part_chip);
   bool multi = this->partition_names_.size() > 1 && this->page_ != Page::CONSOLE;
   show(h.part_arrow, multi);
@@ -472,7 +520,7 @@ void VistaTsUi::refresh_header_() {
   lv_obj_set_x(h.part, x0 + tw + 10);
 
   // Right side.
-  set_text(h.clock, m.clock);
+  set_text(h.clock, this->clock_text_());
   lv_obj_align(h.clock, LV_ALIGN_RIGHT_MID, -20, 0);
   lv_obj_align_to(h.ha_text, h.clock, LV_ALIGN_OUT_LEFT_MID, -18, 0);
   lv_obj_align_to(h.ha_dot, h.ha_text, LV_ALIGN_OUT_LEFT_MID, -6, 0);
@@ -517,7 +565,10 @@ void VistaTsUi::build_footer_() {
     this->on_click(t, [this, page]() { this->go_(page); });
     f.tabs[i] = t;
   }
-  f.alerts = this->text(f.bar, FontRole::R14, C_MUTED, "");
+  // The trouble count opens Alerts.
+  lv_obj_t *ab = this->box(f.bar, W - 16 - 170, 10, 170, 40, C_FOOT, 20);
+  f.alerts = this->text(ab, FontRole::R14M, C_MUTED, "");
+  this->on_click(ab, [this]() { this->go_(Page::ALERTS); });
 }
 
 void VistaTsUi::refresh_footer_() {
@@ -525,22 +576,30 @@ void VistaTsUi::refresh_footer_() {
   bool alarm = this->alarm_active_();
   set_bg(f.bar, alarm ? A_FOOT : C_FOOT);
   set_bg(f.line, alarm ? A_LINE : C_LINE);
-  show(f.emergency, !alarm);
+  // The panic keys need the bus, so the button goes while the panel is silent.
+  show(f.emergency, !alarm && !this->panel_lost_());
   static const Page TAB_PAGES[5] = {Page::SECURITY, Page::FAVORITES, Page::DEVICES, Page::ZONES, Page::MENU};
+  Page pg = this->page_;
+  bool under_menu =
+      pg == Page::PARTITIONS || pg == Page::SETTINGS || pg == Page::TOOLS || pg == Page::SCENES || pg == Page::CAMERAS;
+  bool under_security = pg == Page::CONSOLE || pg == Page::EVENTS;
   for (int i = 0; i < 5; i++) {
-    bool on = TAB_PAGES[i] == this->page_ || (this->page_ == Page::CONSOLE && i == 0);
+    bool on = TAB_PAGES[i] == pg || (under_security && i == 0) || (under_menu && i == 4);
     set_bg(f.tabs[i], on ? (alarm ? A_CARD : C_SEL_BG) : (alarm ? A_FOOT : C_FOOT));
     uint32_t fg = on ? (alarm ? C_RED_TITLE : C_SEL_FG) : C_TAB;
     for (uint32_t c = 0; c < lv_obj_get_child_count(f.tabs[i]); c++)
       set_fg(lv_obj_get_child(f.tabs[i], c), fg);
   }
-  size_t troubles = 0;
+  const auto &m = this->backend_->model();
+  size_t troubles = (m.ac_power ? 0 : 1) + (m.comm_failure ? 1 : 0) + (m.low_battery ? 1 : 0);
   for (auto *z : this->zones_in_partition_())
     troubles += z->state == ZoneState::TROUBLE;
   set_text(f.alerts,
            troubles == 0 ? "No alerts" : std::to_string(troubles) + (troubles == 1 ? " trouble" : " troubles"));
   set_fg(f.alerts, troubles == 0 ? C_MUTED : C_ORANGE_FG);
-  lv_obj_align(f.alerts, LV_ALIGN_RIGHT_MID, -16, 0);
+  lv_obj_t *ab = lv_obj_get_parent(f.alerts);
+  set_bg(ab, pg == Page::ALERTS ? 0x403c2d : (alarm ? A_FOOT : C_FOOT));
+  center_in(f.alerts);
 }
 
 // ======================================================================================
@@ -637,6 +696,8 @@ void VistaTsUi::build_security_() {
     lv_obj_set_pos(this->text(t, FontRole::R12, C_MUTED, SC_NOTES[i]), 66, 40);
     if (i == 0)
       this->on_click(t, [this]() { this->go_(Page::ZONES); });
+    else if (i == 1)
+      this->on_click(t, [this]() { this->open_protected_(Page::EVENTS); });
     else if (i == 2)
       this->on_click(t, [this]() { this->go_(Page::CONSOLE); });
   }
@@ -835,7 +896,7 @@ void VistaTsUi::refresh_security_() {
 void VistaTsUi::start_pad_(PadAction action) {
   this->pad_action_ = action;
   if (action == PadAction::ARM)
-    this->pad_instant_ = false;  // Instant never carries over to the next arm
+    this->pad_instant_ = this->settings_.instant_default;  // never carried over from the last arm
   std::string title;
   size_t n = 0;
   switch (action) {
@@ -1397,9 +1458,14 @@ void VistaTsUi::go_(Page page) {
     this->sec_pad_.begin("", true);
     this->zone_pad_.begin("", true);
   }
+  if (page == Page::ALERTS && this->page_ != Page::ALERTS)
+    this->previous_page_ = this->page_;
+  if (page != this->page_)
+    this->restart_armed_ = false;
   this->page_ = page;
   this->partition_menu_open_ = false;
   this->emergency_open_ = false;
+  this->close_overlay_pad_();
   this->dirty_();
 }
 
@@ -1437,30 +1503,69 @@ void VistaTsUi::refresh_() {
     it = (z == nullptr || z->state == ZoneState::BYPASSED) ? this->selected_.erase(it) : std::next(it);
   }
 
-  show(this->sec_.page, this->page_ == Page::SECURITY);
-  show(this->zon_.page, this->page_ == Page::ZONES);
-  show(this->con_.page, this->page_ == Page::CONSOLE);
-  bool placeholder = this->page_ == Page::FAVORITES || this->page_ == Page::DEVICES || this->page_ == Page::MENU;
+  // An entry delay shows the partition it belongs to.
+  uint8_t entry_part = 0;
+  if (!this->alarm_active_() && this->entry_active_(&entry_part))
+    this->partition_ = entry_part;
+
+  Page pg = this->page_;
+  show(this->sec_.page, pg == Page::SECURITY);
+  show(this->zon_.page, pg == Page::ZONES);
+  show(this->con_.page, pg == Page::CONSOLE);
+  show(this->menu_.page, pg == Page::MENU);
+  show(this->evt_.page, pg == Page::EVENTS);
+  show(this->alr_.page, pg == Page::ALERTS);
+  show(this->prt_.page, pg == Page::PARTITIONS);
+  show(this->set_.page, pg == Page::SETTINGS);
+  show(this->tls_.page, pg == Page::TOOLS);
+  bool placeholder = pg == Page::FAVORITES || pg == Page::DEVICES || pg == Page::SCENES || pg == Page::CAMERAS;
   show(this->placeholder_, placeholder);
   if (placeholder) {
-    set_text(this->placeholder_text_, this->page_ == Page::MENU
-                                          ? "Menu: Events, Settings and Tools arrive in later phases."
-                                          : "Home Assistant pages arrive in Phase 7.");
+    set_text(this->placeholder_text_, "Home Assistant pages arrive in Phase 7.");
     center_in(this->placeholder_text_);
   }
   if (!this->alarm_active_())
     set_bg(this->root_, C_BG);
 
-  if (this->page_ == Page::SECURITY)
-    this->refresh_security_();
-  else if (this->page_ == Page::ZONES)
-    this->refresh_zones_();
-  else if (this->page_ == Page::CONSOLE)
-    this->refresh_console_();
+  switch (pg) {
+    case Page::SECURITY:
+      this->refresh_security_();
+      break;
+    case Page::ZONES:
+      this->refresh_zones_();
+      break;
+    case Page::CONSOLE:
+      this->refresh_console_();
+      break;
+    case Page::MENU:
+      this->refresh_menu_();
+      break;
+    case Page::EVENTS:
+      this->refresh_events_();
+      break;
+    case Page::ALERTS:
+      this->refresh_alerts_();
+      break;
+    case Page::PARTITIONS:
+      this->refresh_partitions_();
+      break;
+    case Page::SETTINGS:
+      this->refresh_settings_();
+      break;
+    case Page::TOOLS:
+      this->refresh_tools_();
+      break;
+    default:
+      break;
+  }
   this->refresh_header_();
   this->refresh_footer_();
+  this->refresh_connection_();
+  this->refresh_entry_();
   this->refresh_emergency_();
+  this->refresh_overlay_pad_();
   this->refresh_partition_menu_();
+  this->refresh_saver_();
 }
 
 const Partition *VistaTsUi::active_partition_() const { return this->backend_->model().partition(this->partition_); }
@@ -1497,7 +1602,26 @@ std::vector<const Zone *> VistaTsUi::zones_in_partition_() const {
 // ======================================================================================
 
 void VistaTsUi::show_page(const std::string &name) {
-  if (name == "zones")
+  this->saver_on_ = false;
+  if (name == "favorites")
+    this->go_(Page::FAVORITES);
+  else if (name == "menu")
+    this->go_(Page::MENU);
+  else if (name == "alerts")
+    this->go_(Page::ALERTS);
+  else if (name == "partitions")
+    this->go_(Page::PARTITIONS);
+  else if (name == "scenes")
+    this->go_(Page::SCENES);
+  else if (name == "cameras")
+    this->go_(Page::CAMERAS);
+  else if (name == "events")
+    this->open_protected_(Page::EVENTS);
+  else if (name == "settings")
+    this->open_protected_(Page::SETTINGS);
+  else if (name == "tools")
+    this->open_protected_(Page::TOOLS);
+  else if (name == "zones")
     this->go_(Page::ZONES);
   else if (name == "console")
     this->go_(Page::CONSOLE);
@@ -1525,8 +1649,12 @@ void VistaTsUi::tap(int32_t x, int32_t y) {
 
 void VistaTsUi::type_code(const char *digits) {
   // Press the keys on whichever pad is showing.
-  CodePad &pad = this->pad_action_ == PadAction::BYPASS_SELECTED ? this->zone_pad_ : this->sec_pad_;
-  pad.type(digits);
+  if (this->opad_open_)
+    this->overlay_pad_.type(digits);
+  else if (this->entry_active_() && !this->alarm_active_())
+    this->entry_pad_.type(digits);
+  else
+    (this->pad_action_ == PadAction::BYPASS_SELECTED ? this->zone_pad_ : this->sec_pad_).type(digits);
   this->refresh_();
 }
 
