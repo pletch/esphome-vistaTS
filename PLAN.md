@@ -51,6 +51,15 @@ Board facts to confirm on arrival (Elecrow's pages are inconsistent):
 - Elecrow's ESPHome example uses `mipi_dsi` model `WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B`, reset GPIO41, GT911 on I2C GPIO45/46 (INT 42, RST 40), backlight LEDC on GPIO31 (GPIO29 inverted power), esp32_hosted C6 on SDIO (CLK 18, CMD 19, D0–D3 14–17, reset 32), `esp_ldo` channels 3/4 at 2.5 V. Audio I2S reportedly BCLK 22 / LRCLK 21 / DATA 23, amp enable GPIO30.
 - Elecrow's example also uses GPIO48 as a demo LED — no conflict, we repurpose it as bus RX.
 
+**The bus stays on the P4, not the C6** (decided Dec 2026). The C6 exposes only its flashing pads
+(P21 RXD0, P25 TXD0, P36 IO9, P37 EN, P31 GND). Using UART0 there would put the C6's ROM boot log on
+the bus TX at every C6 reset, block the only recovery path for the C6, and need custom C6 firmware
+that breaks ESPHome's esp32_hosted updates; a single 160 MHz core shared with Wi-Fi is also a worse
+place for the ~208 µs preamble switch. Separation comes from FreeRTOS tasks and queues on the P4.
+If Phase 2's measurements show rendering disturbing the bus: first pin LVGL to one core; then an
+external ESP32 running the vistaECP bus code as a co-processor on the GPIO47/48 UART; the P4's LP
+core (own LP UART) is a last resort.
+
 ---
 
 ## 2. What a 6270 does, and how each piece maps to the bus
