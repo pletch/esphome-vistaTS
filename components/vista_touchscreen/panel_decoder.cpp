@@ -248,7 +248,9 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
   bool alarm_frame = f.in_alarm || f.fire || f.fire_zone || (armed && f.zone_alarm);
 
   // ---- Zones named on the display ----
-  if (zn != 0) {
+  // A system message ("AC LOSS", "COMM. FAILURE") may carry a number that isn't a zone; "CHECK nn"
+  // is the exception.
+  if (zn != 0 && (!f.system_flag || f.check)) {
     Zone *z = this->zone_(zn, t.number, f);
     Seen &s = this->seen_for_(zn);
     if (f.check) {
@@ -308,6 +310,9 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       kind = AlarmKind::CO;
     else if (zn == 95 || zn == 96 || zn == 99)
       kind = AlarmKind::PANIC;
+    // Fire, CO and panic alarms can happen while disarmed, so arming can't tell a rotating display
+    // from the end of the alarm for them; they are held the same way an armed alarm is.
+    t.alarm_hold = kind != AlarmKind::BURGLARY;
     t.alarm_fire = kind == AlarmKind::FIRE || kind == AlarmKind::CO;
     if (p->state != PartitionState::ALARM)
       p->silenced = false;
@@ -323,8 +328,10 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       p->silenced = true;
     if (armed)
       p->mode = f.armed_away ? ArmMode::AWAY : f.night ? ArmMode::NIGHT : ArmMode::STAY;
-  } else if (p->state == PartitionState::ALARM && now - t.last_alarm_ms < ALARM_HOLD_MS && (armed || t.alarm_fire)) {
-    // Still alarm: the display has rotated to another message for a moment.
+  } else if (p->state == PartitionState::ALARM && now - t.last_alarm_ms < ALARM_HOLD_MS && (armed || t.alarm_hold) &&
+             !f.ready) {
+    // Still alarm: the display has rotated to another message for a moment. Ready ends it at once:
+    // the panel has been disarmed or cleared.
   } else {
     if (p->state == PartitionState::ALARM) {
       p->memory_zone = p->alarm_zone;

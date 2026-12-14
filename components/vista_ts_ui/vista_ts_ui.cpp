@@ -236,6 +236,21 @@ void VistaTsUi::load_saved_() {
   this->favorites_pref_ = global_preferences->make_preference<SavedFavorites>(FAVORITES_KEY, true);
   ScreenSettings st;
   if (this->settings_pref_.load(&st)) {
+    // Out-of-range values (a damaged save) fall back to the defaults for that field.
+    ScreenSettings def;
+    auto in = [](uint8_t v, uint8_t lo, uint8_t hi) { return v >= lo && v <= hi; };
+    if (!in(st.brightness, 10, 100))
+      st.brightness = def.brightness;
+    if (!in(st.night_brightness, 10, 60))
+      st.night_brightness = def.night_brightness;
+    if (!in(st.idle_show, 0, 2))
+      st.idle_show = def.idle_show;
+    if (!in(st.volume, 0, 2))
+      st.volume = def.volume;
+    if (!in(st.sleep_minutes, 0, 60))
+      st.sleep_minutes = def.sleep_minutes;
+    if (!in(st.return_home_minutes, 0, 60))
+      st.return_home_minutes = def.return_home_minutes;
     this->settings_ = st;
     ESP_LOGD(TAG, "Settings loaded from flash");
   }
@@ -1369,7 +1384,7 @@ void VistaTsUi::build_console_() {
   lv_obj_t *note = this->text(card, FontRole::R14, C_MUTED,
                               "Works like a wired keypad: every key goes straight to the panel and the display "
                               "shows what the panel sends back. Use it for anything the touch screens don't "
-                              "cover, such as programming.");
+                              "cover, such as programming. Hold A-D for 2 seconds, as on a keypad.");
   lv_obj_set_pos(note, 24, 324);
   lv_obj_set_width(note, COL_W - 48);
   lv_label_set_long_mode(note, LV_LABEL_LONG_MODE_WRAP);
@@ -1389,12 +1404,13 @@ void VistaTsUi::build_console_() {
     lv_obj_set_style_bg_color(key, lv_color_hex(fn ? 0x29405a : 0x3a3f4a), LV_STATE_PRESSED);
     lv_obj_t *main = this->text(key, FontRole::R30, fn ? 0x90caf9 : C_TEXT, std::string(1, k));
     lv_obj_align(main, LV_ALIGN_CENTER, 0, LEGEND[i][0] ? -9 : 0);
+    lv_obj_t *sub = nullptr;
     if (LEGEND[i][0]) {
-      lv_obj_t *sub = this->text(key, FontRole::R12M, fn ? C_BLUE : C_MUTED, LEGEND[i]);
+      sub = this->text(key, FontRole::R12M, fn ? C_BLUE : C_MUTED, LEGEND[i]);
       lv_obj_set_style_text_letter_space(sub, 1, 0);
       lv_obj_align(sub, LV_ALIGN_CENTER, 0, 20);
     }
-    this->on_click(key, [this, k]() {
+    auto send = [this, k]() {
       // Never show a code: digits appear as dots.
       this->console_sent_ += (k >= '0' && k <= '9') ? "•" : std::string(1, k);
       // Keep the last 14 keys (a dot is 3 bytes in UTF-8, so trim by characters).
@@ -1408,6 +1424,16 @@ void VistaTsUi::build_console_() {
       }
       this->backend_->console_key(this->partition_, k);
       this->dirty_();
+    };
+    if (!fn) {
+      this->on_click(key, send);
+      continue;
+    }
+    // A-D may be programmed as panic keys, which a keypad sends only after a 2 s hold. So here too:
+    // a tap sends nothing.
+    this->on_hold(key, 2000, send, [key, sub](float f) {
+      set_bg(key, f < 0 ? 0x1e2a38 : 0x29405a);
+      set_text(sub, f < 0 ? "FUNCTION" : "HOLD\u2026");
     });
   }
 }
@@ -1592,6 +1618,7 @@ void VistaTsUi::go_(Page page) {
   this->page_ = page;
   this->partition_menu_open_ = false;
   this->emergency_open_ = false;
+  this->cancel_open_ = false;
   this->close_overlay_pad_();
   this->dirty_();
 }

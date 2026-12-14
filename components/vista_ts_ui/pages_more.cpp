@@ -1531,7 +1531,8 @@ void VistaTsUi::refresh_cancelled_() {
     }
     this->cancels_seen_ = total;
   }
-  if (this->cancel_open_ && millis() - this->cancel_shown_ms_ > 60000)
+  // Gone after a minute, and never over an alarm.
+  if (this->cancel_open_ && (millis() - this->cancel_shown_ms_ > 60000 || this->alarm_active_()))
     this->cancel_open_ = false;
   show(this->cancel_.layer, this->cancel_open_);
   if (this->cancel_open_)

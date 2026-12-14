@@ -67,7 +67,8 @@ class PanelDecoder {
     uint8_t number{1};
     uint8_t keypad{0};
     uint32_t last_alarm_ms{0};
-    bool alarm_fire{false};
+    bool alarm_fire{false};    // fire or CO: silenced first, then cleared
+    bool alarm_hold{false};    // held across a rotating display even while disarmed
     bool cancel_shown{false};  // the display is showing the cancel message now
     uint32_t exit_started_ms{0};
     uint32_t entry_started_ms{0};

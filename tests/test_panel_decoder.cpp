@@ -319,6 +319,29 @@ static void t_fire_silence_and_cancel() {
   CHECK(b.p1().cancels == 2);
 }
 
+static void t_panic_held_and_system_numbers() {
+  Rig r;
+  Frame pa;
+  pa.zone_bcd = 0x99;
+  pa.in_alarm = true;
+  pa.zone_alarm = true;
+  pa.l1 = "ALARM 99";
+  r.send(pa);
+  CHECK(r.p1().state == PartitionState::ALARM && r.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::PANIC);
+  Frame other;  // the display rotates while disarmed: still in alarm
+  other.system = true;
+  other.zone_bcd = 0x07;  // a number on a system message isn't a zone
+  other.l1 = "AC LOSS";
+  r.send(other);
+  CHECK(r.p1().state == PartitionState::ALARM);
+  CHECK(r.model.zone(7) == nullptr);
+  Frame rd;  // disarmed: ends at once, no waiting out the hold
+  rd.ready = true;
+  rd.l1 = "****DISARMED****";
+  r.send(rd, 1000);
+  CHECK(r.p1().state == PartitionState::DISARMED);
+}
+
 static void t_troubles() {
   Rig r;
   Frame f;
@@ -394,6 +417,7 @@ int main() {
       {"entry, alarm, memory", t_entry_then_alarm_then_memory},
       {"fire while disarmed", t_fire_while_disarmed},
       {"fire silence, CO, cancel", t_fire_silence_and_cancel},
+      {"panic held, system numbers", t_panic_held_and_system_numbers},
       {"troubles", t_troubles},
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},

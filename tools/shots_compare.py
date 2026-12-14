@@ -40,6 +40,12 @@ SHOTS_YAML = ROOT / "sim" / "vista-ts-shots.yaml"
 REFERENCE = ROOT / "sim" / "shots"
 # A channel must differ by more than this to count: anti-aliasing noise stays out.
 CHANNEL_THRESHOLD = 24
+# Areas left out of the comparison because the simulator fills them from a live timer, not the
+# script: which display message the bus log caught depends on the machine's timing.
+# (left, top, right, bottom), per screen.
+MASKS = {
+    "22-tools-bus.png": [(292, 184, 984, 472)],
+}
 
 
 def take_shots(esphome: str, out: Path) -> None:
@@ -59,11 +65,13 @@ def take_shots(esphome: str, out: Path) -> None:
         bmp.unlink()
 
 
-def changed_pixels(a: Image.Image, b: Image.Image):
+def changed_pixels(a: Image.Image, b: Image.Image, name: str):
     """Mask of pixels that differ, and how many."""
     diff = ImageChops.difference(a, b)
     channels = [c.point(lambda v: 255 if v > CHANNEL_THRESHOLD else 0) for c in diff.split()]
     mask = ImageChops.lighter(ImageChops.lighter(channels[0], channels[1]), channels[2])
+    for box in MASKS.get(name, []):
+        mask.paste(0, box)
     count = mask.histogram()[255]
     return mask, count
 
@@ -87,7 +95,7 @@ def compare(ref: Path, new: Path, tolerance: int) -> bool:
             print(f"  size     {name}: {a.size} -> {b.size}")
             ok = False
             continue
-        mask, count = changed_pixels(a, b)
+        mask, count = changed_pixels(a, b, name)
         if count <= tolerance:
             same += 1
             continue
