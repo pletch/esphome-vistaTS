@@ -114,7 +114,9 @@ class VistaTsUi : public Component {
   lv_obj_t *text(lv_obj_t *parent, FontRole role, uint32_t color, const std::string &str);
   lv_obj_t *icon(lv_obj_t *parent, FontRole role, uint32_t color, uint32_t codepoint);
   void on_click(lv_obj_t *obj, std::function<void()> fn);
-  void on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn);
+  // Fires fn once the press has lasted ms. progress gets 0..1 while held and -1 when the press ends
+  // or slides off; sliding off cancels the hold until the next fresh press.
+  void on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn, std::function<void(float)> progress = nullptr);
 
  protected:
   // Building (once).
@@ -125,6 +127,7 @@ class VistaTsUi : public Component {
   void build_console_();
   void build_placeholder_();
   void build_partition_menu_();
+  void build_emergency_();
 
   // Refreshing (whenever the model or local UI state changes).
   void refresh_();
@@ -134,6 +137,7 @@ class VistaTsUi : public Component {
   void refresh_zones_();
   void refresh_console_();
   void refresh_partition_menu_();
+  void refresh_emergency_();
   void rebuild_zone_grid_();
 
   // Actions.
@@ -142,6 +146,7 @@ class VistaTsUi : public Component {
   void finish_pad_(const char *code);
   void cancel_pad_();
   void select_partition_(uint8_t number);
+  void open_emergency_(bool open);
 
   const Partition *active_partition_() const;
   const std::string &partition_name_(uint8_t number) const;
@@ -159,6 +164,7 @@ class VistaTsUi : public Component {
   Page page_{Page::SECURITY};
   uint8_t partition_{1};
   bool partition_menu_open_{false};
+  bool emergency_open_{false};
   PadAction pad_action_{PadAction::NONE};
   ArmMode pad_mode_{ArmMode::AWAY};
   bool pad_instant_{false};
@@ -178,7 +184,7 @@ class VistaTsUi : public Component {
   struct {
     lv_obj_t *bar, *line, *alerts;
     std::array<lv_obj_t *, 5> tabs;
-    std::array<lv_obj_t *, 3> panic;
+    lv_obj_t *emergency;
   } ftr_{};
   struct {
     lv_obj_t *page, *card, *badge, *badge_icon, *title, *sub, *top_line;
@@ -203,6 +209,10 @@ class VistaTsUi : public Component {
   } con_{};
   lv_obj_t *placeholder_{nullptr};
   lv_obj_t *placeholder_text_{nullptr};
+  struct {
+    lv_obj_t *page;
+    std::array<lv_obj_t *, 3> tiles, bars, notes;
+  } emg_{};
   struct {
     lv_obj_t *catcher, *menu;
     std::vector<lv_obj_t *> items;

@@ -82,4 +82,12 @@ script:
       - lambda: id(sim).set_scenario("ready"); id(ui).show_page("security"); id(ui).tap(550, 26);
       - script.execute: { id: snap, name: "14-partition-menu" }
       - script.wait: snap
+      # Emergency sheet: a tap opens it and nothing sounds; Cancel closes it.
+      - lambda: id(ui).show_page("security"); id(ui).tap(80, 570);
+      - script.execute: { id: snap, name: "15-emergency" }
+      - script.wait: snap
+      # A quick tap on Fire must not raise an alarm (only a 3 s hold does); then Cancel.
+      - lambda: id(ui).tap(268, 286); id(ui).tap(512, 446);
+      - script.execute: { id: snap, name: "16-emergency-cancelled" }
+      - script.wait: snap
       - lambda: exit(0);

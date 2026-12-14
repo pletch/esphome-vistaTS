@@ -121,9 +121,10 @@ namespace {
 using Callback = std::function<void()>;
 struct Hold {
   Callback fn;
+  std::function<void(float)> progress;
   uint32_t ms;
   uint32_t start{0};
-  bool fired{false};
+  bool active{false};
 };
 }  // namespace
 
@@ -136,10 +137,10 @@ void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn) {
       obj, [](lv_event_t *e) { delete static_cast<Callback *>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, cb);
 }
 
-// Press-and-hold, used for the panic keys so a brush of the screen can't raise an alarm.
-void VistaTsUi::on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn) {
+// Press-and-hold, used for the emergency tiles so a brush of the screen can't raise an alarm.
+void VistaTsUi::on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn, std::function<void(float)> progress) {
   lv_obj_set_clickable(obj, true);
-  auto *h = new Hold{std::move(fn), ms};
+  auto *h = new Hold{std::move(fn), std::move(progress), ms};
   lv_obj_add_event_cb(
       obj,
       [](lv_event_t *e) {
@@ -147,13 +148,27 @@ void VistaTsUi::on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn) {
         switch (lv_event_get_code(e)) {
           case LV_EVENT_PRESSED:
             h->start = lv_tick_get();
-            h->fired = false;
+            h->active = true;
+            if (h->progress)
+              h->progress(0.0f);
             break;
           case LV_EVENT_PRESSING:
-            if (!h->fired && lv_tick_elaps(h->start) >= h->ms) {
-              h->fired = true;
+            if (!h->active)
+              break;
+            if (lv_tick_elaps(h->start) >= h->ms) {
+              h->active = false;
+              if (h->progress)
+                h->progress(-1.0f);
               h->fn();
+            } else if (h->progress) {
+              h->progress(static_cast<float>(lv_tick_elaps(h->start)) / h->ms);
             }
+            break;
+          case LV_EVENT_RELEASED:
+          case LV_EVENT_PRESS_LOST:
+            if (h->active && h->progress)
+              h->progress(-1.0f);
+            h->active = false;
             break;
           case LV_EVENT_DELETE:
             delete h;
@@ -291,6 +306,7 @@ void VistaTsUi::setup() {
   this->build_placeholder_();
   this->build_header_();
   this->build_footer_();
+  this->build_emergency_();
   this->build_partition_menu_();
   this->go_(Page::SECURITY);
 }
@@ -310,6 +326,9 @@ void VistaTsUi::loop() {
   if (this->partition_ != this->partition_names_.front().first && lv_display_get_inactive_time(nullptr) > 120000) {
     this->select_partition_(this->partition_names_.front().first);
   }
+  // The emergency sheet closes itself after 15 seconds untouched.
+  if (this->emergency_open_ && lv_display_get_inactive_time(nullptr) > 15000)
+    this->open_emergency_(false);
   const auto &m = this->backend_->model();
   if (m.version != this->seen_version_ || this->dirty_flag_) {
     this->seen_version_ = m.version;
@@ -475,18 +494,14 @@ void VistaTsUi::build_footer_() {
   f.bar = this->box(this->root_, 0, H - FOOT_H, W, FOOT_H, C_FOOT);
   f.line = this->box(this->root_, 0, H - FOOT_H, W, 1, C_LINE);
 
-  static const uint32_t PANIC_ICONS[3] = {I_FIRE, I_POLICE, I_MEDICAL};
-  static const PanicType PANIC_TYPES[3] = {PanicType::FIRE, PanicType::POLICE, PanicType::MEDICAL};
-  for (int i = 0; i < 3; i++) {
-    lv_obj_t *b = this->box(f.bar, 16 + i * 52, 8, 44, 44, 0x2a1717, 22);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(0x5c2b2b), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x5c2b2b), LV_STATE_PRESSED);
-    center_in(this->icon(b, FontRole::ICON20, C_RED_FG, PANIC_ICONS[i]));
-    PanicType type = PANIC_TYPES[i];
-    this->on_hold(b, 2000, [this, type]() { this->backend_->panic(this->partition_, type); });
-    f.panic[i] = b;
-  }
+  // One Emergency button. It only opens the sheet; nothing sounds from here.
+  f.emergency = this->box(f.bar, 16, 8, 148, 44, 0x2a1717, 22);
+  lv_obj_set_style_border_width(f.emergency, 1, 0);
+  lv_obj_set_style_border_color(f.emergency, lv_color_hex(0x5c2b2b), 0);
+  lv_obj_set_style_bg_color(f.emergency, lv_color_hex(0x5c2b2b), LV_STATE_PRESSED);
+  lv_obj_align(this->icon(f.emergency, FontRole::ICON20, C_RED_FG, I_ALERT), LV_ALIGN_LEFT_MID, 14, 0);
+  lv_obj_align(this->text(f.emergency, FontRole::R14M, C_RED_FG, "Emergency"), LV_ALIGN_LEFT_MID, 44, 0);
+  this->on_click(f.emergency, [this]() { this->open_emergency_(!this->emergency_open_); });
 
   static const char *TAB_NAMES[5] = {"Security", "Favorites", "Devices", "Zones", "Menu"};
   static const uint32_t TAB_ICONS[5] = {I_SHIELD, I_STAR, I_DASH, I_ZONES, I_MENU};
@@ -510,6 +525,7 @@ void VistaTsUi::refresh_footer_() {
   bool alarm = this->alarm_active_();
   set_bg(f.bar, alarm ? A_FOOT : C_FOOT);
   set_bg(f.line, alarm ? A_LINE : C_LINE);
+  show(f.emergency, !alarm);
   static const Page TAB_PAGES[5] = {Page::SECURITY, Page::FAVORITES, Page::DEVICES, Page::ZONES, Page::MENU};
   for (int i = 0; i < 5; i++) {
     bool on = TAB_PAGES[i] == this->page_ || (this->page_ == Page::CONSOLE && i == 0);
@@ -1304,6 +1320,70 @@ void VistaTsUi::refresh_partition_menu_() {
 }
 
 // ======================================================================================
+// Emergency sheet
+// ======================================================================================
+
+// Opened only from the footer's Emergency button. Each tile must be held for 3 seconds, with a
+// bar filling along its bottom; letting go or sliding off cancels. Untouched, it closes after 15 s.
+void VistaTsUi::build_emergency_() {
+  auto &e = this->emg_;
+  e.page = this->box(this->root_, 0, HEAD_H, W, H - HEAD_H - FOOT_H, C_BG);
+  lv_obj_t *title = this->text(e.page, FontRole::R26M, C_TEXT, "Emergency");
+  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 36);
+  lv_obj_t *sub =
+      this->text(e.page, FontRole::R16, C_MUTED, "Press and hold a button for 3 seconds to sound the alarm. Letting go cancels.");
+  lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 78);
+
+  static const char *NAMES[3] = {"Fire", "Police", "Medical"};
+  static const uint32_t ICONS[3] = {I_FIRE, I_POLICE, I_MEDICAL};
+  static const uint32_t BG[3] = {0x3a1515, 0x14253a, 0x3a2a10};
+  static const uint32_t RING[3] = {0xe53935, 0x1e88e5, 0xfb8c00};
+  static const uint32_t BADGE[3] = {0x5a2020, 0x1d3a5c, 0x5a3d12};
+  static const uint32_t FG[3] = {C_RED_FG, 0x90caf9, 0xffcc80};
+  static const PanicType TYPES[3] = {PanicType::FIRE, PanicType::POLICE, PanicType::MEDICAL};
+  constexpr int32_t TILE = 228, TGAP = 16;
+  int32_t x0 = (W - 3 * TILE - 2 * TGAP) / 2;
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *t = this->box(e.page, x0 + i * (TILE + TGAP), 120, TILE, TILE, BG[i], 24);
+    lv_obj_set_style_border_width(t, 2, 0);
+    lv_obj_set_style_border_color(t, lv_color_hex(RING[i]), 0);
+    lv_obj_set_style_clip_corner(t, true, 0);
+    lv_obj_t *b = this->box(t, (TILE - 4 - 84) / 2, 26, 84, 84, BADGE[i], 42);
+    center_in(this->icon(b, FontRole::ICON52, FG[i], ICONS[i]));
+    lv_obj_align(this->text(t, FontRole::R22M, C_TEXT, NAMES[i]), LV_ALIGN_TOP_MID, 0, 126);
+    e.notes[i] = this->text(t, FontRole::R14, C_SOFT, "Sounds the alarm");
+    lv_obj_align(e.notes[i], LV_ALIGN_TOP_MID, 0, 162);
+    e.bars[i] = this->box(t, 0, TILE - 4 - 10, 0, 10, RING[i]);
+    e.tiles[i] = t;
+    PanicType type = TYPES[i];
+    lv_obj_t *bar = e.bars[i], *note = e.notes[i];
+    this->on_hold(
+        t, 3000,
+        [this, type]() {
+          this->open_emergency_(false);
+          this->backend_->panic(this->partition_, type);
+        },
+        [bar, note](float f) {
+          lv_obj_set_width(bar, f < 0 ? 0 : static_cast<int32_t>(f * (TILE - 4)));
+          set_text(note, f < 0 ? "Sounds the alarm" : "Keep holding\u2026");
+          set_fg(note, f < 0 ? C_SOFT : C_TEXT);
+        });
+  }
+  lv_obj_t *cancel = this->box(e.page, (W - 180) / 2, 372, 180, 44, C_BG, 22);
+  lv_obj_set_style_border_width(cancel, 1, 0);
+  lv_obj_set_style_border_color(cancel, lv_color_hex(C_BORDER), 0);
+  lv_obj_set_style_bg_color(cancel, lv_color_hex(C_CTRL), LV_STATE_PRESSED);
+  center_in(this->text(cancel, FontRole::R16, C_SOFT, "Cancel"));
+  this->on_click(cancel, [this]() { this->open_emergency_(false); });
+}
+
+void VistaTsUi::refresh_emergency_() {
+  show(this->emg_.page, this->emergency_open_);
+  if (this->emergency_open_)
+    lv_obj_move_foreground(this->emg_.page);
+}
+
+// ======================================================================================
 // Navigation and refresh
 // ======================================================================================
 
@@ -1318,6 +1398,13 @@ void VistaTsUi::go_(Page page) {
     this->zone_pad_.begin("", true);
   }
   this->page_ = page;
+  this->partition_menu_open_ = false;
+  this->emergency_open_ = false;
+  this->dirty_();
+}
+
+void VistaTsUi::open_emergency_(bool open) {
+  this->emergency_open_ = open && !this->alarm_active_();
   this->partition_menu_open_ = false;
   this->dirty_();
 }
@@ -1339,6 +1426,7 @@ void VistaTsUi::refresh_() {
     this->page_ = Page::SECURITY;
     this->partition_ = alarm_part;
     this->partition_menu_open_ = false;
+    this->emergency_open_ = false;
   } else if (this->pad_action_ == PadAction::SILENCE) {
     this->pad_action_ = PadAction::NONE;
   }
@@ -1371,6 +1459,7 @@ void VistaTsUi::refresh_() {
     this->refresh_console_();
   this->refresh_header_();
   this->refresh_footer_();
+  this->refresh_emergency_();
   this->refresh_partition_menu_();
 }
 
@@ -1414,6 +1503,10 @@ void VistaTsUi::show_page(const std::string &name) {
     this->go_(Page::CONSOLE);
   else if (name == "devices")
     this->go_(Page::DEVICES);
+  else if (name == "emergency") {
+    this->go_(Page::SECURITY);
+    this->open_emergency_(true);
+  }
   else
     this->go_(Page::SECURITY);
   this->refresh_();

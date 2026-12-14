@@ -171,8 +171,14 @@ panel-supported way; otherwise those controls are hidden.
   the left, code pad on the right ("Enter code to silence"). After disarm, an "alarm cancelled"
   confirmation with **OK**. The panel decides cancel/report; the screen only shows what it says.
 - Fire: Temporal-3 tone alternating with voice; CO: Temporal-4. Both shown until silenced and cleared.
-- Panic: bottom-left keys open an Emergency sheet with **Fire / Police / Medical** (and Silent if
-  programmed) tiles; each is press-and-hold. Then a red emergency screen with **Clear alarm** → code pad.
+- Panic, guarded against accidental presses (Tim, Dec 2026): one **Emergency** button bottom-left
+  only opens a sheet; nothing sounds from the footer. The sheet's **Fire / Police / Medical** tiles
+  (and Silent if programmed) must each be held **3 s**, with a bar filling; letting go or sliding off
+  cancels, a tap does nothing, and the sheet closes itself after 15 s untouched. A touch that wakes
+  the screen from sleep is swallowed. Then the red alarm screen → code pad.
+  Tim has never used the 6270's panic or fire keys, so how the 6270 sends them and how his panel's
+  panic zones (95/96/99 on a Vista-20P) are programmed, including silent or unprogrammed, are both
+  unknown until Phase 4.
   Vista mapping: the panel's A/B/C panic keys (keypad codes 0x1C–0x1E) or key pairs, per Phase 4.
 
 ### Alerts / troubles (p. 15)
@@ -228,8 +234,8 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
   and covers, Open/Close for shades. The thermostat is a double-width tile with Heat/Cool/Off chips and a
   ± set-point. Sensors and scenes are short tiles (one tap runs a scene).
 - Area chips across the top filter the tiles (Home Assistant areas); Favorites is the same grid.
-- Every page keeps the alarm parts: a status chip in the header (tap → Security), panic keys
-  bottom-left, a bottom bar (Security / Favorites / Devices / Zones / Menu), and a connection dot for HA.
+- Every page keeps the alarm parts: a status chip in the header (tap → Security), the Emergency
+  button bottom-left, a bottom bar (Security / Favorites / Devices / Zones / Menu), and a connection dot for HA.
 - HA down: tiles turn grey with "Unavailable"; the alarm parts keep working.
 - LVGL: `obj` tiles with radius, `slider`, `button`, labels, and icons from Material Design Icons
   compiled as an ESPHome font (the set Home Assistant uses).
@@ -238,8 +244,8 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
 - Pull-down sheet: **Voice** and **Chime** toggles, brightness and volume sliders, **Clean screen**.
   Volume affects voice/chime/alerts only; **alarm sounds are fixed and ignore it**.
 - Clean screen: touch off with a 30 s countdown.
-- Screensaver after 5 min idle: time, date, security status, optional weather/thermostat; panic keys
-  stay available. Any alarm or entry delay wakes the screen.
+- Screensaver after 5 min idle: time, date, security status, optional weather/thermostat; the Emergency
+  button stays available (the wake touch itself is ignored). Any alarm or entry delay wakes the screen.
 
 ### LEDs (p. 3)
 ProSeries uses one multi-colour status LED: green = ready; red = armed; flashing red = alarm or alarm
@@ -399,7 +405,8 @@ code + key. *Exit:* full arm/disarm and chime from the touchscreen; entry/exit b
 
 **Phase 4 — Capture campaign (with the remaining 6270, vistaECP-idf `debug_log` on).** Capture, one
 action at a time: arm Stay / Away / Night / Instant, disarm, chime toggle, bypass + unbypass, each
-event-log filter, each zone-list category (find EJ 3/4/6), panic buttons (monitoring on test!), an
+event-log filter, each zone-list category (find EJ 3/4/6), panic and fire keys on the 6270 (account on test with the monitoring company first; also read
+the panel's programming for panic zones 95/96/99), an
 AC-loss test, and burglary + fire alarms for the higher beep codes. Also the code check the 6270 does
 before privileged screens (event log, settings): the request carrying the code, and the panel's
 accept/refuse reply and what it says about the user's authority (user vs master vs installer), with
