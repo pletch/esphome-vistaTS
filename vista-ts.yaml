@@ -99,6 +99,13 @@ vista_touchscreen:
   # zones:
   #   - {zone: 3, name: Back door, type: door}
 
+# The header clock until the panel's own clock is read over the AUI (Phase 5).
+# SNTP needs only Wi-Fi, not Home Assistant; with no network the clock stays blank
+# and nothing else is affected.
+time:
+  - platform: sntp
+    id: sntp_time
+
 # ---- Display, touch, backlight (pins from Elecrow's example for this board) ----
 
 i2c:
