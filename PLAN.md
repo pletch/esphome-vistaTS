@@ -389,6 +389,13 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   off** set it; off after the screensaver time, and a touch wakes it without reaching the page. An
   alarm, a delay or the code pad wakes it at day brightness. Checked in the simulator (off after
   1 min, on with a tap); on the board the light's 70% cap still applies.
+- **Event log without a code (Tim, Dec 2026):** this system's 6270 shows the event log with no
+  code; only the CS setup menu asks for the master code. "Events need a code" now defaults to off,
+  so Events opens on the real panel today; Settings and Tools wait for the master-code check, which
+  the capture now takes from the CS setup menu (steps 15 and 16).
+- **First capture session (14 Dec 2026) recorded nothing:** `esphome logs` stopped at once (no
+  `secrets.yaml` beside the vistaECP config) and the tool carried on. It now waits for bus packets
+  before the first step, stops if the logger exits, and warns after a step with no packets.
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

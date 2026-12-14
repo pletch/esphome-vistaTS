@@ -8,8 +8,9 @@ recorded on its own so its packets can be picked out. Afterwards the touchscreen
 
 If time runs short, these are the steps the touchscreen is waiting on:
 
-- **13 and 15, the code check.** Until these are captured, Events, Settings and Tools stay locked
-  on the real panel.
+- **15 and 16, the code check** (the CS setup menu with the master code, then a wrong one). Until
+  these are captured, Settings and Tools stay locked on the real panel. (This system's 6270 shows
+  the event log without a code.)
 - **12, per-zone bypass from the 6270.** Without it the touchscreen can only bypass by keypad keys.
 - **11, arming from the 6270.** The 6270's own arm and disarm commands, with the partition field.
 - **19 and 22, alarms.** How a cancel and a silenced fire alarm look on the bus.
@@ -21,9 +22,14 @@ If time runs short, these are the steps the touchscreen is waiting on:
    Delete it at the end: master code + **8** + the user number + **#** + **0**.
 2. **Central station.** Call and put the account **on test** before the alarm, panic and test-mode
    steps (they're near the end, and marked). Take it off test when you finish.
-3. **vistaECP-idf logging.** In `vista-ecp-idf.yaml` set `debug_logging: "true"` and flash it. Keep
+3. **vistaECP-idf logging.** In the config you actually flash the device from (the ESPHome
+   dashboard's copy, if that's where it's built), set `debug_logging: "true"` and flash it. Keep
    `vista-aui-poll: INFO` so the routine polls stay out. Switch `debug_logging` back off afterwards.
-4. **Nothing else sending codes.** Pause any Home Assistant automation that arms or disarms through
+4. **A config the tool can read.** `--config` must point at a YAML that loads on this machine, with
+   its `secrets.yaml` beside it (the repo's `vista-ecp-idf.yaml` has none). Check first with
+   `esphome logs <that yaml>`: bus lines like `(PANEL-->KPD) ... F7 ...` should scroll every few
+   seconds. The tool also checks this and stops before the first step if none arrive.
+5. **Nothing else sending codes.** Pause any Home Assistant automation that arms or disarms through
    vistaECP. If one might run, also give its code to the capture tool so it gets masked.
 
 ## Running it
@@ -100,19 +106,19 @@ code is still the real safeguard: masking can only catch what it recognises.
 12. **Bypass one zone from the 6270's Zones list** — 6270
     - Do: Zones, pick one closed zone, Bypass, code. Then disarm from the 6270.
     - Learns: The per-zone bypass command (the touchscreen can't do per-zone bypass without it).
-13. **Open Event log with the right code** — 6270
-    - Do: Open the event log; enter the code when it asks.
-    - Learns: The code check: the request carrying the code and the panel's accept reply.
+13. **Open the Event log** — 6270
+    - Do: Open the event log (this system asks for no code), wait 5 s, then leave.
+    - Learns: The queries a 6270 sends to show the log, for comparison with the touchscreen's.
 14. **Step through every Event log filter** — 6270
-    - Do: With the log open, pick each filter in turn (All, Alarms, Troubles, Bypass, Open/Close, ...). Wait 3 s on each.
+    - Do: Open the log again and pick each filter in turn (All, Alarms, Troubles, Bypass, Open/Close, ...). Wait 3 s on each.
     - Learns: The EJ number of each category.
-15. **Open Event log with a wrong code** — 6270
-    - Do: Leave the log. Open it again and enter a wrong code (e.g. 0000).
+15. **Open the CS setup menu with the master code** — 6270
+    - Do: Open the CS setup menu, enter the master code, wait until it opens, then leave.
+    - Learns: The code check: the request carrying the code and the panel's accept reply.
+    - ⚠ Type the master code; give it to the tool at the start so it is masked.
+16. **Open the CS setup menu with a wrong code** — 6270
+    - Do: Open the CS setup menu again and enter a wrong code (e.g. 0000), then leave.
     - Learns: The panel's refuse reply to the code check.
-16. **Open a master-only screen** (optional) — 6270
-    - Do: Open Setup or user codes with the master code, then leave.
-    - Learns: What the reply says about authority (user vs master).
-    - ⚠ Type the master code; it is masked.
 17. **Step through the 6270's zone-list views** — 6270
     - Do: Zones: show each list it offers (faulted, bypassed, all, ...). Wait 3 s on each.
     - Learns: The EJ zone-list numbers not yet known (3, 4, 6).

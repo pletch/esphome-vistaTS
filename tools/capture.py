@@ -30,10 +30,15 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 # --------------------------------------------------------------------------------------
 # The steps. Each records one action so its packets can be told apart from the rest.
 # --------------------------------------------------------------------------------------
+
+# A packet line in vistaECP-idf's debug log: "(PANEL-->KPD) [...] F7 ...", "(KPD-->PANEL)", ...
+BUS_LINE = "-->"
+START_WAIT_S = 60
 
 Step = collections.namedtuple("Step", "id title where do learn caution optional")
 
@@ -77,18 +82,19 @@ STEPS = [
     Step("ts-bypass", "Bypass one zone from the 6270's Zones list", "6270",
          "Zones, pick one closed zone, Bypass, code. Then disarm from the 6270.",
          "The per-zone bypass command (the touchscreen can't do per-zone bypass without it).", "", False),
-    Step("ts-events-good", "Open Event log with the right code", "6270",
-         "Open the event log; enter the code when it asks.",
-         "The code check: the request carrying the code and the panel's accept reply.", "", False),
+    Step("ts-events", "Open the Event log", "6270",
+         "Open the event log (this system asks for no code), wait 5 s, then leave.",
+         "The queries a 6270 sends to show the log, for comparison with the touchscreen's.", "", False),
     Step("ts-events-filters", "Step through every Event log filter", "6270",
-         "With the log open, pick each filter in turn (All, Alarms, Troubles, Bypass, Open/Close, ...). "
+         "Open the log again and pick each filter in turn (All, Alarms, Troubles, Bypass, Open/Close, ...). "
          "Wait 3 s on each.", "The EJ number of each category.", "", False),
-    Step("ts-events-bad", "Open Event log with a wrong code", "6270",
-         "Leave the log. Open it again and enter a wrong code (e.g. 0000).",
+    Step("ts-master", "Open the CS setup menu with the master code", "6270",
+         "Open the CS setup menu, enter the master code, wait until it opens, then leave.",
+         "The code check: the request carrying the code and the panel's accept reply.",
+         "Type the master code; give it to the tool at the start so it is masked.", False),
+    Step("ts-master-bad", "Open the CS setup menu with a wrong code", "6270",
+         "Open the CS setup menu again and enter a wrong code (e.g. 0000), then leave.",
          "The panel's refuse reply to the code check.", "", False),
-    Step("ts-master", "Open a master-only screen", "6270",
-         "Open Setup or user codes with the master code, then leave.",
-         "What the reply says about authority (user vs master).", "Type the master code; it is masked.", True),
     Step("ts-zones", "Step through the 6270's zone-list views", "6270",
          "Zones: show each list it offers (faulted, bypassed, all, ...). Wait 3 s on each.",
          "The EJ zone-list numbers not yet known (3, 4, 6).", "", False),
@@ -295,6 +301,10 @@ def cmd_run(args):
     cmd = [args.esphome, "logs", args.config] + (["--device", args.device] if args.device else [])
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
+    def bus_lines():
+        with lock:
+            return sum(1 for ln in lines if BUS_LINE in ln)
+
     def reader():
         for line in proc.stdout:
             with lock:
@@ -313,8 +323,30 @@ def cmd_run(args):
             lines.append(f"### STEP {text}")
 
     print(f"\nLogging with: {' '.join(cmd)}\nSaving to {out_dir}\n")
+    # Before any step: the log must be running and showing bus packets (debug_logging on).
+    # A first session ran every step against a logger that had failed to start (Dec 2026).
+    print(f"Waiting up to {START_WAIT_S} s for bus packets in the log ...")
+    deadline = time.monotonic() + START_WAIT_S
+    while bus_lines() < 2 and proc.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.5)
+    if bus_lines() < 2:
+        proc.terminate()
+        time.sleep(0.5)
+        with lock:
+            tail = mask_lines(lines, codes)[-15:]
+        print("\nNo bus packets arrived, so nothing would be recorded. Stopping before the first step.")
+        if proc.poll() is not None and tail:
+            print("The logger exited. Its last lines:")
+        print("\n".join("  " + ln for ln in tail) or "  (no output)")
+        print("\nCheck: the config loads (its secrets.yaml is beside it), the device is reachable,")
+        print("and the firmware on it was built with debug_logging: \"true\".")
+        return 1
+    print("Bus packets are coming in.")
     try:
         for n, s in enumerate(STEPS):
+            if proc.poll() is not None:
+                print("\nThe logger stopped; the rest would not be recorded. Finishing here.")
+                break
             print(f"\n[{n + 1}/{len(STEPS)}] {s.title}{' (optional)' if s.optional else ''} — {s.where}")
             if s.caution:
                 print(f"  ⚠ {s.caution}")
@@ -326,10 +358,14 @@ def cmd_run(args):
                 mark(f"{s.id} SKIP")
                 continue
             mark(f"{s.id} START")
+            before = bus_lines()
             input("  Recording. Do it now; Enter when finished: ")
             mark(f"{s.id} END")
             save()
-            print(f"  Saved ({len(lines)} lines so far).")
+            added = bus_lines() - before
+            print(f"  Saved ({len(lines)} lines so far, {added} bus packets in this step).")
+            if added == 0:
+                print("  ⚠ No bus packets during this step: is the logger still connected? Redo it if so.")
     finally:
         proc.terminate()
         save()

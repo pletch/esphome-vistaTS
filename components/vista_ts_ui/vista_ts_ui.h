@@ -76,7 +76,7 @@ struct ScreenSettings {
   bool delay_beeps{true};
   uint8_t return_home_minutes{2};
   bool instant_default{false};
-  bool events_need_code{true};
+  bool events_need_code{false};  // as the 6270 here: the event log needs no code (Tim, Dec 2026)
   bool settings_need_code{true};
   bool clock_24h{false};
   // Spoken arming, disarming and alarm announcements (a fixed phrase list, PLAN.md); no zone names.
