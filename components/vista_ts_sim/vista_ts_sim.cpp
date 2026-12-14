@@ -305,7 +305,8 @@ void VistaTsSim::seed_events_() {
 
 void VistaTsSim::arm(uint8_t partition, ArmMode mode, bool instant, const char *code) {
   Partition *p = this->part_(partition);
-  if (p == nullptr || !this->code_accepted_(code))
+  // No code: the panel's quick arm (# + key), which this simulated panel has turned on.
+  if (p == nullptr || (code != nullptr && !this->code_accepted_(code)))
     return;
   if (p->state != PartitionState::DISARMED || !p->ready) {
     ESP_LOGW(TAG, "Arm %s refused on partition %u: not ready", arm_mode_name(mode), partition);

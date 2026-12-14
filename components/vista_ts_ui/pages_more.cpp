@@ -763,6 +763,10 @@ void VistaTsUi::refresh_partitions_() {
             continue;
           ArmMode am = static_cast<ArmMode>(mode);
           btns.push_back({std::string("Arm ") + arm_mode_name(am), [this, num, am, label]() {
+                            if (this->settings_.arm_without_code) {
+                              this->backend_->arm(num, am, false, nullptr);
+                              return;
+                            }
                             this->ask_code_(
                                 std::string("Arm ") + arm_mode_name(am) + " · " + label, "Enter your code.",
                                 [this, num, am](const char *code) { this->backend_->arm(num, am, false, code); });
@@ -983,6 +987,8 @@ void VistaTsUi::rebuild_settings_pane_() {
           [&st](int i) { st.return_home_minutes = HOME[i]; });
       toggle(row("Instant on by default", "Instant arming has no entry delay; off is safer"), st.instant_default,
              [&st]() { st.instant_default = !st.instant_default; });
+      toggle(row("Arm without a code", "Uses the panel's quick arm; disarming still needs one"), st.arm_without_code,
+             [&st]() { st.arm_without_code = !st.arm_without_code; });
       toggle(row("Events need a code", "Any user code the panel accepts"), st.events_need_code,
              [&st]() { st.events_need_code = !st.events_need_code; });
       toggle(row("Settings and Tools need the master code", "The panel checks it"), st.settings_need_code,

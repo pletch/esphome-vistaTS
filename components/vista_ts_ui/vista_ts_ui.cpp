@@ -226,7 +226,7 @@ void CodePad::show_dots_() {
 
 // ---- Saved settings ----------------------------------------------------------------------
 
-static constexpr uint32_t SETTINGS_KEY = 0x76547302;   // "vTs" + layout 2 of ScreenSettings (+voice)
+static constexpr uint32_t SETTINGS_KEY = 0x76547303;   // "vTs" + layout 3 of ScreenSettings (+quick arm)
 static constexpr uint32_t FAVORITES_KEY = 0x76547401;  // layout 1 of SavedFavorites
 static constexpr uint32_t SAVE_AFTER_MS = 5000;        // a run of changes is written once
 
@@ -806,6 +806,10 @@ void VistaTsUi::build_security_() {
       const Partition *p = this->active_partition_();
       if (p == nullptr || !p->ready)
         return;
+      if (this->settings_.arm_without_code) {
+        this->backend_->arm(this->partition_, mode, this->settings_.instant_default, nullptr);
+        return;
+      }
       this->pad_mode_ = mode;
       this->start_pad_(PadAction::ARM);
     });

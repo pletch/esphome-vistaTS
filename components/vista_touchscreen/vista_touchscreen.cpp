@@ -301,6 +301,12 @@ void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool in
     keys = instant ? "7" : "3";
   else
     keys = "33";
+  if (code == nullptr) {
+    // Quick arm: # and the arm key, no code. The 6270 arms this way; the panel logs user 0.
+    std::string quick = std::string("#") + keys;
+    send_(nullptr, quick.c_str());
+    return;
+  }
   send_(code, keys);
 }
 

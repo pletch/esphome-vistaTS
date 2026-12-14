@@ -144,7 +144,10 @@ https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Security
 
 Vista mapping (keypad path until Phase 4 captures the AUI commands), as `CommandWriter` sends them:
 Away = code+2, Stay = code+3, Night-Stay = code+33, Instant (the pad switch) = code+7, disarm/cancel = code+1; with the
-panel's quick arm, `#`+key and no code pad. Silent exit and restart timer only if Phase 4 finds a
+panel's quick arm, `#`+key and no code pad (Settings → Security → "Arm without a code", off by default).
+The 6270 arms without a code the same way: its arm request (`b El= EC 01 02 01 01 01 01`) carries no
+code and the panel logged "Armed STAY by user 0" (quick arm) for it, against user 2 for keypad arms
+with a code (Dec 2026 capture). Disarming always needs a code. Silent exit and restart timer only if Phase 4 finds a
 panel-supported way; otherwise those controls are hidden.
 
 ### Active partition (Security, Zones, Console)

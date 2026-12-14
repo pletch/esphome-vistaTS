@@ -82,10 +82,13 @@ struct ScreenSettings {
   // Spoken arming, disarming and alarm announcements (a fixed phrase list, PLAN.md); no zone names.
   // Alarm tones play either way.
   bool voice{true};
+  // Arm with no code (the panel's quick arm, # + the arm key), as the 6270 can: it logs as user 0.
+  // Disarming always needs a code.
+  bool arm_without_code{false};
 };
 // Saved to flash as raw bytes: one byte per field, so no padding, and a new field needs a new key
 // (SETTINGS_KEY in vista_ts_ui.cpp) so an old save isn't read into the wrong fields.
-static_assert(sizeof(ScreenSettings) == 14, "ScreenSettings changed: update SETTINGS_KEY");
+static_assert(sizeof(ScreenSettings) == 15, "ScreenSettings changed: update SETTINGS_KEY");
 
 // What a completed code entry does.
 enum class PadAction : uint8_t { NONE, ARM, DISARM, CANCEL_ARMING, BYPASS_OPEN, BYPASS_SELECTED, SILENCE };
