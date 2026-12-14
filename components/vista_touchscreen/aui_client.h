@@ -44,6 +44,8 @@ struct AuiEvent {
   std::string raw;   // the record as sent, to tell entries apart
 };
 
+enum class AuiCodeResult : uint8_t { NONE, MASTER, USER, REFUSED, NO_ANSWER };
+
 class AuiClient {
  public:
   static constexpr size_t MAX_EVENTS = 40;
@@ -58,6 +60,18 @@ class AuiClient {
   bool next_request(uint32_t now_ms, std::vector<uint8_t> &out);
   // Every F2 frame from the panel (the 0xF2 header first).
   void on_f2(const uint8_t *frame, int len, uint32_t now_ms);
+  // Have the panel check a 4-digit code, as the 6270 does before its CS setup menu (k 0A). False if a
+  // check is already waiting. The code is kept only until the request is built, then wiped.
+  bool start_code_check(const char *code);
+  // The answer, once: NONE until it is known.
+  AuiCodeResult take_code_result() {
+    AuiCodeResult r = this->code_result_;
+    this->code_result_ = AuiCodeResult::NONE;
+    return r;
+  }
+  // What a code-check reply means: "???" refused; the reply the master code got (Dec 2026) master;
+  // anything else a code the panel knows, taken as a user code.
+  static AuiCodeResult code_reply(const std::string &data);
   // Look for new events soon (after an arm, disarm or alarm), instead of at the next minute.
   void check_events_soon(uint32_t now_ms) { this->next_event_check_ms_ = now_ms + 3000; }
 
@@ -74,13 +88,16 @@ class AuiClient {
   static bool parse_event(const std::string &data, AuiEvent &e);
 
  protected:
-  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT };
+  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
   void answer_(const std::string &data, uint32_t now_ms);
   void finish_events_();
 
   uint8_t address_;
+  bool code_waiting_{false};
+  char code_[4]{};
+  AuiCodeResult code_result_{AuiCodeResult::NONE};
   std::vector<uint8_t> partitions_{1};
   uint8_t seq_{0x6F};
 

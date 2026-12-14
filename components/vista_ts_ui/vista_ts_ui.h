@@ -372,7 +372,7 @@ class VistaTsUi : public Component {
     lv_obj_t *emergency;
   } ftr_{};
   struct {
-    lv_obj_t *page, *card, *badge, *badge_icon, *title, *sub, *top_line;
+    lv_obj_t *page, *card, *badge, *badge_icon, *title, *sub, *top_line, *silence;
     std::array<lv_obj_t *, 4> rows, row_dot, row_label, row_value, row_line;
     lv_obj_t *not_ready, *modes;
     std::vector<lv_obj_t *> mode_tiles;

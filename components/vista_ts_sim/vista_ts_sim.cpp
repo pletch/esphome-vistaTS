@@ -209,6 +209,15 @@ void VistaTsSim::chime(uint8_t partition, const char *code) {
   this->changed_();
 }
 
+void VistaTsSim::silence_fire(uint8_t partition) {
+  Partition *p = this->part_(partition);
+  if (p == nullptr || p->state != PartitionState::ALARM || p->alarm_kind != AlarmKind::FIRE || p->silenced)
+    return;
+  p->silenced = true;
+  this->add_event_(EventKind::ALARM, partition, p->alarm_text + " silenced", "Silence button", "");
+  this->changed_();
+}
+
 void VistaTsSim::test_mode(uint8_t partition, const char *code) {
   Partition *p = this->part_(partition);
   if (p == nullptr || !this->code_accepted_(code) || p->state != PartitionState::DISARMED)

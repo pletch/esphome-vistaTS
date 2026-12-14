@@ -391,6 +391,16 @@ void VistaTouchscreen::update_clock_() {
 
 // ---- AUI: zone names and the event log ---------------------------------------------------
 
+void VistaTouchscreen::check_code(uint8_t partition, const char *code,
+                                  std::function<void(vista_ts_ui::CodeCheck)> done) {
+  if (!transmit_ || !bus_.connected() || program_mode_ || code_done_ || !aui_.start_code_check(code)) {
+    done(vista_ts_ui::CodeCheck::NO_ANSWER);
+    return;
+  }
+  code_done_ = std::move(done);
+  note_("Code check: \u2022\u2022\u2022\u2022");
+}
+
 void VistaTouchscreen::aui_loop_(uint32_t now) {
   // Arming, disarming and alarms add to the event log: look soon rather than at the next minute.
   if (last_states_.size() != model_.partitions.size())
@@ -407,6 +417,39 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
   if (transmit_ && bus_.connected() && !program_mode_ && aui_.next_request(now, req)) {
     if (bus_.writedirect(reinterpret_cast<const char *>(req.data()), static_cast<int>(req.size()), address_, sequence_))
       sequence_ += 0x40;
+    std::fill(req.begin(), req.end(), 0);  // a code check carries a code
+  }
+
+  // A code check's answer.
+  if (code_done_) {
+    vista_ts_ui::CodeCheck r = vista_ts_ui::CodeCheck::NO_ANSWER;
+    bool known = true;
+    switch (aui_.take_code_result()) {
+      case AuiCodeResult::MASTER:
+        r = vista_ts_ui::CodeCheck::MASTER;
+        break;
+      case AuiCodeResult::USER:
+        r = vista_ts_ui::CodeCheck::USER;
+        break;
+      case AuiCodeResult::REFUSED:
+        r = vista_ts_ui::CodeCheck::REFUSED;
+        break;
+      case AuiCodeResult::NO_ANSWER:
+        break;
+      case AuiCodeResult::NONE:
+        known = program_mode_ || !transmit_;  // nothing can go out now: say so rather than wait
+        break;
+    }
+    if (known) {
+      auto done = std::move(code_done_);
+      code_done_ = nullptr;
+      ESP_LOGI(TAG, "Code check: %s",
+               r == vista_ts_ui::CodeCheck::MASTER    ? "master"
+               : r == vista_ts_ui::CodeCheck::USER    ? "user"
+               : r == vista_ts_ui::CodeCheck::REFUSED ? "refused"
+                                                      : "no answer");
+      done(r);
+    }
   }
 
   if (aui_.zones_version() != aui_zones_seen_) {

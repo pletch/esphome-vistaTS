@@ -67,6 +67,7 @@ font:
       - "\U000F0674" # creation
       - "\U000F07AE" # cctv
       - "\U000F057E" # volume-high
+      - "\U000F0581" # volume-off
       - "\U000F0379" # monitor
       - "\U000F05A9" # wifi
       - "\U000F0150" # clock-outline

@@ -163,6 +163,9 @@ class AlarmBackend {
   virtual bool can_check_codes() const { return false; }
   // Code + Chime (9), and code + Test (5) to start panel test mode; disarm ends it.
   virtual void chime(uint8_t partition, const char *code) {}
+  // Silence a sounding fire alarm without a code, as the 6270's Silence button does (key 1 alone,
+  // Dec 2026 capture). The alarm stays until code + Off clears it.
+  virtual void silence_fire(uint8_t partition) {}
   virtual void test_mode(uint8_t partition, const char *code) {}
 };
 

@@ -1485,10 +1485,12 @@ void VistaTsUi::refresh_saver_() {
 // ======================================================================================
 
 // The pad's title during an alarm. On a Vista, code + Off silences a burglary alarm and disarms in
-// one go; a fire or CO alarm needs it twice: the first silences, the second clears.
+// one go. A fire or CO alarm is silenced first (code + Off, or the Silence button) and then cleared
+// with the code; after the Silence button this panel took code + Off twice (Dec 2026 capture), so
+// the title doesn't say how many.
 std::string VistaTsUi::silence_title_(const Partition &p) {
   if (p.alarm_kind == AlarmKind::FIRE || p.alarm_kind == AlarmKind::CO)
-    return p.silenced ? "Enter code again to clear" : "Enter code to silence";
+    return p.silenced ? "Enter code to clear" : "Enter code to silence";
   return "Enter code to silence and disarm";
 }
 

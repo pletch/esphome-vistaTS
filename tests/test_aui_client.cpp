@@ -4,6 +4,7 @@
 //   tests/run.sh                         the checks below
 //   test_aui_client <vistaECP log>...    also decode every AUI reply in capture logs and summarise
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -173,6 +174,42 @@ static void t_cache_and_timeouts() {
   CHECK(q.c.events().empty());
 }
 
+static void t_code_check() {
+  Rig r;
+  r.c.set_partitions({1});
+  r.c.set_cached_zones(13, {AuiZone{9, 1, 3, 1, "FRONT DOOR"}});
+  r.next();
+  r.reply(COUNTER_13);
+  CHECK(r.next() == "EI=0;EJ=14;Ca");  // a read in flight
+  CHECK(r.c.start_code_check("1234"));
+  CHECK(!r.c.start_code_check("1234"));  // one at a time
+  r.reply(COUNT_2);                      // the read's answer; the code check goes next, before the event entries
+  r.next();
+  // The 6270's layout (captured with 1234 typed): ASCII, F5 EC, then 0x60 + each digit.
+  auto want = hex("6B 0A 80 EC 31 32 33 34 F5 EC 61 62 63 64");
+  CHECK(r.req.size() == want.size() + 2 && std::equal(want.begin(), want.end(), r.req.begin() + 2));
+  // The panel's refusal, as it answered address 5 on 14 Dec 2026.
+  r.reply("F2 0C 20 00 00 00 00 53 FE EC 3F 3F 3F E8");
+  CHECK(r.c.take_code_result() == AuiCodeResult::REFUSED);
+  CHECK(r.c.take_code_result() == AuiCodeResult::NONE);  // once
+  // The master code's acceptance.
+  CHECK(r.c.start_code_check("9876"));
+  r.next();
+  r.reply("F2 0F 20 00 00 00 00 51 FE EC 30 30 30 00 31 00 E3");
+  CHECK(r.c.take_code_result() == AuiCodeResult::MASTER);
+  // No answer: reported, and the code is not sent again.
+  CHECK(r.c.start_code_check("5555"));
+  r.next();
+  CHECK(r.c.take_code_result() == AuiCodeResult::NONE);
+  std::string after = r.next();
+  CHECK(r.c.take_code_result() == AuiCodeResult::NO_ANSWER);
+  CHECK(after.find("EC=") != std::string::npos || after == "(none)");  // back to reads, not the code
+  CHECK(!r.c.start_code_check("12a4"));
+  CHECK(AuiClient::code_reply(std::string("002\0"
+                                          "2\0",
+                                          6)) == AuiCodeResult::USER);
+}
+
 static void t_event_text() {
   auto names = [](uint16_t z) { return z == 13 ? std::string("Kitchen window") : std::string(); };
   AuiEvent a;
@@ -249,6 +286,7 @@ int main(int argc, char **argv) {
       {"conversation", t_conversation},
       {"cache and timeouts", t_cache_and_timeouts},
       {"event text", t_event_text},
+      {"code check", t_code_check},
   };
   for (auto &t : tests) {
     int before = failures;

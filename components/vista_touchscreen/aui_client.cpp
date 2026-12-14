@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace esphome::vista_touchscreen {
 
@@ -20,7 +21,29 @@ static constexpr uint8_t MAX_TRIES = 3;
 static constexpr uint32_t EVENT_CHECK_MS = 60000;
 
 static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C;
-static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CONFIG = 0x0B;
+static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B;
+
+bool AuiClient::start_code_check(const char *code) {
+  if (this->code_waiting_ || this->step_ == Step::CODE_CHECK)
+    return false;
+  for (int i = 0; i < 4; i++)
+    if (code[i] < '0' || code[i] > '9')
+      return false;
+  memcpy(this->code_, code, 4);
+  this->code_waiting_ = true;
+  this->code_result_ = AuiCodeResult::NONE;
+  return true;
+}
+
+AuiCodeResult AuiClient::code_reply(const std::string &d) {
+  if (d.empty())
+    return AuiCodeResult::NO_ANSWER;
+  if (d.compare(0, 3, "???") == 0)
+    return AuiCodeResult::REFUSED;
+  if (d.size() >= 5 && d.compare(0, 4, std::string("000\0", 4)) == 0 && d[4] == '1')
+    return AuiCodeResult::MASTER;
+  return AuiCodeResult::USER;
+}
 
 void AuiClient::set_cached_zones(int counter, const std::vector<AuiZone> &zones) {
   this->cached_counter_ = counter;
@@ -127,6 +150,19 @@ void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
       snprintf(text, sizeof(text), "EI=0;EJ=14;EC=%d;Cl", this->event_n_);
       encode(out, this->seq_, CMD_LOG, SUB_EVENTS, text);
       break;
+    case Step::CODE_CHECK:
+      // 00 seq 6B 0A 80 EC <code as ASCII> F5 EC <code again, 0x60 + each digit>: the 6270's layout,
+      // which sends a code of its own first (Dec 2026 capture); this sends the code being checked.
+      out = {0x00, this->seq_, CMD_LOG, SUB_CODE, 0x80, 0xEC};
+      for (int i = 0; i < 4; i++)
+        out.push_back(static_cast<uint8_t>(this->code_[i]));
+      out.push_back(0xF5);
+      out.push_back(0xEC);
+      for (int i = 0; i < 4; i++)
+        out.push_back(static_cast<uint8_t>(0x60 + (this->code_[i] - '0')));
+      memset(this->code_, 0, sizeof(this->code_));
+      this->code_waiting_ = false;
+      break;
     case Step::NONE:
       return;
   }
@@ -141,6 +177,12 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
   if (this->step_ != Step::NONE) {
     if (now - this->sent_ms_ < REPLY_TIMEOUT_MS)
       return false;
+    if (this->step_ == Step::CODE_CHECK) {
+      // The code is gone: no second try. The screen says the panel didn't answer.
+      this->step_ = Step::NONE;
+      this->code_result_ = AuiCodeResult::NO_ANSWER;
+      return false;
+    }
     // No answer: ask again, then give up on this item.
     if (++this->tries_ < MAX_TRIES) {
       this->request_(this->step_, now, out);
@@ -162,6 +204,11 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
     return false;
   }
   this->tries_ = 0;
+  // A code check goes first: someone is waiting at the screen.
+  if (this->code_waiting_) {
+    this->request_(Step::CODE_CHECK, now, out);
+    return true;
+  }
   // Hourly, in case the panel's "programming changed" broadcast was missed.
   if (now - this->counter_read_ms_ > 3600000UL && this->counter_ >= 0)
     this->need_counter_ = true;
@@ -287,6 +334,9 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
       }
       break;
     }
+    case Step::CODE_CHECK:
+      this->code_result_ = code_reply(data);
+      break;
     case Step::NONE:
       break;
   }

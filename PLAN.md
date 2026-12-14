@@ -398,10 +398,16 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   before the first step, stops if the logger exits, and warns after a step with no packets.
 - **Capture of 14 Dec 2026 (Phase 4, `captures/2026-12-14`, git-ignored; `tests/replay_capture`
   replays it through the decoder):**
-  - Code check (6270): `k 0A` with `80 EC` + the code + `F5 EC` + the code again as 0x60 + each digit.
-    Reply `"000" 00 "1"` = accepted (master code, CS setup menu), `"???"` = refused. The digit form of
-    the first copy and the order of the second are still to confirm (one more capture with a known
-    wrong code); then `check_code()` and `can_check_codes()` go in. The event log needs no code here.
+  - Code check (6270): `k 0A 80 EC <4 ASCII digits> F5 EC <typed code, 0x60 + each digit, in order>`.
+    The first copy is a code the 6270 sends with every check, not the typed one (a follow-up capture
+    with 1234 typed showed it). Reply `"000" 00 "1"` = accepted (master code, CS setup menu), `"???"`
+    = refused. **Implemented** (`AuiClient::start_code_check`, `check_code()`): the touchscreen sends
+    the code being checked in both places; the code is wiped once the request is built and never
+    retried; `can_check_codes()` follows `transmit`. To confirm on the board: the panel accepts that,
+    and what a user code's reply looks like (anything but the master reply and `???` counts as user).
+    The event log needs no code here.
+  - Fire alarm screen: a **Silence** button in the middle, only while a fire alarm sounds, sends key
+    `1` with no code, as the 6270's does; the pad then says "Enter code to clear".
   - Arm/disarm (6270): `b 03 El= EC 01 02 01 01 01 01` (Stay, no code) and `b 03 88 EC <code> ; El= EC
     01 01 01` (disarm); reply `01 00 01`. Per-zone bypass: `b 32 88 EC <code> ; El= EC "9"`, reply a
     bare ack. Not used yet: the keypad sequences do the same and are proven.

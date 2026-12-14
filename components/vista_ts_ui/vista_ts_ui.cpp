@@ -873,6 +873,24 @@ void VistaTsUi::build_security_() {
   lv_obj_set_pos(this->text(s.disarm_tile, FontRole::R26M, C_TEXT, "Disarm"), 112, 52);
   lv_obj_set_pos(this->text(s.disarm_tile, FontRole::R14, 0xa5d6a7, "Enter your code to turn the system off"), 112, 90);
   this->on_click(s.disarm_tile, [this]() { this->start_pad_(PadAction::DISARM); });
+  // Fire alarm sounding: Silence, no code, in the middle of the screen over both cards, as on the
+  // 6270; only while it is needed.
+  constexpr int32_t SIL_W = 360, SIL_H = 64;
+  s.silence = this->box(s.page, (W - SIL_W) / 2, TOP + BODY_H - 24 - SIL_H, SIL_W, SIL_H, 0xd32f2f, 32);
+  lv_obj_set_style_border_width(s.silence, 2, 0);
+  lv_obj_set_style_border_color(s.silence, lv_color_hex(0xff8a80), 0);
+  lv_obj_set_style_bg_color(s.silence, lv_color_hex(0x9a1b1b), LV_STATE_PRESSED);
+  {
+    lv_obj_t *ic = this->icon(s.silence, FontRole::ICON26, C_TEXT, I_VOLUME_OFF);
+    lv_obj_align(ic, LV_ALIGN_CENTER, -52, 0);
+    lv_obj_t *lb = this->text(s.silence, FontRole::R22M, C_TEXT, "Silence");
+    lv_obj_align(lb, LV_ALIGN_CENTER, 18, 0);
+  }
+  this->on_click(s.silence, [this]() {
+    this->backend_->silence_fire(this->partition_);
+    this->dirty_();
+  });
+  show(s.silence, false);
 }
 
 void VistaTsUi::refresh_security_() {
@@ -949,6 +967,7 @@ void VistaTsUi::refresh_security_() {
     uint32_t dot, color;
   };
   std::vector<Row> rows;
+  show(s.silence, alarm && p->alarm_kind == AlarmKind::FIRE && !p->silenced);
   if (alarm) {
     const bool fire = p->alarm_kind == AlarmKind::FIRE, co = p->alarm_kind == AlarmKind::CO;
     rows.push_back({p->alarm_zone ? zone_name(p->alarm_zone) : "Alarm",
@@ -966,7 +985,7 @@ void VistaTsUi::refresh_security_() {
     else if (fire && !p->silenced)
       rows.push_back({"Get everyone out", "Then call 911", C_RED, C_RED_TITLE});
     if ((fire || co) && p->silenced)
-      rows.push_back({"When the air is clear", "Code again to clear", C_AMBER, C_SOFT});
+      rows.push_back({"When the air is clear", "Code to clear", C_AMBER, C_SOFT});
   } else {
     if (p->memory_zone)
       rows.push_back({"Alarm memory", zone_name(p->memory_zone), C_RED, C_RED_TITLE});

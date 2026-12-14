@@ -63,6 +63,10 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void panic(uint8_t partition, vista_ts_ui::PanicType type) override;
   bool can_panic(vista_ts_ui::PanicType type) const override { return panic_keys_[static_cast<int>(type)] != 0; }
   void chime(uint8_t partition, const char *code) override;
+  void silence_fire(uint8_t partition) override { send_(nullptr, "1"); }
+  // The panel checks the code over the AUI, as the 6270 does for its CS setup menu.
+  void check_code(uint8_t partition, const char *code, std::function<void(vista_ts_ui::CodeCheck)> done) override;
+  bool can_check_codes() const override { return transmit_; }
   void test_mode(uint8_t partition, const char *code) override;
 
   void setup() override;
@@ -136,8 +140,10 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint32_t aui_zones_seen_{0};
   uint32_t aui_events_seen_{0};
   bool program_mode_{false};
-  uint32_t walk_asked_ms_{0};         // code + 5 sent: answer the panel's "1=Dial, 0=Walk" with 0
-  std::vector<uint16_t> yaml_zones_;  // named in YAML: the panel's names don't replace them
+  uint32_t walk_asked_ms_{0};
+  std::function<void(vista_ts_ui::CodeCheck)> code_done_;  // a code check waiting for the panel         // code + 5
+                                                           // sent: answer the panel's "1=Dial, 0=Walk" with 0
+  std::vector<uint16_t> yaml_zones_;                       // named in YAML: the panel's names don't replace them
   std::vector<vista_ts_ui::PartitionState> last_states_;
   ESPPreferenceObject zone_cache_pref_;
 

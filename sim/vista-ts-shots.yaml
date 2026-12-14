@@ -229,6 +229,11 @@ script:
       - lambda: id(ui).type_code("1234");
       - script.execute: { id: snap, name: "48-fire-cleared" }
       - script.wait: snap
+      # The Silence button, as on the 6270: no code, the alarm stays until code + Off.
+      - lambda: id(sim).set_scenario("fire"); id(ui).show_page("security");
+      - lambda: id(ui).tap(512, 470);
+      - script.execute: { id: snap, name: "54-fire-silence-button" }
+      - script.wait: snap
       - lambda: id(sim).set_scenario("co"); id(ui).show_page("security");
       - script.execute: { id: snap, name: "49-co" }
       - script.wait: snap
