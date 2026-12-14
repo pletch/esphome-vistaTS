@@ -235,7 +235,17 @@ void VistaTsUi::setup() {
   this->build_security_();
   this->build_zones_();
   this->build_console_();
-  this->build_placeholder_();
+  // Hand the YAML's Home Assistant entities to the backend; it tracks only these.
+  if (this->ha_ != nullptr) {
+    for (auto &e : this->ha_entities_)
+      this->ha_->add_entity(e);
+    for (auto &c : this->ha_cameras_)
+      this->ha_->add_camera(c);
+  }
+  this->build_favorites_();
+  this->build_devices_();
+  this->build_scenes_();
+  this->build_cameras_();
   this->build_menu_();
   this->build_events_();
   this->build_alerts_();
@@ -247,6 +257,7 @@ void VistaTsUi::setup() {
   this->build_connection_();
   this->build_entry_();
   this->build_emergency_();
+  this->build_not_ready_();
   this->build_overlay_pad_();
   this->build_partition_menu_();
   this->build_saver_();
@@ -336,6 +347,13 @@ void VistaTsUi::loop() {
     this->seen_refusals_ = m.code_refusals;
     this->dirty_();
   }
+  if (this->ha_ != nullptr &&
+      (this->ha_->ha_version() != this->ha_version_seen_ || this->ha_->ha_connected() != this->ha_seen_up_)) {
+    this->ha_version_seen_ = this->ha_->ha_version();
+    this->ha_seen_up_ = this->ha_->ha_connected();
+    this->dirty_();
+  }
+  this->scene_loop_();
   if (m.version != this->seen_version_ || this->dirty_flag_) {
     this->seen_version_ = m.version;
     this->dirty_flag_ = false;
@@ -367,7 +385,14 @@ void VistaTsUi::build_header_() {
   lv_obj_align(bi, LV_ALIGN_LEFT_MID, 0, 0);
   lv_obj_t *bt = this->text(h.back, FontRole::R16, C_SOFT, "Security");
   lv_obj_align(bt, LV_ALIGN_LEFT_MID, 28, 0);
-  this->on_click(h.back, [this]() { this->go_(this->back_target_()); });
+  this->on_click(h.back, [this]() {
+    if (this->page_ == Page::CAMERAS && this->cam_open_ >= 0) {
+      this->cam_open_ = -1;
+      this->dirty_();
+      return;
+    }
+    this->go_(this->back_target_());
+  });
 
   // Centre: page title and the partition chip; positioned in refresh_header_().
   h.title = this->text(h.bar, FontRole::R18M, C_TEXT, "");
@@ -411,7 +436,10 @@ void VistaTsUi::refresh_header_() {
   show(h.back, back);
   if (back) {
     Page target = this->back_target_();
-    set_text(lv_obj_get_child(h.back, 1), pg == Page::ALERTS ? "Back" : target == Page::MENU ? "Menu" : "Security");
+    set_text(lv_obj_get_child(h.back, 1), pg == Page::ALERTS                            ? "Back"
+                                          : pg == Page::CAMERAS && this->cam_open_ >= 0 ? "Cameras"
+                                          : target == Page::MENU                        ? "Menu"
+                                                                                        : "Security");
   }
   if (chip && p != nullptr) {
     uint32_t bg = 0x1b2a1e, fg = 0xa5d6a7, ic = I_SHIELD_CHECK;
@@ -488,6 +516,9 @@ void VistaTsUi::refresh_header_() {
       break;
     case Page::CAMERAS:
       title = "Cameras";
+      if (this->ha_ != nullptr && this->cam_open_ >= 0 &&
+          this->cam_open_ < static_cast<int>(this->ha_->cameras().size()))
+        title = this->ha_->cameras()[this->cam_open_].name.c_str();
       break;
     default:
       break;
@@ -530,7 +561,7 @@ void VistaTsUi::refresh_header_() {
   set_fg(h.panel_text, m.demo ? C_ORANGE_FG : C_SOFT);
   lv_obj_align_to(h.panel_dot, h.panel_text, LV_ALIGN_OUT_LEFT_MID, -6, 0);
   set_bg(h.panel_dot, m.demo ? C_ORANGE : (m.panel_connected ? C_GREEN : C_RED));
-  set_bg(h.ha_dot, m.ha_connected ? C_GREEN : C_DIM);
+  set_bg(h.ha_dot, this->ha_up_() ? C_GREEN : C_DIM);
 }
 
 // ======================================================================================
@@ -1305,12 +1336,6 @@ void VistaTsUi::refresh_console_() {
 // Placeholder (Home Assistant pages, Phase 7) and partition menu
 // ======================================================================================
 
-void VistaTsUi::build_placeholder_() {
-  this->placeholder_ = this->box(this->root_, PAD_X, TOP, W - 2 * PAD_X, BODY_H, C_CARD, 16);
-  this->placeholder_text_ = this->text(this->placeholder_, FontRole::R16, C_MUTED, "");
-  center_in(this->placeholder_text_);
-}
-
 void VistaTsUi::build_partition_menu_() {
   auto &pm = this->pmenu_;
   pm.catcher = this->box(this->root_, 0, 0, W, H, C_BG);
@@ -1460,8 +1485,14 @@ void VistaTsUi::go_(Page page) {
   }
   if (page == Page::ALERTS && this->page_ != Page::ALERTS)
     this->previous_page_ = this->page_;
-  if (page != this->page_)
+  if (page != this->page_) {
     this->restart_armed_ = false;
+    this->unlock_confirm_.clear();
+    this->fav_edit_ = false;
+    this->cam_open_ = -1;
+    if (page != Page::DEVICES)
+      this->picking_ = false;
+  }
   this->page_ = page;
   this->partition_menu_open_ = false;
   this->emergency_open_ = false;
@@ -1518,12 +1549,10 @@ void VistaTsUi::refresh_() {
   show(this->prt_.page, pg == Page::PARTITIONS);
   show(this->set_.page, pg == Page::SETTINGS);
   show(this->tls_.page, pg == Page::TOOLS);
-  bool placeholder = pg == Page::FAVORITES || pg == Page::DEVICES || pg == Page::SCENES || pg == Page::CAMERAS;
-  show(this->placeholder_, placeholder);
-  if (placeholder) {
-    set_text(this->placeholder_text_, "Home Assistant pages arrive in Phase 7.");
-    center_in(this->placeholder_text_);
-  }
+  show(this->fav_.page, pg == Page::FAVORITES);
+  show(this->dev_.page, pg == Page::DEVICES);
+  show(this->scn_.page, pg == Page::SCENES);
+  show(this->cam_.page, pg == Page::CAMERAS);
   if (!this->alarm_active_())
     set_bg(this->root_, C_BG);
 
@@ -1555,6 +1584,18 @@ void VistaTsUi::refresh_() {
     case Page::TOOLS:
       this->refresh_tools_();
       break;
+    case Page::FAVORITES:
+      this->refresh_favorites_();
+      break;
+    case Page::DEVICES:
+      this->refresh_devices_();
+      break;
+    case Page::SCENES:
+      this->refresh_scenes_();
+      break;
+    case Page::CAMERAS:
+      this->refresh_cameras_();
+      break;
     default:
       break;
   }
@@ -1563,6 +1604,7 @@ void VistaTsUi::refresh_() {
   this->refresh_connection_();
   this->refresh_entry_();
   this->refresh_emergency_();
+  this->refresh_not_ready_();
   this->refresh_overlay_pad_();
   this->refresh_partition_menu_();
   this->refresh_saver_();

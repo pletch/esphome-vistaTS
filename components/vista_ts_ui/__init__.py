@@ -10,7 +10,7 @@ import esphome.codegen as cg
 from esphome.components import font
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_NAME, CONF_NUMBER
+from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
 
 CODEOWNERS = ["@pletch"]
 DEPENDENCIES = ["lvgl"]
@@ -21,10 +21,22 @@ CONF_PARTITIONS = "partitions"
 CONF_ARM_MODES = "arm_modes"
 CONF_INSTANT_MODES = "instant_modes"
 CONF_FONTS = "fonts"
+CONF_HA_BACKEND = "ha_backend"
+CONF_HOME_ASSISTANT = "home_assistant"
+CONF_ENTITIES = "entities"
+CONF_FAVORITES = "favorites"
+CONF_CAMERAS = "cameras"
+CONF_AREA = "area"
+CONF_NOTE = "note"
+CONF_ARM = "arm"
+CONF_TAG = "tag"
+CONF_ABOUT = "about"
+CONF_CONTROLS = "controls"
 
 vista_ts_ui_ns = cg.esphome_ns.namespace("vista_ts_ui")
 VistaTsUi = vista_ts_ui_ns.class_("VistaTsUi", cg.Component)
 AlarmBackend = vista_ts_ui_ns.class_("AlarmBackend")
+HaBackend = vista_ts_ui_ns.class_("HaBackend")
 FontRole = vista_ts_ui_ns.enum("FontRole", is_class=True)
 
 ARM_MODES = {"away": 0, "stay": 1, "night": 2}
@@ -49,6 +61,115 @@ FONT_ROLES = {
     "icon40": "ts_icon40",
     "icon52": "ts_icon52",
 }
+
+# Home Assistant: the screen shows only what is listed here, never everything Home Assistant has.
+# The tile style follows the entity's domain.
+HA_KINDS = {
+    "light": 0,
+    "switch": 1,
+    "input_boolean": 1,
+    "fan": 2,
+    "lock": 3,
+    "cover": 4,
+    "climate": 5,
+    "sensor": 6,
+    "binary_sensor": 6,
+    "scene": 7,
+    "script": 7,
+}
+
+# Icons a tile may ask for by name (they must be in ui/fonts.yaml's glyph list).
+HA_ICONS = {
+    "lightbulb": 0xF0335,
+    "power-socket": 0xF07E9,
+    "coffee-maker": 0xF109F,
+    "fan": 0xF0210,
+    "garage": 0xF06D9,
+    "blinds": 0xF00AC,
+    "thermostat": 0xF0393,
+    "thermometer": 0xF050F,
+    "water-percent": 0xF058E,
+    "water": 0xF058C,
+    "pipe-leak": 0xF0889,
+    "creation": 0xF0674,
+    "weather-night": 0xF0594,
+    "weather-sunny": 0xF0599,
+    "exit-run": 0xF0A48,
+    "home": 0xF02DE,
+    "movie-open": 0xF0FCE,
+    "silverware-fork-knife": 0xF0A70,
+    "power": 0xF0425,
+    "party-popper": 0xF1056,
+}
+
+
+def _ha_entity_id(value):
+    value = cv.entity_id(value)
+    if value.split(".", 1)[0] not in HA_KINDS:
+        raise cv.Invalid(f"Domains shown on the touchscreen: {', '.join(sorted(HA_KINDS))}")
+    return value
+
+
+def _default_name(config):
+    if not config.get(CONF_NAME):
+        config[CONF_NAME] = config[CONF_ENTITY_ID].split(".", 1)[1].replace("_", " ").capitalize()
+    if CONF_ARM in config and config[CONF_ENTITY_ID].split(".", 1)[0] not in ("scene", "script"):
+        raise cv.Invalid("Only scenes and scripts can arm")
+    return config
+
+
+HA_ENTITY_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.Required(CONF_ENTITY_ID): _ha_entity_id,
+            cv.Optional(CONF_NAME, default=""): cv.string,
+            cv.Optional(CONF_AREA, default="Other"): cv.string,
+            cv.Optional(CONF_ICON): cv.one_of(*HA_ICONS, lower=True),
+            cv.Optional(CONF_NOTE, default=""): cv.string,
+            # A scene that arms the panel first; the code is typed on the screen and goes only to
+            # the panel.
+            cv.Optional(CONF_ARM): cv.one_of(*ARM_MODES, lower=True),
+        }
+    ),
+    _default_name,
+)
+
+HA_CAMERA_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_ENTITY_ID): cv.entity_id,
+        cv.Required(CONF_NAME): cv.string,
+        cv.Optional(CONF_TAG, default="Snapshot"): cv.string,
+        cv.Optional(CONF_ABOUT, default=""): cv.string,
+        cv.Optional(CONF_CONTROLS, default=[]): cv.ensure_list(cv.entity_id),
+    }
+)
+
+
+def _validate_ha(config):
+    ids = [e[CONF_ENTITY_ID] for e in config[CONF_ENTITIES]]
+    if len(set(ids)) != len(ids):
+        raise cv.Invalid("Each entity may be listed once")
+    for fav in config[CONF_FAVORITES]:
+        if fav not in ids:
+            raise cv.Invalid(f"Favorite {fav} isn't in the entities list")
+    for cam in config[CONF_CAMERAS]:
+        for ctl in cam[CONF_CONTROLS]:
+            if ctl not in ids:
+                raise cv.Invalid(f"Camera control {ctl} isn't in the entities list")
+    return config
+
+
+HOME_ASSISTANT_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.Optional(CONF_ENTITIES, default=[]): cv.ensure_list(HA_ENTITY_SCHEMA),
+            # The starting set; changed on the screen afterwards.
+            cv.Optional(CONF_FAVORITES, default=[]): cv.ensure_list(cv.entity_id),
+            cv.Optional(CONF_CAMERAS, default=[]): cv.ensure_list(HA_CAMERA_SCHEMA),
+        }
+    ),
+    _validate_ha,
+)
 
 PARTITION_SCHEMA = cv.Schema(
     {
@@ -77,6 +198,8 @@ CONFIG_SCHEMA = cv.All(
         {
             cv.GenerateID(): cv.declare_id(VistaTsUi),
             cv.Required(CONF_BACKEND): cv.use_id(AlarmBackend),
+            cv.Optional(CONF_HA_BACKEND): cv.use_id(HaBackend),
+            cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
             ),
@@ -124,6 +247,29 @@ async def to_code(config):
         cg.add(var.add_partition(p[CONF_NUMBER], p[CONF_NAME]))
     cg.add(var.set_arm_modes(_mask(config[CONF_ARM_MODES])))
     cg.add(var.set_instant_modes(_mask(config[CONF_INSTANT_MODES])))
+    if CONF_HA_BACKEND in config:
+        ha = await cg.get_variable(config[CONF_HA_BACKEND])
+        cg.add(var.set_ha_backend(ha))
+    ha_conf = config[CONF_HOME_ASSISTANT]
+    for e in ha_conf[CONF_ENTITIES]:
+        eid = e[CONF_ENTITY_ID]
+        cg.add(
+            var.add_ha_entity(
+                eid,
+                e[CONF_NAME],
+                e[CONF_AREA],
+                HA_KINDS[eid.split(".", 1)[0]],
+                HA_ICONS.get(e.get(CONF_ICON), 0),
+                e[CONF_NOTE],
+                ARM_MODES[e[CONF_ARM]] if CONF_ARM in e else -1,
+            )
+        )
+    for fav in ha_conf[CONF_FAVORITES]:
+        cg.add(var.add_favorite(fav))
+    for cam in ha_conf[CONF_CAMERAS]:
+        cg.add(var.add_ha_camera(cam[CONF_ENTITY_ID], cam[CONF_NAME], cam[CONF_TAG], cam[CONF_ABOUT]))
+        for ctl in cam[CONF_CONTROLS]:
+            cg.add(var.add_ha_camera_control(cam[CONF_ENTITY_ID], ctl))
     for role, font_id in config[CONF_FONTS].items():
         f = await cg.get_variable(font_id)
         cg.add(var.set_font(getattr(FontRole, role.upper()), f))

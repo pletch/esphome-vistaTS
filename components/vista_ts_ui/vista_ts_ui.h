@@ -18,6 +18,7 @@
 #include "esphome/core/component.h"
 
 #include "alarm_model.h"
+#include "ha_model.h"
 
 namespace esphome {
 namespace vista_ts_ui {
@@ -128,6 +129,13 @@ class VistaTsUi : public Component {
   void add_partition(uint8_t number, const std::string &name) { this->partition_names_.emplace_back(number, name); }
   void set_arm_modes(uint8_t mask) { this->arm_modes_ = mask; }
   void set_instant_modes(uint8_t mask) { this->instant_modes_ = mask; }
+  // Home Assistant: only what the YAML lists is shown.
+  void set_ha_backend(HaBackend *ha) { this->ha_ = ha; }
+  void add_ha_entity(const std::string &id, const std::string &name, const std::string &area, uint8_t kind,
+                     uint32_t icon, const std::string &note, int8_t arm);
+  void add_ha_camera(const std::string &id, const std::string &name, const std::string &tag, const std::string &about);
+  void add_ha_camera_control(const std::string &camera, const std::string &entity);
+  void add_favorite(const std::string &id) { this->favorites_.push_back(id); }
 
   void setup() override;
   void loop() override;
@@ -159,10 +167,14 @@ class VistaTsUi : public Component {
   void build_security_();
   void build_zones_();
   void build_console_();
-  void build_placeholder_();
   void build_partition_menu_();
   void build_emergency_();
   void build_overlay_pad_();
+  void build_favorites_();
+  void build_devices_();
+  void build_scenes_();
+  void build_cameras_();
+  void build_not_ready_();
   void build_menu_();
   void build_events_();
   void build_alerts_();
@@ -183,6 +195,12 @@ class VistaTsUi : public Component {
   void refresh_partition_menu_();
   void refresh_emergency_();
   void refresh_overlay_pad_();
+  void refresh_favorites_();
+  void refresh_devices_();
+  void refresh_scenes_();
+  void refresh_cameras_();
+  void refresh_not_ready_();
+  void scene_loop_();
   void refresh_menu_();
   void refresh_events_();
   void refresh_alerts_();
@@ -206,6 +224,18 @@ class VistaTsUi : public Component {
   // A code pad over the page for one-off actions (code checks, other partitions, clear troubles).
   void ask_code_(const std::string &title, const std::string &sub, std::function<void(const char *)> done);
   void close_overlay_pad_();
+  // Home Assistant tiles. Returns the tile; `mode` 0 normal, 1 choosing favorites (star), 2 editing
+  // Favorites (remove).
+  lv_obj_t *ha_tile_(lv_obj_t *parent, const HaEntity &e, int32_t x, int32_t y, int32_t w, int32_t h, int mode);
+  // Lays tiles out on the 4-column grid; returns the y below the last row.
+  int32_t ha_grid_(lv_obj_t *parent, const std::vector<const HaEntity *> &list, int32_t y, int mode, int start_col = 0);
+  bool ha_up_() const;
+  bool is_favorite_(const std::string &id) const;
+  void toggle_favorite_(const std::string &id);
+  // Runs a scene; one that arms asks for a code and arms the panel first.
+  void run_scene_(const std::string &id);
+  void scene_arm_(const std::string &id, const char *code, bool bypass);
+  void security_shortcut_(int mode);  // Favorites' Security tile: mode = ArmMode, -1 = disarm
   // Opens `page`, first asking for a code the panel accepts if the page is protected.
   void open_protected_(Page page);
   bool page_unlocked_(Page page) const;
@@ -270,6 +300,25 @@ class VistaTsUi : public Component {
   uint32_t sound_until_{0};
   std::string sound_playing_;
   bool restart_armed_{false};
+  HaBackend *ha_{nullptr};
+  std::vector<HaEntity> ha_entities_;  // from the YAML, handed to the backend at setup
+  std::vector<HaCamera> ha_cameras_;
+  std::vector<std::string> favorites_;  // stored on the screen (RAM until Phase 6)
+  uint32_t ha_version_seen_{0};
+  bool ha_seen_up_{false};
+  std::string area_{"All"};
+  bool picking_{false};
+  bool fav_edit_{false};
+  int cam_open_{-1};
+  std::string unlock_confirm_;  // lock waiting for its second tap
+  std::string dev_key_, fav_key_, scn_key_, cam_key_;
+  std::string nr_scene_;  // scene whose not-ready sheet is open
+  std::string scene_pending_;
+  uint8_t scene_part_{0};
+  uint32_t scene_deadline_{0};
+  uint32_t scene_refusal_base_{0};
+  size_t scene_bypassed_{0};
+  std::string scene_msg_;
   bool entry_shown_{false};
   uint32_t entry_refusal_base_{0};
   std::string lost_clock_;
@@ -309,8 +358,6 @@ class VistaTsUi : public Component {
     lv_obj_t *page, *line1, *line2, *sent;
     std::array<lv_obj_t *, 3> led_dot, led_text;
   } con_{};
-  lv_obj_t *placeholder_{nullptr};
-  lv_obj_t *placeholder_text_{nullptr};
   struct {
     lv_obj_t *page;
     std::array<lv_obj_t *, 3> tiles, bars, notes;
@@ -323,6 +370,22 @@ class VistaTsUi : public Component {
     lv_obj_t *layer, *card, *title, *sub;
   } opad_{};
   CodePad overlay_pad_;
+  struct {
+    lv_obj_t *page, *note, *add, *edit, *grid;
+  } fav_{};
+  struct {
+    lv_obj_t *page, *chips, *pick, *grid;
+  } dev_{};
+  struct {
+    lv_obj_t *page, *note, *grid;
+  } scn_{};
+  struct {
+    lv_obj_t *page, *grid, *detail;
+    std::vector<lv_obj_t *> updated;  // "Updated 9:38:12 PM" per camera shown
+  } cam_{};
+  struct {
+    lv_obj_t *layer, *card, *title, *sub, *list, *note, *bypass;
+  } nr_{};
   struct {
     lv_obj_t *page;
     std::vector<lv_obj_t *> tile_subs;  // second line of each tile, refreshed

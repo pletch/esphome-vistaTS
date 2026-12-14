@@ -160,4 +160,41 @@ script:
       - lambda: id(ui).tap(392, 212);
       - script.execute: { id: snap, name: "35-clean-screen" }
       - script.wait: snap
+      - delay: 31s
+      # Home Assistant pages: only the entities listed in sim/common.yaml.
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("favorites");
+      - script.execute: { id: snap, name: "36-favorites" }
+      - script.wait: snap
+      - lambda: id(ui).show_page("devices");
+      - script.execute: { id: snap, name: "37-devices" }
+      - script.wait: snap
+      - lambda: id(ui).tap(919, 88);
+      - script.execute: { id: snap, name: "38-devices-choose-favorites" }
+      - script.wait: snap
+      # A scene that arms while zones are open: not ready, then Bypass & arm with a code.
+      - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("scenes");
+      - script.execute: { id: snap, name: "39-scenes" }
+      - script.wait: snap
+      - lambda: id(ui).tap(135, 328);
+      - script.execute: { id: snap, name: "40-scene-not-ready" }
+      - script.wait: snap
+      - lambda: id(ui).tap(674, 484);
+      - delay: 200ms
+      - lambda: id(ui).type_code("1234");
+      - script.execute: { id: snap, name: "41-scene-bypassed-and-armed" }
+      - script.wait: snap
+      # Cameras, then one camera.
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("cameras");
+      - script.execute: { id: snap, name: "42-cameras" }
+      - script.wait: snap
+      - lambda: id(ui).tap(260, 180);
+      - script.execute: { id: snap, name: "43-camera-front-door" }
+      - script.wait: snap
+      # Home Assistant away: tiles go grey, the Security tile still works.
+      - lambda: id(sim).set_ha_connected(false); id(ui).show_page("devices");
+      - script.execute: { id: snap, name: "44-devices-ha-down" }
+      - script.wait: snap
+      - lambda: id(ui).show_page("favorites");
+      - script.execute: { id: snap, name: "45-favorites-ha-down" }
+      - script.wait: snap
       - lambda: exit(0);

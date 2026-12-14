@@ -8,6 +8,7 @@
 #include <lvgl.h>
 
 #include "alarm_model.h"
+#include "ha_model.h"
 
 namespace esphome {
 namespace vista_ts_ui {
@@ -37,10 +38,17 @@ static constexpr uint32_t I_COG = 0xF0493, I_WRENCH = 0xF05B7, I_HISTORY = 0xF02
                           I_MONITOR = 0xF0379, I_WIFI = 0xF05A9, I_CLOCK = 0xF0150, I_INFO = 0xF02FD,
                           I_RESTART = 0xF0709, I_BROOM = 0xF00E2, I_TAP = 0xF0741, I_PULSE = 0xF0430, I_TEST = 0xF0668,
                           I_THERMO = 0xF050F, I_WATER = 0xF058E, I_FAN = 0xF0210, I_GARAGE = 0xF06D9,
-                          I_GARAGE_OPEN = 0xF06DA, I_BLINDS = 0xF00AB, I_POWER = 0xF0425, I_THERMOSTAT = 0xF0393,
+                          I_GARAGE_OPEN = 0xF06DA, I_BLINDS = 0xF00AC, I_POWER = 0xF0425, I_THERMOSTAT = 0xF0393,
                           I_WEATHER = 0xF0595, I_RIGHT = 0xF0142, I_PLUS = 0xF0415, I_MINUS = 0xF0374,
                           I_CLOSE = 0xF0156, I_DOMAIN = 0xF01D7, I_CHECK_CIRCLE = 0xF05E0, I_ALERT_TRI = 0xF0026,
                           I_DOOR_OPEN = 0xF081C, I_LINK_OFF = 0xF0338, I_SYNC = 0xF04E6, I_PLAY = 0xF040A;
+// Home Assistant tiles.
+static constexpr uint32_t I_BLINDS_OPEN = 0xF1011, I_SNOW = 0xF0717, I_WATER_DROP = 0xF058C, I_SUN = 0xF0599,
+                          I_MOVIE = 0xF0FCE, I_DINNER = 0xF0A70, I_PARTY = 0xF1056, I_CLOSE_CIRCLE = 0xF0159,
+                          I_COFFEE = 0xF109F, I_PIPE_LEAK = 0xF0889, I_SOCKET = 0xF07E9, I_VIDEO_OFF = 0xF0568,
+                          I_PENCIL = 0xF03EB;
+static constexpr uint32_t C_YELLOW = 0xffd54f, C_PURPLE = 0xb39ddb, C_AMBER = 0xffb74d, C_HEAT = 0xff8a65,
+                          C_LOCKED = 0x81c784;
 
 // ---- Geometry: 1024x600, header 52, footer 60, content inset 16/14 ----
 static constexpr int32_t W = 1024, H = 600, HEAD_H = 52, FOOT_H = 60, PAD_X = 16, PAD_Y = 14, GAP = 12;

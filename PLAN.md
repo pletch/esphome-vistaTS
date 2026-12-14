@@ -391,9 +391,19 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
   Clear on Alerts sends code + Off and is offered only while the partition is disarmed.
 - The simulator: 1234 is the master code, 0000 a wrong code, any other 4 digits a user code; new
   scenarios `entry` and `alerts`; `set_panel_connected(false)` for lost contact.
-- Settings live in RAM for now (Phase 6 saves them). Not built yet: the Home Assistant pages
-  (Favorites, Devices, Scenes, Cameras: Phase 7), fire/CO two-stage silencing, and the "alarm
-  cancelled" confirmation.
+- Settings live in RAM for now (Phase 6 saves them). Not built yet: fire/CO two-stage silencing
+  and the "alarm cancelled" confirmation.
+- `components/vista_ts_ui/pages_ha.cpp` and `ha_model.h`: Favorites, Devices, Scenes and Cameras.
+  **Only what `vista_ts_ui: home_assistant:` lists is shown** (Tim, Dec 2026): `entities` (light,
+  switch, input_boolean, fan, lock, cover, climate, sensor, binary_sensor, scene, script; each with
+  name, area, optional icon, and `arm:` for scenes), `favorites` (the starting set; changed on the
+  screen), and `cameras` (with the entities shown beside each picture). The screen never asks Home
+  Assistant for everything. `HaBackend` is the interface; the simulator implements it for exactly
+  the listed entities, and Phase 7 adds the real one over the native API.
+- Unlocking a lock takes a second tap. Arming scenes: code pad, the panel arms, then the scene runs;
+  not ready shows the open zones and Bypass & arm (fire/CO never bypassed). The bypass and the arm
+  are sent back to back; Phase 4 must check how long the panel needs between them.
+- Camera pictures are stand-in drawings until Phase 7 fetches JPEG snapshots from Home Assistant.
 
 Performance targets: touch feedback <50 ms, page change <100 ms (P4 PPA/2D helps), bus task never
 delayed by rendering. The bus task runs at the highest priority and is **deliberately not pinned**:

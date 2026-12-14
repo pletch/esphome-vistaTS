@@ -10,16 +10,23 @@
 
 #include "esphome/core/component.h"
 #include "esphome/components/vista_ts_ui/alarm_model.h"
+#include "esphome/components/vista_ts_ui/ha_model.h"
 
 namespace esphome {
 namespace vista_ts_sim {
 
 using namespace vista_ts_ui;
 
-class VistaTsSim : public Component, public AlarmBackend {
+// Also a pretend Home Assistant: it keeps states for the entities the screen lists in its YAML
+// and nothing else.
+class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
  public:
   void set_bypass_individually(bool v) { this->bypass_individually_ = v; }
-  void set_ha_connected(bool v) { this->model_.ha_connected = v; }
+  void set_ha_connected(bool v) {
+    this->model_.ha_connected = v;
+    this->ha_version_++;
+    this->model_.version++;
+  }
   void set_initial_scenario(const std::string &s) { this->initial_scenario_ = s; }
   void set_demo(bool v) { this->model_.demo = v; }
 
@@ -46,6 +53,15 @@ class VistaTsSim : public Component, public AlarmBackend {
   void chime(uint8_t partition, const char *code) override;
   void test_mode(uint8_t partition, const char *code) override;
 
+  // HaBackend
+  void add_entity(const HaEntity &e) override;
+  void add_camera(const HaCamera &c) override;
+  const std::vector<HaEntity> &entities() const override { return this->ha_entities_; }
+  const std::vector<HaCamera> &cameras() const override { return this->ha_cameras_; }
+  bool ha_connected() const override { return this->model_.ha_connected; }
+  uint32_t ha_version() const override { return this->ha_version_; }
+  void command(const std::string &entity, HaCommand cmd, int value) override;
+
  protected:
   // false and counted as a refusal for 0000 (the simulator's wrong code).
   bool code_accepted_(const char *code);
@@ -66,6 +82,10 @@ class VistaTsSim : public Component, public AlarmBackend {
   uint32_t last_tick_{0};
   uint32_t lcd_cycle_{0};
   uint16_t walk_zone_{0};
+  std::vector<HaEntity> ha_entities_;
+  std::vector<HaCamera> ha_cameras_;
+  uint32_t ha_version_{0};
+  uint32_t last_picture_{0};
 };
 
 }  // namespace vista_ts_sim

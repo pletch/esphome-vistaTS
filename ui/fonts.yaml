@@ -81,7 +81,7 @@ font:
       - "\U000F0210" # fan
       - "\U000F06D9" # garage
       - "\U000F06DA" # garage-open
-      - "\U000F00AB" # blinds
+      - "\U000F00AC" # blinds
       - "\U000F0425" # power
       - "\U000F0393" # thermostat
       - "\U000F0595" # weather-partly-cloudy
@@ -96,6 +96,19 @@ font:
       - "\U000F0338" # link-off
       - "\U000F04E6" # sync
       - "\U000F040A" # play
+      - "\U000F1011" # blinds-open
+      - "\U000F0717" # snowflake
+      - "\U000F058C" # water
+      - "\U000F0599" # weather-sunny
+      - "\U000F0FCE" # movie-open
+      - "\U000F0A70" # silverware-fork-knife
+      - "\U000F1056" # party-popper
+      - "\U000F0159" # close-circle
+      - "\U000F109F" # coffee-maker
+      - "\U000F0889" # pipe-leak
+      - "\U000F07E9" # power-socket-us
+      - "\U000F0568" # video-off
+      - "\U000F03EB" # pencil
   - { id: ts_icon26, file: { type: web, url: $mdi_url }, size: 26, bpp: 4, glyphs: *mdi_glyphs }
   - { id: ts_icon40, file: { type: web, url: $mdi_url }, size: 40, bpp: 4, glyphs: *mdi_glyphs }
   - { id: ts_icon52, file: { type: web, url: $mdi_url }, size: 52, bpp: 4, glyphs: *mdi_glyphs }

@@ -14,7 +14,7 @@
 namespace esphome {
 namespace vista_ts_ui {
 
-static constexpr uint32_t C_YELLOW = 0xffd54f, C_PURPLE = 0xb39ddb, C_AMBER_BG = 0x221a0e;
+static constexpr uint32_t C_AMBER_BG = 0x221a0e;
 static constexpr uint32_t PAD_RIGHT_W = 400;  // width of the overlay code pad's card
 
 // ======================================================================================
@@ -58,7 +58,8 @@ static lv_obj_t *scroll_box(VistaTsUi *ui, lv_obj_t *parent, int32_t x, int32_t 
 
 lv_obj_t *VistaTsUi::line_label_(lv_obj_t *parent, FontRole role, uint32_t color, int32_t x, int32_t y, int32_t w) {
   lv_obj_t *l = this->text(parent, role, color, "");
-  lv_obj_set_width(l, w);
+  // One line: a dots label only cuts the text short when its height is fixed.
+  lv_obj_set_size(l, w, lv_font_get_line_height(lv_obj_get_style_text_font(l, LV_PART_MAIN)));
   lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_pos(l, x, y);
   return l;
@@ -317,9 +318,19 @@ void VistaTsUi::refresh_menu_() {
         sub = "The panel's keypad display and keys, for programming.";
         break;
       case Page::SCENES:
-      case Page::CAMERAS:
-        sub = m.ha_connected ? "From Home Assistant." : "Home Assistant isn't connected.";
+      case Page::CAMERAS: {
+        size_t n = 0;
+        if (this->ha_ != nullptr && pg == Page::SCENES) {
+          for (auto &e : this->ha_->entities())
+            n += e.kind == HaKind::SCENE;
+        } else if (this->ha_ != nullptr) {
+          n = this->ha_->cameras().size();
+        }
+        std::string what = pg == Page::SCENES ? (n == 1 ? " scene" : " scenes") : (n == 1 ? " camera" : " cameras");
+        sub = std::to_string(n) + what +
+              (this->ha_up_() ? " from Home Assistant." : " · Home Assistant isn't connected.");
         break;
+      }
       case Page::SETTINGS:
         sub = "Screen, sounds, security and connections.";
         break;
@@ -975,20 +986,22 @@ void VistaTsUi::rebuild_settings_pane_() {
       break;
     }
     case 3:
-      value(row("Connection", ""), m.ha_connected ? "Connected" : "Not connected",
-            m.ha_connected ? C_GREEN : C_ORANGE_FG);
+      value(row("Connection", ""), this->ha_up_() ? "Connected" : "Not connected",
+            this->ha_up_() ? C_GREEN : C_ORANGE_FG);
       row("The alarm never depends on Home Assistant", "");
       wrap_text(this, pane, FontRole::R14, C_MUTED,
                 "Arming, disarming, zones, the console and the emergency keys talk to the panel directly over the "
                 "keypad bus. Home Assistant only adds the Favorites, Devices, Scenes and Cameras pages.",
                 22, y - 26, pw - 44);
       y += 40;
-      value(row("Devices and scenes", "Chosen in the device's YAML"), "Phase 7");
+      value(row("Devices shown", "Only those listed under home_assistant: in the YAML"),
+            std::to_string(this->ha_ != nullptr ? this->ha_->entities().size() : 0) + " devices · " +
+                std::to_string(this->ha_ != nullptr ? this->ha_->cameras().size() : 0) + " cameras");
       break;
     case 4:
       value(row("Wi-Fi", "Filled in on the device"), "—");
       value(row("IP address", ""), "—");
-      value(row("Home Assistant API", "Encrypted"), m.ha_connected ? "Connected" : "Waiting", C_SOFT);
+      value(row("Home Assistant API", "Encrypted"), this->ha_up_() ? "Connected" : "Waiting", C_SOFT);
       break;
     case 5:
       seg(row("Clock", ""), {"12-hour", "24-hour"}, st.clock_24h ? 1 : 0, [&st](int i) { st.clock_24h = i == 1; });

@@ -6,7 +6,7 @@ it lets the screens and touch be checked before the bus backend exists, and the 
 """
 
 import esphome.codegen as cg
-from esphome.components.vista_ts_ui import AlarmBackend
+from esphome.components.vista_ts_ui import AlarmBackend, HaBackend
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
@@ -20,7 +20,7 @@ CONF_DEMO = "demo"
 SCENARIOS = ["ready", "not_ready", "exit", "armed", "alarm", "trouble", "entry", "alerts"]
 
 vista_ts_sim_ns = cg.esphome_ns.namespace("vista_ts_sim")
-VistaTsSim = vista_ts_sim_ns.class_("VistaTsSim", cg.Component, AlarmBackend)
+VistaTsSim = vista_ts_sim_ns.class_("VistaTsSim", cg.Component, AlarmBackend, HaBackend)
 
 CONFIG_SCHEMA = cv.All(
     cv.Schema(

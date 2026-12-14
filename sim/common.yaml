@@ -38,3 +38,44 @@ vista_ts_ui:
       name: Workshop
   arm_modes: [away, stay]       # Tim's house; add night to see three tiles
   instant_modes: [away, stay]
+  ha_backend: sim
+  # Only these appear on the touchscreen; nothing else in Home Assistant is shown or touched.
+  # The simulator pretends to be Home Assistant for exactly this list.
+  home_assistant:
+    entities:
+      - { entity_id: light.kitchen, name: Kitchen lights, area: Kitchen }
+      - { entity_id: light.under_cabinet, name: Under-cabinet, area: Kitchen }
+      - { entity_id: switch.coffee_maker, name: Coffee maker, area: Kitchen, icon: coffee-maker }
+      - { entity_id: climate.downstairs, name: Downstairs, area: Living room }
+      - { entity_id: light.living_room_lamp, name: Living room lamp, area: Living room }
+      - { entity_id: sensor.living_room, name: Living room, area: Living room }
+      - { entity_id: light.family_room, name: Family room lights, area: Family room }
+      - { entity_id: cover.family_room_shades, name: Family room shades, area: Family room, icon: blinds }
+      - { entity_id: scene.movie_time, name: Movie time, area: Family room, icon: movie-open, note: "Dim family room, shades closed" }
+      - { entity_id: climate.upstairs, name: Upstairs, area: Bedrooms }
+      - { entity_id: light.main_bedroom_lamp, name: Main bedroom lamp, area: Bedrooms }
+      - { entity_id: fan.ceiling_fan, name: Ceiling fan, area: Bedrooms }
+      - { entity_id: light.porch, name: Porch light, area: Outside }
+      - { entity_id: light.back_yard, name: Back yard lights, area: Outside }
+      - { entity_id: lock.front_door, name: Front door, area: Outside }
+      - { entity_id: sensor.outdoor, name: Outdoor, area: Outside }
+      - { entity_id: cover.garage_door, name: Garage door, area: Garage, icon: garage }
+      - { entity_id: switch.garage_light, name: Garage light, area: Garage, icon: lightbulb }
+      - { entity_id: sensor.basement_humidity, name: Basement, area: Basement, icon: water-percent }
+      - { entity_id: switch.dehumidifier, name: Dehumidifier, area: Basement, icon: water }
+      - { entity_id: binary_sensor.sump_pit, name: Sump pit, area: Basement, icon: pipe-leak }
+      # Scenes: the Scenes page. `arm:` arms the panel first, with a code typed on this screen.
+      - { entity_id: scene.good_night, name: Good night, area: Whole house, icon: weather-night, note: "Lights off, doors locked", arm: stay }
+      - { entity_id: scene.leaving, name: Leaving, area: Whole house, icon: exit-run, note: "Lights off, thermostat to 62°", arm: away }
+      - { entity_id: scene.good_morning, name: Good morning, area: Whole house, icon: weather-sunny, note: "Kitchen on, shades open" }
+      - { entity_id: scene.welcome_home, name: Welcome home, area: Whole house, icon: home, note: "Porch and hall lights" }
+      - { entity_id: scene.all_lights_off, name: All lights off, area: Whole house, icon: power, note: "Every light in the house" }
+      - { entity_id: scene.dinner, name: Dinner, area: Rooms, icon: silverware-fork-knife, note: "Dining 60 %, kitchen 40 %" }
+      - { entity_id: scene.party, name: Party, area: Rooms, icon: party-popper, note: "Every room on, patio lights" }
+    favorites:
+      [lock.front_door, cover.garage_door, light.kitchen, light.porch, climate.downstairs, scene.good_night, sensor.outdoor, sensor.basement_humidity]
+    cameras:
+      - { entity_id: camera.front_door, name: Front door, tag: Doorbell, controls: [lock.front_door, light.porch] }
+      - { entity_id: camera.driveway, name: Driveway, controls: [cover.garage_door, light.porch] }
+      - { entity_id: camera.garage, name: Garage, about: "Inside the garage.", controls: [cover.garage_door, switch.garage_light] }
+      - { entity_id: camera.back_yard, name: Back yard, controls: [light.back_yard] }

@@ -394,6 +394,121 @@ void VistaTsSim::panic(uint8_t partition, PanicType type) {
   this->changed_();
 }
 
+// ---- Pretend Home Assistant ----
+
+static std::string clock_now(bool seconds) {
+  time_t t = time(nullptr);
+  struct tm tm_buf;
+  localtime_r(&t, &tm_buf);
+  char buf[16];
+  int h = tm_buf.tm_hour % 12 == 0 ? 12 : tm_buf.tm_hour % 12;
+  if (seconds)
+    snprintf(buf, sizeof(buf), "%d:%02d:%02d %s", h, tm_buf.tm_min, tm_buf.tm_sec, tm_buf.tm_hour < 12 ? "AM" : "PM");
+  else
+    snprintf(buf, sizeof(buf), "%d:%02d %s", h, tm_buf.tm_min, tm_buf.tm_hour < 12 ? "AM" : "PM");
+  return buf;
+}
+
+void VistaTsSim::add_entity(const HaEntity &in) {
+  // Plausible starting states for the entity ids in sim/common.yaml; anything else starts off.
+  struct Demo {
+    const char *id;
+    bool on;
+    uint8_t level;
+    const char *text;
+  };
+  static const Demo DEMO[] = {
+      {"light.kitchen", true, 70, ""},
+      {"light.family_room", true, 35, ""},
+      {"light.porch", true, 100, ""},
+      {"lock.front_door", true, 0, ""},
+      {"cover.family_room_shades", true, 100, ""},
+      {"switch.dehumidifier", true, 0, ""},
+      {"fan.ceiling_fan", true, 0, ""},
+      {"sensor.living_room", false, 0, "68 °F · 41 %"},
+      {"sensor.outdoor", false, 0, "41 °F · 62 %"},
+      {"sensor.basement_humidity", false, 0, "48 % humidity"},
+      {"binary_sensor.sump_pit", false, 0, "Dry"},
+  };
+  HaEntity e = in;
+  e.available = true;
+  for (auto &d : DEMO) {
+    if (e.id == d.id) {
+      e.on = d.on;
+      e.level = d.level;
+      e.text = d.text;
+    }
+  }
+  if (e.kind == HaKind::LIGHT && e.level == 0)
+    e.level = 60;
+  if (e.kind == HaKind::CLIMATE) {
+    e.hvac = HaHvac::HEAT;
+    e.target = e.id == "climate.upstairs" ? 66 : 70;
+    e.current = 68;
+  }
+  if (e.id == "scene.good_morning")
+    e.last_run = "7:02 AM";
+  this->ha_entities_.push_back(e);
+  this->ha_version_++;
+}
+
+void VistaTsSim::add_camera(const HaCamera &in) {
+  HaCamera c = in;
+  c.updated = clock_now(true);
+  if (c.id == "camera.front_door")
+    c.motion = "Person · 9:36 PM";
+  else if (c.id == "camera.back_yard")
+    c.motion = "Motion · 9:12 PM";
+  this->ha_cameras_.push_back(c);
+}
+
+void VistaTsSim::command(const std::string &entity, HaCommand cmd, int value) {
+  if (!this->model_.ha_connected)
+    return;
+  for (auto &e : this->ha_entities_) {
+    if (e.id != entity)
+      continue;
+    switch (cmd) {
+      case HaCommand::TOGGLE:
+        e.on = !e.on;
+        if (e.kind == HaKind::COVER)
+          e.level = e.on ? 100 : 0;
+        break;
+      case HaCommand::SET_LEVEL:
+        e.level = value;
+        e.on = value > 0;
+        break;
+      case HaCommand::LOCK:
+        e.on = true;
+        break;
+      case HaCommand::UNLOCK:
+        e.on = false;
+        break;
+      case HaCommand::OPEN:
+        e.on = true;
+        e.level = 100;
+        break;
+      case HaCommand::CLOSE:
+        e.on = false;
+        e.level = 0;
+        break;
+      case HaCommand::SET_MODE:
+        e.hvac = static_cast<HaHvac>(value);
+        break;
+      case HaCommand::SET_TARGET:
+        e.target = value < 55 ? 55 : value > 85 ? 85 : value;
+        break;
+      case HaCommand::RUN:
+        e.last_run = clock_now(false);
+        ESP_LOGI(TAG, "Scene %s ran", e.id.c_str());
+        break;
+    }
+    this->ha_version_++;
+    this->model_.version++;
+    return;
+  }
+}
+
 void VistaTsSim::update_lcd_() {
   // The text a Vista sends this address's keypads, for partition 1.
   const Partition *p = this->part_(1);
@@ -532,6 +647,13 @@ void VistaTsSim::loop() {
   if (this->model_.clock != clock) {
     this->model_.clock = clock;
     changed = true;
+  }
+  // A new camera picture every 2 seconds (only the time changes here).
+  if (this->model_.ha_connected && now - this->last_picture_ >= 2000) {
+    this->last_picture_ = now;
+    std::string t = clock_now(true);
+    for (auto &c : this->ha_cameras_)
+      c.updated = t;
   }
   if (changed)
     this->changed_();
