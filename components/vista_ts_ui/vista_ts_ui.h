@@ -182,6 +182,7 @@ class VistaTsUi : public Component {
   void build_cameras_();
   void build_not_ready_();
   void build_cancelled_();
+  void build_locked_();
   void build_menu_();
   void build_events_();
   void build_alerts_();
@@ -396,6 +397,9 @@ class VistaTsUi : public Component {
   bool cancels_primed_{false};
   uint32_t cancel_shown_ms_{0};
   bool cancel_open_{false};
+  struct {
+    lv_obj_t *layer, *title;
+  } locked_{};
   bool silenced_seen_{false};  // the silence pad's title follows the first/second code + Off
   struct {
     lv_obj_t *page, *note, *add, *edit, *grid;

@@ -367,6 +367,10 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   E401 · Open/close by user". `tests/test_aui_client` replays captured replies; given the capture
   logs as arguments it decodes all of them (aui-prg: 114 of 114 zone records; aui-re: 148 of 148
   events, 18 different codes).
+- **Protected pages on the real panel (Tim, Dec 2026: keep them locked):** until the bus backend can
+  have the panel check a code (Phase 4 capture), `can_check_codes()` is false and Events, Settings and
+  Tools show "… aren't available yet" with no keypad. No bypass option. Turn it on in
+  `vista_touchscreen` together with `check_code()`.
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

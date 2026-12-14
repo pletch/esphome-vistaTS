@@ -156,6 +156,9 @@ class AlarmBackend {
   virtual void check_code(uint8_t partition, const char *code, std::function<void(CodeCheck)> done) {
     done(CodeCheck::NO_ANSWER);
   }
+  // False until the backend knows how to ask the panel (the bus backend: after the Phase 4
+  // capture). Until then the protected pages stay locked and say why (Tim, Dec 2026).
+  virtual bool can_check_codes() const { return false; }
   // Code + Chime (9), and code + Test (5) to start panel test mode; disarm ends it.
   virtual void chime(uint8_t partition, const char *code) {}
   virtual void test_mode(uint8_t partition, const char *code) {}

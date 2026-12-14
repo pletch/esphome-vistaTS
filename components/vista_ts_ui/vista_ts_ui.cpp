@@ -348,6 +348,7 @@ void VistaTsUi::setup() {
   this->build_emergency_();
   this->build_not_ready_();
   this->build_cancelled_();
+  this->build_locked_();
   this->build_overlay_pad_();
   this->build_partition_menu_();
   this->build_saver_();
@@ -1619,6 +1620,7 @@ void VistaTsUi::go_(Page page) {
   this->partition_menu_open_ = false;
   this->emergency_open_ = false;
   this->cancel_open_ = false;
+  show(this->locked_.layer, false);
   this->close_overlay_pad_();
   this->dirty_();
 }

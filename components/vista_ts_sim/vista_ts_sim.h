@@ -55,6 +55,7 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
   void chime(uint8_t partition, const char *code) override;
   void test_mode(uint8_t partition, const char *code) override;
 
+  bool can_check_codes() const override { return true; }
   // HaBackend
   void add_entity(const HaEntity &e) override;
   void add_camera(const HaCamera &c) override;
