@@ -16,6 +16,7 @@ CONF_BYPASS_INDIVIDUALLY = "bypass_individually"
 CONF_HA_CONNECTED = "ha_connected"
 CONF_SCENARIO = "scenario"
 CONF_DEMO = "demo"
+CONF_FIXED_TIME = "fixed_time"
 
 SCENARIOS = ["ready", "not_ready", "exit", "armed", "alarm", "trouble", "entry", "alerts", "fire", "co"]
 
@@ -31,6 +32,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_HA_CONNECTED, default=True): cv.boolean,
             cv.Optional(CONF_SCENARIO, default="not_ready"): cv.one_of(*SCENARIOS, lower=True),
             cv.Optional(CONF_DEMO, default=False): cv.boolean,
+            # Always 9:41 PM on December 13, so screenshot runs can be compared.
+            cv.Optional(CONF_FIXED_TIME, default=False): cv.boolean,
         }
     ).extend(cv.COMPONENT_SCHEMA),
 )
@@ -43,3 +46,4 @@ async def to_code(config):
     cg.add(var.set_ha_connected(config[CONF_HA_CONNECTED]))
     cg.add(var.set_initial_scenario(config[CONF_SCENARIO]))
     cg.add(var.set_demo(config[CONF_DEMO]))
+    cg.add(var.set_fixed_time(config[CONF_FIXED_TIME]))

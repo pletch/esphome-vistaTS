@@ -13,6 +13,26 @@ namespace vista_ts_sim {
 
 static const char *const TAG = "vista_ts_sim";
 
+// The simulator's clock: the real time, or a fixed evening for the screenshot run so two runs
+// give the same pictures (tools/shots_compare.py).
+static time_t g_fixed_time = 0;
+static time_t sim_now() { return g_fixed_time != 0 ? g_fixed_time : time(nullptr); }
+
+void VistaTsSim::set_fixed_time(bool on) {
+  if (!on) {
+    g_fixed_time = 0;
+    return;
+  }
+  struct tm tm_buf = {};
+  tm_buf.tm_year = 2026 - 1900;
+  tm_buf.tm_mon = 11;
+  tm_buf.tm_mday = 13;
+  tm_buf.tm_hour = 21;
+  tm_buf.tm_min = 41;
+  tm_buf.tm_isdst = -1;
+  g_fixed_time = mktime(&tm_buf);
+}
+
 void VistaTsSim::setup() {
   this->model_.panel_connected = true;
   this->set_scenario(this->initial_scenario_);
@@ -201,7 +221,7 @@ void VistaTsSim::test_mode(uint8_t partition, const char *code) {
 }
 
 void VistaTsSim::bus_line_(const std::string &line) {
-  time_t t = time(nullptr);
+  time_t t = sim_now();
   struct tm tm_buf;
   localtime_r(&t, &tm_buf);
   char stamp[12];
@@ -214,7 +234,7 @@ void VistaTsSim::bus_line_(const std::string &line) {
 
 void VistaTsSim::add_event_(EventKind kind, uint8_t partition, const std::string &title, const std::string &sub,
                             const std::string &code) {
-  time_t t = time(nullptr);
+  time_t t = sim_now();
   struct tm tm_buf;
   localtime_r(&t, &tm_buf);
   Event e;
@@ -424,7 +444,7 @@ void VistaTsSim::panic(uint8_t partition, PanicType type) {
 // ---- Pretend Home Assistant ----
 
 static std::string clock_now(bool seconds) {
-  time_t t = time(nullptr);
+  time_t t = sim_now();
   struct tm tm_buf;
   localtime_r(&t, &tm_buf);
   char buf[16];
@@ -657,7 +677,7 @@ void VistaTsSim::loop() {
     static const char *const DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     static const char *const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
                                          "July",    "August",   "September", "October", "November", "December"};
-    time_t t = time(nullptr);
+    time_t t = sim_now();
     struct tm tm_d;
     localtime_r(&t, &tm_d);
     this->model_.month = tm_d.tm_mon + 1;
@@ -665,7 +685,7 @@ void VistaTsSim::loop() {
     this->model_.date =
         std::string(DAYS[tm_d.tm_wday]) + ", " + MONTHS[tm_d.tm_mon] + " " + std::to_string(tm_d.tm_mday);
   }
-  time_t t = time(nullptr);
+  time_t t = sim_now();
   struct tm tm_buf;
   localtime_r(&t, &tm_buf);
   char clock[12];

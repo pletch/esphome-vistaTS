@@ -14,10 +14,15 @@ esphome:
 packages:
   common: !include common.yaml
 
-# Every run starts from the defaults, so the screenshots are the same each time.
+# Every run starts from the defaults at the same time of day, so two runs give the same
+# pictures and tools/shots_compare.py can tell what changed.
 vista_ts_ui:
   id: ui
   save_settings: false
+
+vista_ts_sim:
+  id: sim
+  fixed_time: true
 
 display:
   - platform: sdl

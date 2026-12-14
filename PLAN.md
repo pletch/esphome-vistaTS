@@ -419,6 +419,11 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
   monitoring company may still call (OK, or gone after a minute). Simulator scenarios `fire` and `co`.
   On the bus, silenced = fire bits still set with the in-alarm bit off, and a cancel = display text
   containing CANCEL: both to be confirmed by the Phase 4 alarm captures.
+- **Screenshot check:** `tools/shots_compare.py check` runs the 50 shots with the simulator's clock
+  fixed at 9:41 PM (`fixed_time`) and compares them pixel by pixel with `sim/shots/`; two runs
+  of the same code match exactly. A changed screen gets a `.diff.png` with the changed pixels in
+  magenta. After a deliberate change, `--update` makes the new shots the reference (commit them
+  with the change). `tests/run.sh` covers the decoder and the HA state parsing.
 - `components/vista_ts_ui/pages_ha.cpp` and `ha_model.h`: Favorites, Devices, Scenes and Cameras.
   **Only what `vista_ts_ui: home_assistant:` lists is shown** (Tim, Dec 2026): `entities` (light,
   switch, input_boolean, fan, lock, cover, climate, sensor, binary_sensor, scene, script; each with

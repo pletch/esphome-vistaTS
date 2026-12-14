@@ -29,6 +29,8 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
   }
   void set_initial_scenario(const std::string &s) { this->initial_scenario_ = s; }
   void set_demo(bool v) { this->model_.demo = v; }
+  // Sunday, December 13, 9:41 PM, always: for repeatable screenshots.
+  void set_fixed_time(bool on);
 
   void setup() override;
   void loop() override;
