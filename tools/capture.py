@@ -108,9 +108,15 @@ STEPS = [
     Step("test-mode", "Test mode (walk test)", "Keypad",
          "Call the central station first. Code + 5. Open and close one door. Code + 1.",
          "Test mode on the bus (Tools → System test).", "Central station: account on test first.", True),
-    Step("panic-6270", "Panic and fire keys on the 6270", "6270",
-         "Only with the account on test. Press the 6270's panic key, then cancel with code + 1. Same for fire.",
-         "Which zone (95/96/99) each key raises and what the bus carries.",
+    Step("fire-6270", "Fire alarm from the 6270, silenced then cleared", "6270",
+         "Only with the account on test. Press the 6270's fire key. Let it sound 10 s. Code + 1 "
+         "(silences). Wait 20 s, then code + 1 again (clears). Note what the keypad shows after each.",
+         "Fire's two code entries on the bus: what 'silenced' looks like (the touchscreen assumes the "
+         "fire bits stay with the alarm bit off) and what the second entry clears.",
+         "Central station: account on test first. Sounds the siren.", False),
+    Step("panic-6270", "Panic key on the 6270", "6270",
+         "Only with the account on test. Press the 6270's panic key, then cancel with code + 1.",
+         "Which zone (95/96/99) the key raises and what the bus carries.",
          "Central station: account on test first. Sounds the siren.", True),
 ]
 

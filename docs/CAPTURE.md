@@ -4,6 +4,16 @@ One sitting with the remaining 6270, a keypad and vistaECP-idf logging everythin
 recorded on its own so its packets can be picked out. Afterwards the touchscreen can send the
 6270's own commands (per-zone bypass, the code check for Events and Settings) instead of guessing.
 
+## What matters most
+
+If time runs short, these are the steps the touchscreen is waiting on:
+
+- **13 and 15, the code check.** Until these are captured, Events, Settings and Tools stay locked
+  on the real panel.
+- **12, per-zone bypass from the 6270.** Without it the touchscreen can only bypass by keypad keys.
+- **11, arming from the 6270.** The 6270's own arm and disarm commands, with the partition field.
+- **19 and 22, alarms.** How a cancel and a silenced fire alarm look on the bus.
+
 ## Before you start
 
 1. **A temporary user code.** Make one for the day: master code + **8** + a free user number (two
@@ -121,7 +131,11 @@ code is still the real safeguard: masking can only catch what it recognises.
     - Do: Call the central station first. Code + 5. Open and close one door. Code + 1.
     - Learns: Test mode on the bus (Tools → System test).
     - ⚠ Central station: account on test first.
-22. **Panic and fire keys on the 6270** (optional) — 6270
-    - Do: Only with the account on test. Press the 6270's panic key, then cancel with code + 1. Same for fire.
-    - Learns: Which zone (95/96/99) each key raises and what the bus carries.
+22. **Fire alarm from the 6270, silenced then cleared** — 6270
+    - Do: Only with the account on test. Press the 6270's fire key. Let it sound 10 s. Code + 1 (silences). Wait 20 s, then code + 1 again (clears). Note what the keypad shows after each.
+    - Learns: Fire's two code entries on the bus: what 'silenced' looks like (the touchscreen assumes the fire bits stay with the alarm bit off) and what the second entry clears.
+    - ⚠ Central station: account on test first. Sounds the siren.
+23. **Panic key on the 6270** (optional) — 6270
+    - Do: Only with the account on test. Press the 6270's panic key, then cancel with code + 1.
+    - Learns: Which zone (95/96/99) the key raises and what the bus carries.
     - ⚠ Central station: account on test first. Sounds the siren.
