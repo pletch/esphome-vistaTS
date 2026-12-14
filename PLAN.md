@@ -468,6 +468,8 @@ accept/refuse reply and what it says about the user's authority (user vs master 
 one good and one wrong code. The touchscreen gates Events and Settings on that reply, so it never
 needs to know a code. Never enter the real code in a
 capture you keep. *Exit:* updated protocol notes; list of commands safe to send.
+The session is scripted: `docs/CAPTURE.md` (preparation, temporary code, central station on test)
+and `tools/capture.py` (step prompts, codes masked before anything is saved, notes per step).
 
 **Phase 5 — AUI endpoint.** AUI traffic on the same address. Status poll, zone-name download
 with NVS cache, fault/bypass lists, event log, clock. Then captured commands (disarm, bypass, arming)

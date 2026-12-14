@@ -8,3 +8,6 @@ secrets.yaml
 
 # Reference manuals (Honeywell/Resideo documents are not redistributed)
 *.pdf
+
+# Phase 4 captures (logs stay on this machine)
+captures/

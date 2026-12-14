@@ -1,0 +1,127 @@
+# Capture day (Phase 4)
+
+One sitting with the remaining 6270, a keypad and vistaECP-idf logging everything. Each action is
+recorded on its own so its packets can be picked out. Afterwards the touchscreen can send the
+6270's own commands (per-zone bypass, the code check for Events and Settings) instead of guessing.
+
+## Before you start
+
+1. **A temporary user code.** Make one for the day: master code + **8** + a free user number (two
+   digits) + the new 4-digit code. Use it for everything except the one optional master-code step.
+   Delete it at the end: master code + **8** + the user number + **#** + **0**.
+2. **Central station.** Call and put the account **on test** before the alarm, panic and test-mode
+   steps (they're near the end, and marked). Take it off test when you finish.
+3. **vistaECP-idf logging.** In `vista-ecp-idf.yaml` set `debug_logging: "true"` and flash it. Keep
+   `vista-aui-poll: INFO` so the routine polls stay out. Switch `debug_logging` back off afterwards.
+4. **Nothing else sending codes.** Pause any Home Assistant automation that arms or disarms through
+   vistaECP. If one might run, also give its code to the capture tool so it gets masked.
+
+## Running it
+
+```
+cd ~/Esphome/esphome-vistaTS
+tools/capture.py run --config ~/Esphome/esphome-vistaECP-idf/vista-ecp-idf.yaml
+```
+
+- **Codes first.** The tool asks for every code you'll type today (the temporary one, and the master
+  code if you'll do that step), then an empty line. They stay in memory and are never saved.
+- **Then each step.** Enter to start, do the action, Enter when it's finished. `s` skips a step and
+  `q` stops.
+- **Results.** It writes `captures/<date>/capture.log` and `notes.md` after every step. The folder is
+  git-ignored; read the notes before sharing them.
+
+The steps are below; `tools/capture.py list` prints the same list. Steps marked optional can be
+skipped without holding anything up.
+
+## Afterwards
+
+- Delete the temporary user code, take the account off test, and turn `debug_logging` off.
+- Run `tools/capture.py notes captures/<date>/capture.log` if you want the notes again.
+
+## Why the codes are masked the way they are
+
+The debug log prints every byte a keypad or touchscreen sends. That includes the code: as raw
+digits in key packets, as ASCII digits in the 6270's commands, and in plain text on the decoded
+`AUI n keys:` lines. The tool looks for each code's digits in order, within a packet or across
+several, in each of those forms, and replaces them with `••`. The keys typed after the code (3 for
+Stay, 1 for Off) stay visible.
+
+The whole log is kept in memory and written to disk, masked, only at the end of each step. A temporary
+code is still the real safeguard: masking can only catch what it recognises.
+
+## The steps
+
+ 0. **Idle baseline** — Nowhere
+    - Do: Touch nothing for 60 seconds.
+    - Learns: The traffic that is always there, so later steps show only what is new.
+ 1. **Arm Stay from a keypad** — 6150/6160 keypad or the 6270 Console
+    - Do: Code + 3. Wait for the exit delay to start, then go to the next step.
+    - Learns: Stay arming and the exit delay as the panel reports them.
+ 2. **Disarm from a keypad** — Keypad
+    - Do: Code + 1 (Off).
+    - Learns: Disarm, and what clears.
+ 3. **Arm Away, then disarm** — Keypad
+    - Do: Code + 2. Wait 10 s. Code + 1.
+    - Learns: Away arming and its exit delay.
+ 4. **Arm Night-Stay, then disarm** (optional) — Keypad
+    - Do: Code + 3 + 3. Wait 10 s. Code + 1.
+    - Learns: Whether the 20P reports Night differently from Stay.
+ 5. **Arm Instant and Maximum** — Keypad
+    - Do: Code + 7. Wait 10 s. Code + 1. Then code + 4. Wait 10 s. Code + 1.
+    - Learns: Instant (Stay, no entry delay) and Maximum (Away, no entry delay).
+ 6. **Chime on and off** — Keypad
+    - Do: Code + 9. Wait 5 s. Code + 9.
+    - Learns: How chime shows on the bus.
+ 7. **Bypass one zone, then disarm** — Keypad
+    - Do: Open nothing. Code + 6 + a two-digit zone (e.g. 13). Wait 5 s. Code + 1 (clears it).
+    - Learns: The bypass command and how bypassed zones are reported.
+ 8. **Quick bypass, then disarm** (optional) — Keypad
+    - Do: Open a window. Code + 6 + #. Wait 5 s. Close the window. Code + 1.
+    - Learns: Quick bypass of every open zone.
+ 9. **Bypass then arm at once** — Keypad
+    - Do: Open a window. Code + 6 + #, then straight away code + 3. Wait 10 s. Close it. Code + 1.
+    - Learns: How soon the panel accepts an arm after a bypass (Scenes: Bypass & arm).
+10. **Entry delay, disarmed in time** — Keypad, then the entry door
+    - Do: Code + 2 (Away). After the exit delay ends, open and close the front door. Disarm with code + 1 within the entry delay.
+    - Learns: The entry-delay condition and countdown (the touchscreen's Disarm now screen).
+11. **Arm and disarm from the 6270's Security screen** — 6270
+    - Do: Arm Stay with the code from its screen. Wait 10 s. Disarm from its screen.
+    - Learns: The 6270's arm and disarm commands, including the partition field.
+12. **Bypass one zone from the 6270's Zones list** — 6270
+    - Do: Zones, pick one closed zone, Bypass, code. Then disarm from the 6270.
+    - Learns: The per-zone bypass command (the touchscreen can't do per-zone bypass without it).
+13. **Open Event log with the right code** — 6270
+    - Do: Open the event log; enter the code when it asks.
+    - Learns: The code check: the request carrying the code and the panel's accept reply.
+14. **Step through every Event log filter** — 6270
+    - Do: With the log open, pick each filter in turn (All, Alarms, Troubles, Bypass, Open/Close, ...). Wait 3 s on each.
+    - Learns: The EJ number of each category.
+15. **Open Event log with a wrong code** — 6270
+    - Do: Leave the log. Open it again and enter a wrong code (e.g. 0000).
+    - Learns: The panel's refuse reply to the code check.
+16. **Open a master-only screen** (optional) — 6270
+    - Do: Open Setup or user codes with the master code, then leave.
+    - Learns: What the reply says about authority (user vs master).
+    - ⚠ Type the master code; it is masked.
+17. **Step through the 6270's zone-list views** — 6270
+    - Do: Zones: show each list it offers (faulted, bypassed, all, ...). Wait 3 s on each.
+    - Learns: The EJ zone-list numbers not yet known (3, 4, 6).
+18. **Hold A, B, C and D on the 6270 Console** (optional) — 6270 Console
+    - Do: Skip for now: these are the panic keys on most installs. Only with the account on test.
+    - Learns: The A-D key codes.
+    - ⚠ Central station: account on test first.
+19. **Burglary alarm, then silence and clear** — Keypad, then a door
+    - Do: Call the central station: account on test. Code + 2. After the exit delay, open the front door and wait past the entry delay. Let it sound 10 s. Code + 1 to silence. Then code + 1 again to clear the memory.
+    - Learns: Alarm condition, beep codes, alarm memory, and that code + Off clears it.
+    - ⚠ Central station: account on test first. The siren will sound.
+20. **AC power lost and restored** — Panel transformer
+    - Do: Unplug the panel's transformer for 2 minutes, then plug it back in.
+    - Learns: The AC-loss trouble and its clearing.
+21. **Test mode (walk test)** (optional) — Keypad
+    - Do: Call the central station first. Code + 5. Open and close one door. Code + 1.
+    - Learns: Test mode on the bus (Tools → System test).
+    - ⚠ Central station: account on test first.
+22. **Panic and fire keys on the 6270** (optional) — 6270
+    - Do: Only with the account on test. Press the 6270's panic key, then cancel with code + 1. Same for fire.
+    - Learns: Which zone (95/96/99) each key raises and what the bus carries.
+    - ⚠ Central station: account on test first. Sounds the siren.
