@@ -400,7 +400,11 @@ code + key. *Exit:* full arm/disarm and chime from the touchscreen; entry/exit b
 **Phase 4 — Capture campaign (with the remaining 6270, vistaECP-idf `debug_log` on).** Capture, one
 action at a time: arm Stay / Away / Night / Instant, disarm, chime toggle, bypass + unbypass, each
 event-log filter, each zone-list category (find EJ 3/4/6), panic buttons (monitoring on test!), an
-AC-loss test, and burglary + fire alarms for the higher beep codes. Never enter the real code in a
+AC-loss test, and burglary + fire alarms for the higher beep codes. Also the code check the 6270 does
+before privileged screens (event log, settings): the request carrying the code, and the panel's
+accept/refuse reply and what it says about the user's authority (user vs master vs installer), with
+one good and one wrong code. The touchscreen gates Events and Settings on that reply, so it never
+needs to know a code. Never enter the real code in a
 capture you keep. *Exit:* updated protocol notes; list of commands safe to send.
 
 **Phase 5 — AUI endpoint.** AUI traffic on the same address. Status poll, zone-name download
