@@ -176,6 +176,33 @@ static ZoneType guess_type(const std::string &name_upper) {
   return ZoneType::OTHER;
 }
 
+std::string PanelDecoder::tidy_name(const std::string &raw) {
+  // Collapse spaces, then sentence case: "GARAGE  DOOR " -> "Garage door".
+  std::string name;
+  for (char c : raw)
+    if (c != ' ' || (!name.empty() && name.back() != ' '))
+      name += c;
+  while (!name.empty() && name.back() == ' ')
+    name.pop_back();
+  for (size_t i = 0; i < name.size(); i++)
+    name[i] = static_cast<char>(i == 0 ? toupper(static_cast<unsigned char>(name[i]))
+                                       : tolower(static_cast<unsigned char>(name[i])));
+  return name;
+}
+
+ZoneType PanelDecoder::zone_type(uint8_t panel_type, const std::string &name) {
+  // The panel's own type settles fire and CO; for the rest the name says more (type 3,
+  // perimeter, is both doors and windows).
+  if (panel_type == 9 || panel_type == 16)
+    return ZoneType::SMOKE;
+  if (panel_type == 14)
+    return ZoneType::CO;
+  ZoneType t = guess_type(upper(name));
+  if (t == ZoneType::OTHER && (panel_type == 4 || panel_type == 10))
+    return ZoneType::MOTION;
+  return t;
+}
+
 // The zone the display names, added to the model the first time it's seen. Its name comes from the
 // display ("FAULT 04 GARAGE" / "DOOR" -> "Garage door") unless the YAML gave one.
 Zone *PanelDecoder::zone_(uint16_t number, uint8_t partition, const F7Flags &f) {
@@ -184,22 +211,9 @@ Zone *PanelDecoder::zone_(uint16_t number, uint8_t partition, const F7Flags &f) 
       return &z;
   size_t rest = 0;
   std::string name;
-  if (zone_from_line(f.line1, &rest) == number) {
-    name = f.line1.substr(rest) + " " + f.line2;
-    // Collapse spaces, then sentence case: "GARAGE  DOOR " -> "Garage door".
-    std::string tidy;
-    for (char c : name)
-      if (c != ' ' || (!tidy.empty() && tidy.back() != ' '))
-        tidy += c;
-    while (!tidy.empty() && tidy.back() == ' ')
-      tidy.pop_back();
-    name = tidy;
-  }
-  ZoneType type = guess_type(upper(name));
-  for (size_t i = 0; i < name.size(); i++)
-    name[i] = static_cast<char>(i == 0 ? toupper(static_cast<unsigned char>(name[i]))
-                                       : tolower(static_cast<unsigned char>(name[i])));
-  this->add_zone(number, partition, name, type);
+  if (zone_from_line(f.line1, &rest) == number)
+    name = tidy_name(f.line1.substr(rest) + " " + f.line2);
+  this->add_zone(number, partition, name, zone_type(0, name));
   return &this->model_.zones.back();
 }
 

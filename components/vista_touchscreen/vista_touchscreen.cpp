@@ -7,6 +7,7 @@
 
 #include "vista_touchscreen.h"
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstring>
 #include <ctime>
@@ -16,6 +17,7 @@
 #include "esphome/core/log.h"
 
 #include "constants.h"
+#include "event_text.h"
 #include "helper_enums.h"
 #include "helper_structs.h"
 
@@ -59,7 +61,16 @@ void VistaTouchscreen::setup() {
   ota_guard_->owner = this;
   ota::get_global_ota_callback()->add_global_state_listener(ota_guard_);
 
-  frames_ = xQueueCreate(8, sizeof(RawFrame));
+  // F7 keypad frames and F2 AUI frames, receive task -> loop().
+  frames_ = xQueueCreate(16, sizeof(RawFrame));
+  aui_.set_address(address_);
+  {
+    std::vector<uint8_t> parts;
+    for (const auto &p : model_.partitions)
+      parts.push_back(p.number);
+    aui_.set_partitions(parts);
+  }
+  load_zone_cache_();
   // Each touchscreen address has its own sequence byte, as vistaECP's AUIManager keeps it:
   // the address in the low 5 bits, bit 5 set, then +0x40 per write. Whether Console keys at an
   // AUI address use the same counter is checked in Phase 3 (the panel echoes it, or doesn't).
@@ -80,11 +91,16 @@ void VistaTouchscreen::loop() {
   const uint32_t now = millis();
   RawFrame raw;
   while (xQueueReceive(frames_, &raw, 0) == pdTRUE) {
+    if (raw.bytes[0] == 0xF2) {
+      aui_.on_f2(raw.bytes, raw.len, now);
+      continue;
+    }
     F7Flags f;
     if (!PanelDecoder::decode(raw.bytes, raw.len, f))
       continue;
     const std::string before1 = model_.lcd_line1, before2 = model_.lcd_line2;
     decoder_.on_f7(f, now);
+    program_mode_ = f.program_mode;
     model_.bus.frames++;
     if (model_.lcd_line1 != before1 || model_.lcd_line2 != before2)
       note_("Display: " + f.line1 + " / " + f.line2);
@@ -98,6 +114,7 @@ void VistaTouchscreen::loop() {
   }
   decoder_.tick(now);
   update_clock_();
+  aui_loop_(now);
   if (model_.bus.errors != total_errors_ || model_.bus.polls != total_polls_) {
     model_.bus.errors = total_errors_;
     model_.bus.polls = total_polls_;
@@ -190,9 +207,17 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
       xQueueSend(frames_, &raw, 0);
       break;
     }
-    case 0xF2:
+    case 0xF2: {
       n_f2_++;
+      // AUI replies and broadcasts; the shortest (a poll tag) carry nothing for the client.
+      if (len < 9)
+        break;
+      RawFrame raw;
+      raw.len = len < static_cast<int>(sizeof(raw.bytes)) ? len : static_cast<int>(sizeof(raw.bytes));
+      memcpy(raw.bytes, payload, raw.len);
+      xQueueSend(frames_, &raw, 0);
       break;
+    }
     case 0xF6:
       n_f6_++;
       total_polls_++;
@@ -351,6 +376,141 @@ void VistaTouchscreen::update_clock_() {
     model_.day = tm.tm_mday;
     model_.version++;
   }
+}
+
+// ---- AUI: zone names and the event log ---------------------------------------------------
+
+void VistaTouchscreen::aui_loop_(uint32_t now) {
+  // Arming, disarming and alarms add to the event log: look soon rather than at the next minute.
+  if (last_states_.size() != model_.partitions.size())
+    last_states_.assign(model_.partitions.size(), vista_ts_ui::PartitionState::DISARMED);
+  for (size_t i = 0; i < model_.partitions.size(); i++) {
+    if (model_.partitions[i].state != last_states_[i]) {
+      last_states_[i] = model_.partitions[i].state;
+      aui_.check_events_soon(now);
+    }
+  }
+
+  // Queries go out only with transmit on, and never while the installer is programming.
+  std::vector<uint8_t> req;
+  if (transmit_ && bus_.connected() && !program_mode_ && aui_.next_request(now, req)) {
+    if (bus_.writedirect(reinterpret_cast<const char *>(req.data()), static_cast<int>(req.size()), address_, sequence_))
+      sequence_ += 0x40;
+  }
+
+  if (aui_.zones_version() != aui_zones_seen_) {
+    aui_zones_seen_ = aui_.zones_version();
+    merge_zones_();
+    save_zone_cache_();
+  }
+  if (aui_.events_version() != aui_events_seen_) {
+    aui_events_seen_ = aui_.events_version();
+    rebuild_events_();
+  }
+}
+
+// Names and types from the panel's table. Only wired and wireless zones are zones on the screens;
+// key fob buttons, keypad panics and devices (100 and up) are left out. Zone states are kept.
+void VistaTouchscreen::merge_zones_() {
+  size_t added = 0, named = 0;
+  for (const auto &a : aui_.zones()) {
+    if (a.input != 1 && a.input != 3)
+      continue;
+    const std::string name = a.name.empty() ? "Zone " + std::to_string(a.number) : PanelDecoder::tidy_name(a.name);
+    bool yaml = false;
+    for (uint16_t y : yaml_zones_)
+      yaml |= y == a.number;
+    vista_ts_ui::Zone *z = nullptr;
+    for (auto &m : model_.zones)
+      if (m.number == a.number)
+        z = &m;
+    if (z == nullptr) {
+      decoder_.add_zone(a.number, a.partition, name, PanelDecoder::zone_type(a.type, name));
+      added++;
+    } else if (!yaml) {
+      z->name = name;
+      z->type = PanelDecoder::zone_type(a.type, name);
+      z->partition = a.partition;
+      named++;
+    }
+  }
+  std::sort(model_.zones.begin(), model_.zones.end(),
+            [](const vista_ts_ui::Zone &x, const vista_ts_ui::Zone &y) { return x.number < y.number; });
+  ESP_LOGI(TAG, "Zone table from the panel (config %d): %u added, %u renamed", aui_.config_counter(),
+           static_cast<unsigned>(added), static_cast<unsigned>(named));
+  rebuild_events_();  // event lines name zones
+  model_.version++;
+}
+
+void VistaTouchscreen::rebuild_events_() {
+  auto zone_name = [this](uint16_t n) -> std::string {
+    const vista_ts_ui::Zone *z = model_.zone(n);
+    if (z != nullptr)
+      return z->name;
+    for (const auto &a : aui_.zones())
+      if (a.number == n && !a.name.empty())
+        return PanelDecoder::tidy_name(a.name);
+    return "";
+  };
+  model_.events.clear();
+  for (const auto &e : aui_.events())
+    model_.events.push_back(describe_event(e, zone_name));
+  model_.version++;
+}
+
+// The zone table, kept in flash so names show at once after a restart; read again only when the
+// panel's config counter says its programming changed.
+namespace {
+struct ZoneCache {
+  int16_t counter;
+  uint8_t count;
+  struct {
+    uint16_t number;
+    uint8_t type, input, partition;
+    char name[24];
+  } z[64];
+};
+constexpr uint32_t ZONE_CACHE_KEY = 0x76547A01;  // layout 1 of ZoneCache
+}  // namespace
+
+void VistaTouchscreen::load_zone_cache_() {
+  zone_cache_pref_ = global_preferences->make_preference<ZoneCache>(ZONE_CACHE_KEY, true);
+  auto *c = new ZoneCache();
+  if (zone_cache_pref_.load(c) && c->count <= 64) {
+    std::vector<AuiZone> zones;
+    for (uint8_t i = 0; i < c->count; i++) {
+      AuiZone a;
+      a.number = c->z[i].number;
+      a.type = c->z[i].type;
+      a.input = c->z[i].input;
+      a.partition = c->z[i].partition;
+      a.name.assign(c->z[i].name, strnlen(c->z[i].name, sizeof(c->z[i].name)));
+      zones.push_back(a);
+    }
+    aui_.set_cached_zones(c->counter, zones);
+    ESP_LOGD(TAG, "Zone table from flash: %u entries (config %d)", c->count, c->counter);
+  }
+  delete c;
+}
+
+void VistaTouchscreen::save_zone_cache_() {
+  if (aui_.config_counter() < 0)
+    return;  // loaded from flash, nothing new
+  auto *c = new ZoneCache();
+  c->counter = static_cast<int16_t>(aui_.config_counter());
+  for (const auto &a : aui_.zones()) {
+    if (c->count == 64)
+      break;
+    auto &e = c->z[c->count++];
+    e.number = a.number;
+    e.type = a.type;
+    e.input = a.input;
+    e.partition = a.partition;
+    strncpy(e.name, a.name.c_str(), sizeof(e.name));
+  }
+  zone_cache_pref_.save(c);
+  global_preferences->sync();
+  delete c;
 }
 
 void VistaTouchscreen::log_summary_() {

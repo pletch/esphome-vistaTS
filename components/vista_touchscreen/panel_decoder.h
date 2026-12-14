@@ -48,6 +48,10 @@ class PanelDecoder {
   void add_partition(uint8_t number, uint8_t keypad_address);
   // Zones known in advance keep their name and type; others are added as the display names them.
   void add_zone(uint16_t number, uint8_t partition, const std::string &name, ZoneType type);
+  // "GARAGE  DOOR " -> "Garage door".
+  static std::string tidy_name(const std::string &raw);
+  // From the panel's zone type (0 = unknown) and the name.
+  static ZoneType zone_type(uint8_t panel_type, const std::string &name);
   void set_delays(uint16_t exit_s, uint16_t entry_s) {
     this->exit_s_ = exit_s;
     this->entry_s_ = entry_s;

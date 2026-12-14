@@ -1,0 +1,308 @@
+// Copyright (C) 2026 Tim Pletcher
+//
+// This file is part of esphome-vistaTS.
+//
+// Licensed under the GNU Lesser General Public License v2.1.
+// See COPYING.LESSER in the project root for details.
+
+#include "aui_client.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+
+namespace esphome::vista_touchscreen {
+
+// A 6270 asks about three times a second; the bus waits for this address's poll anyway.
+static constexpr uint32_t MIN_GAP_MS = 300;
+static constexpr uint32_t REPLY_TIMEOUT_MS = 3000;
+static constexpr uint8_t MAX_TRIES = 3;
+static constexpr uint32_t EVENT_CHECK_MS = 60000;
+
+static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C;
+static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CONFIG = 0x0B;
+
+void AuiClient::set_cached_zones(int counter, const std::vector<AuiZone> &zones) {
+  this->cached_counter_ = counter;
+  this->zones_ = zones;
+  this->zones_version_++;
+}
+
+// ---- Frames ------------------------------------------------------------------------------
+
+bool AuiClient::reply_data(const uint8_t *f, int len, uint8_t address, std::string &data) {
+  if (len < 9 || f[0] != 0xF2)
+    return false;
+  const int end = 1 + f[1];  // the checksum's index
+  if (end >= len + 1 || end < 9)
+    return false;
+  if ((f[7] & 0xF0) != 0x50)
+    return false;  // 6x are broadcasts
+  if (address > 31 || !((f[2 + address / 8] >> (address % 8)) & 1))
+    return false;  // someone else's
+  int n = 8;
+  while (n < end && (f[n] == 0xFE || f[n] == 0xEC || f[n] == 0xF5))
+    n++;
+  data.assign(reinterpret_cast<const char *>(f + n), end - n);
+  return true;
+}
+
+bool AuiClient::parse_zone(const std::string &d, AuiZone &z) {
+  // "8\0" "8\0" "1\0" "FLOOD SENSOR". Key fob buttons and keypad panics have no name and end
+  // after the third number: "49\0" "22\0" "5".
+  std::vector<std::string> parts;
+  size_t start = 0;
+  for (int i = 0; i < 3; i++) {
+    size_t nul = d.find('\0', start);
+    if (nul == std::string::npos) {
+      if (i < 2)
+        return false;
+      nul = d.size();
+    }
+    parts.push_back(d.substr(start, nul - start));
+    start = nul < d.size() ? nul + 1 : d.size();
+  }
+  for (auto &p : parts)
+    if (p.empty() || p.find_first_not_of("0123456789") != std::string::npos)
+      return false;
+  z.number = static_cast<uint16_t>(atoi(parts[0].c_str()));
+  z.type = static_cast<uint8_t>(atoi(parts[1].c_str()));
+  z.input = static_cast<uint8_t>(atoi(parts[2].c_str()));
+  z.name = d.substr(start);
+  while (!z.name.empty() && (z.name.back() == ' ' || z.name.back() == '\0'))
+    z.name.pop_back();
+  return z.number != 0;
+}
+
+bool AuiClient::parse_event(const std::string &d, AuiEvent &e) {
+  // "P1 12/11 09:27PM R383 Z013"
+  int part, mo, day, h, mi, code, id;
+  char ap[3] = {}, qual, who;
+  if (sscanf(d.c_str(), "P%d %d/%d %d:%d%2[AP]M %c%3d %c%d", &part, &mo, &day, &h, &mi, ap, &qual, &code, &who, &id) !=
+      10)
+    return false;
+  if (mo < 1 || mo > 12 || day < 1 || day > 31 || h < 1 || h > 12 || mi > 59 || (qual != 'E' && qual != 'R'))
+    return false;
+  e.partition = static_cast<uint8_t>(part);
+  e.month = static_cast<uint8_t>(mo);
+  e.day = static_cast<uint8_t>(day);
+  e.hour = static_cast<uint8_t>(h % 12 + (ap[0] == 'P' ? 12 : 0));
+  e.minute = static_cast<uint8_t>(mi);
+  e.qual = qual;
+  e.code = static_cast<uint16_t>(code);
+  e.who = who;
+  e.id = static_cast<uint16_t>(id);
+  e.raw = d;
+  return true;
+}
+
+// ---- Queries -----------------------------------------------------------------------------
+
+static void encode(std::vector<uint8_t> &out, uint8_t seq, uint8_t cmd, uint8_t sub, const std::string &text) {
+  out = {0x00, seq, cmd, sub};
+  for (char c : text)
+    out.push_back(c == '=' ? 0xF5 : c == ';' ? 0xFB : static_cast<uint8_t>(c));
+}
+
+void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
+  // The second sequence byte cycles 68-6F, as vistaECP's AUIManager sends it.
+  this->seq_ = this->seq_ == 0x6F ? 0x68 : this->seq_ + 1;
+  char text[32];
+  switch (step) {
+    case Step::COUNTER:
+      encode(out, this->seq_, CMD_LOG, SUB_CONFIG, "EC=3;Cl");
+      break;
+    case Step::ZONE_COUNT:
+      snprintf(text, sizeof(text), "EI=%u;Ca", this->partitions_[this->zone_part_]);
+      encode(out, this->seq_, CMD_ZONES, SUB_ZONES, text);
+      break;
+    case Step::ZONE:
+      snprintf(text, sizeof(text), "EI=%u;EC=%d;Cl", this->partitions_[this->zone_part_], this->zone_n_);
+      encode(out, this->seq_, CMD_ZONES, SUB_ZONES, text);
+      break;
+    case Step::EVENT_COUNT:
+      encode(out, this->seq_, CMD_LOG, SUB_EVENTS, "EI=0;EJ=14;Ca");
+      break;
+    case Step::EVENT:
+      snprintf(text, sizeof(text), "EI=0;EJ=14;EC=%d;Cl", this->event_n_);
+      encode(out, this->seq_, CMD_LOG, SUB_EVENTS, text);
+      break;
+    case Step::NONE:
+      return;
+  }
+  this->step_ = step;
+  this->sent_ms_ = now;
+  this->last_sent_ms_ = now;
+}
+
+bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
+  if (now - this->last_sent_ms_ < MIN_GAP_MS)
+    return false;
+  if (this->step_ != Step::NONE) {
+    if (now - this->sent_ms_ < REPLY_TIMEOUT_MS)
+      return false;
+    // No answer: ask again, then give up on this item.
+    if (++this->tries_ < MAX_TRIES) {
+      this->request_(this->step_, now, out);
+      return true;
+    }
+    this->tries_ = 0;
+    const Step lost = this->step_;
+    if (lost == Step::ZONE) {
+      this->answer_(std::string(), now);  // skip the zone, carry on with the next
+      return false;
+    }
+    this->step_ = Step::NONE;
+    if (lost == Step::EVENT || lost == Step::EVENT_COUNT) {
+      this->finish_events_();
+      this->next_event_check_ms_ = now + EVENT_CHECK_MS;
+    }
+    if (lost == Step::ZONE_COUNT)
+      this->need_zones_ = false;  // try again when the counter is next read
+    return false;
+  }
+  this->tries_ = 0;
+  // Hourly, in case the panel's "programming changed" broadcast was missed.
+  if (now - this->counter_read_ms_ > 3600000UL && this->counter_ >= 0)
+    this->need_counter_ = true;
+  if (this->need_counter_) {
+    this->request_(Step::COUNTER, now, out);
+    return true;
+  }
+  if (this->need_zones_) {
+    this->request_(this->zone_n_ == 0 ? Step::ZONE_COUNT : Step::ZONE, now, out);
+    return true;
+  }
+  if (static_cast<int32_t>(now - this->next_event_check_ms_) >= 0) {
+    if (!this->events_loaded_) {
+      this->request_(Step::EVENT_COUNT, now, out);
+    } else {
+      if (!this->reading_events_) {
+        // A new check: from the newest entry down to the newest one already known.
+        this->reading_events_ = true;
+        this->event_n_ = 1;
+        this->fresh_.clear();
+      }
+      this->request_(Step::EVENT, now, out);
+    }
+    return true;
+  }
+  return false;
+}
+
+void AuiClient::on_f2(const uint8_t *f, int len, uint32_t now) {
+  // The panel's broadcast when its programming changes: "l 0B EC=3;El=14".
+  if (len > 12 && f[0] == 0xF2 && (f[7] & 0xF0) == 0x60 && f[8] == 0x6C && f[9] == SUB_CONFIG) {
+    const int end = 1 + f[1];
+    std::string text(reinterpret_cast<const char *>(f + 10), (end > 10 && end <= len ? end : len) - 10);
+    size_t p = text.find("El\xF5");
+    if (p != std::string::npos && text.find("EC\xF5"
+                                            "3") != std::string::npos) {
+      int n = atoi(text.c_str() + p + 3);
+      if (n != this->counter_)
+        this->need_counter_ = true;  // read it the usual way, which starts the download
+    }
+    return;
+  }
+  std::string data;
+  if (this->step_ == Step::NONE || !reply_data(f, len, this->address_, data))
+    return;
+  this->answer_(data, now);
+}
+
+void AuiClient::answer_(const std::string &data, uint32_t now) {
+  const Step step = this->step_;
+  this->step_ = Step::NONE;
+  this->tries_ = 0;
+  switch (step) {
+    case Step::COUNTER: {
+      this->need_counter_ = false;
+      this->counter_ = atoi(data.c_str());
+      this->counter_read_ms_ = now;
+      if (this->counter_ != this->cached_counter_ || this->zones_.empty()) {
+        this->need_zones_ = true;
+        this->zone_part_ = 0;
+        this->zone_n_ = 0;
+        this->new_zones_.clear();
+      }
+      break;
+    }
+    case Step::ZONE_COUNT:
+      this->zone_count_ = atoi(data.c_str());
+      this->zone_n_ = 1;
+      if (this->zone_count_ > 0)
+        break;
+      // Nothing in this partition: on to the next, as after its last zone.
+      [[fallthrough]];
+    case Step::ZONE: {
+      AuiZone z;
+      if (step == Step::ZONE && parse_zone(data, z)) {
+        z.partition = this->partitions_[this->zone_part_];
+        bool dup = false;
+        for (auto &o : this->new_zones_)
+          dup |= o.number == z.number;
+        if (!dup)
+          this->new_zones_.push_back(z);
+      }
+      if (step == Step::ZONE && ++this->zone_n_ <= this->zone_count_)
+        break;
+      // This partition is done; on to the next, or finished.
+      this->zone_n_ = 0;
+      if (++this->zone_part_ < this->partitions_.size())
+        break;
+      this->need_zones_ = false;
+      this->zones_ = this->new_zones_;
+      this->new_zones_.clear();
+      this->cached_counter_ = this->counter_;
+      this->zones_version_++;
+      break;
+    }
+    case Step::EVENT_COUNT:
+      // Once, at start: how many entries there are, so a short log isn't read past its end.
+      this->event_count_ = atoi(data.c_str());
+      this->events_loaded_ = true;
+      if (this->event_count_ <= 0) {
+        this->next_event_check_ms_ = now + EVENT_CHECK_MS;
+      } else {
+        this->reading_events_ = true;
+        this->event_n_ = 1;
+        this->fresh_.clear();
+        this->next_event_check_ms_ = now;
+      }
+      break;
+    case Step::EVENT: {
+      AuiEvent e;
+      const bool ok = parse_event(data, e);
+      // Stop at the newest entry already known, at the end of the log, or at the cap.
+      const bool known = ok && !this->events_.empty() && e.raw == this->events_.front().raw;
+      if (ok && !known)
+        this->fresh_.push_back(e);
+      const int limit = this->event_count_ > 0 ? std::min<int>(this->event_count_, MAX_EVENTS) : MAX_EVENTS;
+      if (!ok || known || this->event_n_ >= limit) {
+        this->finish_events_();
+        this->next_event_check_ms_ = now + EVENT_CHECK_MS;
+      } else {
+        this->event_n_++;
+        this->next_event_check_ms_ = now;
+      }
+      break;
+    }
+    case Step::NONE:
+      break;
+  }
+}
+
+void AuiClient::finish_events_() {
+  this->reading_events_ = false;
+  this->event_count_ = -1;  // only the first read is limited by the count; later ones stop at a known entry
+  if (this->fresh_.empty())
+    return;
+  for (auto it = this->fresh_.rbegin(); it != this->fresh_.rend(); ++it)
+    this->events_.push_front(*it);
+  while (this->events_.size() > MAX_EVENTS)
+    this->events_.pop_back();
+  this->fresh_.clear();
+  this->events_version_++;
+}
+
+}  // namespace esphome::vista_touchscreen

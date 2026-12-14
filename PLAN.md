@@ -88,9 +88,9 @@ touchscreen at address 6).
 | Arm Away / Stay / Night / Instant | 6270 sends an AUI command (not captured) | **Not captured.** Fallback: code + arm key as F6 key replies at the device's address (already proven by `CommandWriter`) |
 | Disarm | AUI `b ... 88 EC <code>;El=...` | Seen; exact framing to be confirmed from captures |
 | Bypass zones | AUI `b` command; bypass list EJ=5 | Seen; list format decoded |
-| Zone list with names/types | `b EI=p;Ca` count, `b EI=p;EC=n;Cl` per zone; refresh when config counter `6B 0B EC=3;Cl` changes | Decoded (aui-prg.txt) |
+| Zone list with names/types | `b EI=p;Ca` count, `b EI=p;EC=n;Cl` per zone; refresh when config counter `6B 0B EC=3;Cl` changes | Decoded (aui-prg.txt); **implemented** (`aui_client`) |
 | Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded |
-| Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); other filters not yet |
+| Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); **implemented** with EJ 14, filtered on the screen |
 | Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday | Decoded |
 | Console mode (virtual keypad) | F7 display frames + F6 key replies at the device's address | Decoded and proven (aui-re2.txt matches `ecp_protocol.cpp` encoding) |
 | Panic / emergency keys | Keypad A–D (0x1C–0x1F) or key pairs | Encoding exists in `ecp_protocol.cpp`; which form the 6270 uses **not captured** |
@@ -354,6 +354,19 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
 - Commands (`transmit: true`, off by default): code + 1/2/3/33/7/4/6+zones/9/5 as one keypad reply
   at the device's address; Console keys; panic only through `panic_keys` set in YAML. Bypass is
   per zone on this path (code + 6 + zone numbers). "Hit * for faults" is answered automatically.
+- **Zone names and the event log over the AUI (Dec 2026, groundwork for Phase 5):** `aui_client.{h,cpp}`
+  sends only the read queries a 6270 was seen sending, one at a time, at least 300 ms apart, with
+  `transmit: true` and never in program mode. At start it reads the config counter (`k 0B EC=3;Cl`);
+  if it differs from the one the cached zone table was read under (flash), it downloads the table
+  for each followed partition (`b EI=p;Ca`, then `EC=n;Cl`), and again whenever the panel broadcasts
+  a new counter (`l 0B EC=3;El=n`, also re-checked hourly). Wired and wireless zones (input 1, 3)
+  become the screens' zones with the panel's names, except zones named in YAML; fire/CO come from the
+  panel's zone type (9/16, 14), the rest from the name. Then the event log: the count, the newest
+  40 entries, and every minute (or 3 s after an arm, disarm or alarm) the newest entries down to
+  the last one known. `event_text.cpp` turns "P1 12/11 08:03PM E401 U002" into "Disarmed · User 2 ·
+  E401 · Open/close by user". `tests/test_aui_client` replays captured replies; given the capture
+  logs as arguments it decodes all of them (aui-prg: 114 of 114 zone records; aui-re: 148 of 148
+  events, 18 different codes).
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

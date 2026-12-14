@@ -1,0 +1,118 @@
+// Copyright (C) 2026 Tim Pletcher
+//
+// This file is part of esphome-vistaTS.
+//
+// Licensed under the GNU Lesser General Public License v2.1.
+// See COPYING.LESSER in the project root for details.
+
+#pragma once
+
+// Reads the zone table and the event log from the panel over the AUI, as a 6270 does, at this
+// device's address. Read-only: it sends only the queries a 6270 was seen sending (Ca = how many,
+// Cl = one entry), never a command. No ESP-IDF here; tests/test_aui_client.cpp runs it on the desktop.
+//
+// Formats (from the 2026-12 captures, see PLAN.md):
+//   request  00 <seq> <cmd> <sub> <text, '=' as F5, ';' as FB>
+//   reply    F2 <len> <4 address-bit bytes> 00 <5x> <FE/EC markers> <data> <checksum>
+//   zone table  62 0C  "EI=p;Ca" -> count;  "EI=p;EC=n;Cl" -> zone 00 type 00 input 00 NAME
+//   event log   6B 09  "EI=0;EJ=14;Ca" -> count; "EI=0;EJ=14;EC=n;Cl" -> "P1 12/11 09:27PM R383 Z013"
+//   config      6B 0B  "EC=3;Cl" -> a counter the panel bumps when its programming changes;
+//               it also broadcasts "l 0B EC=3;El=<n>" (byte 7 6x, cmd 6C).
+
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <vector>
+
+namespace esphome::vista_touchscreen {
+
+struct AuiZone {
+  uint16_t number{0};
+  uint8_t type{0};   // the panel's zone type (9 fire, 14 CO, ...)
+  uint8_t input{0};  // 1 wired, 3 wireless, 5 key fob button, 9 keypad panic, 0 device
+  uint8_t partition{1};
+  std::string name;  // as the panel has it, "FRONT DOOR"
+};
+
+struct AuiEvent {
+  uint8_t partition{0};  // 0 = system
+  uint8_t month{1}, day{1}, hour{0}, minute{0};
+  char qual{'E'};    // E event/alarm/disarm, R restore/arm
+  uint16_t code{0};  // Contact ID event code, e.g. 383
+  char who{'Z'};     // Z zone, U user
+  uint16_t id{0};    // zone or user number
+  std::string raw;   // the record as sent, to tell entries apart
+};
+
+class AuiClient {
+ public:
+  static constexpr size_t MAX_EVENTS = 40;
+
+  explicit AuiClient(uint8_t address = 0) : address_(address) {}
+  void set_address(uint8_t address) { this->address_ = address; }
+  void set_partitions(const std::vector<uint8_t> &p) { this->partitions_ = p; }
+  // Zones read before (flash), valid while the panel's config counter still says `counter`.
+  void set_cached_zones(int counter, const std::vector<AuiZone> &zones);
+
+  // The next query to send, if one is due: fills `out` with the payload for the keypad reply.
+  bool next_request(uint32_t now_ms, std::vector<uint8_t> &out);
+  // Every F2 frame from the panel (the 0xF2 header first).
+  void on_f2(const uint8_t *frame, int len, uint32_t now_ms);
+  // Look for new events soon (after an arm, disarm or alarm), instead of at the next minute.
+  void check_events_soon(uint32_t now_ms) { this->next_event_check_ms_ = now_ms + 3000; }
+
+  // Bumped when the zone table or the event list changes.
+  uint32_t zones_version() const { return this->zones_version_; }
+  uint32_t events_version() const { return this->events_version_; }
+  const std::vector<AuiZone> &zones() const { return this->zones_; }
+  int config_counter() const { return this->counter_; }
+  const std::deque<AuiEvent> &events() const { return this->events_; }  // newest first
+
+  // The data of a reply frame, header markers stripped; false when it isn't a reply to `address`.
+  static bool reply_data(const uint8_t *frame, int len, uint8_t address, std::string &data);
+  static bool parse_zone(const std::string &data, AuiZone &z);
+  static bool parse_event(const std::string &data, AuiEvent &e);
+
+ protected:
+  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT };
+
+  void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
+  void answer_(const std::string &data, uint32_t now_ms);
+  void finish_events_();
+
+  uint8_t address_;
+  std::vector<uint8_t> partitions_{1};
+  uint8_t seq_{0x6F};
+
+  // The query in flight.
+  Step step_{Step::NONE};
+  uint32_t sent_ms_{0};
+  uint8_t tries_{0};
+  uint32_t last_sent_ms_{0};
+
+  // Configuration counter.
+  int counter_{-1};         // as last read
+  int cached_counter_{-1};  // what the cached zones were read under
+  bool need_counter_{true};
+  uint32_t counter_read_ms_{0};
+
+  // Zone table download.
+  bool need_zones_{false};
+  size_t zone_part_{0};  // index into partitions_
+  int zone_count_{0};
+  int zone_n_{0};
+  std::vector<AuiZone> zones_, new_zones_;
+  uint32_t zones_version_{0};
+
+  // Event log.
+  bool events_loaded_{false};   // the count has been read once
+  bool reading_events_{false};  // part way through reading entries
+  int event_count_{-1};
+  int event_n_{0};
+  std::vector<AuiEvent> fresh_;  // newest first, read since the last known newest
+  std::deque<AuiEvent> events_;
+  uint32_t next_event_check_ms_{0};
+  uint32_t events_version_{0};
+};
+
+}  // namespace esphome::vista_touchscreen

@@ -13,7 +13,9 @@
 
 #include "esphome/components/vista_ts_ui/alarm_model.h"
 #include "esphome/core/component.h"
+#include "esphome/core/preferences.h"
 
+#include "aui_client.h"
 #include "panel_decoder.h"
 #include "vista_bus.h"
 
@@ -45,6 +47,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void add_partition(uint8_t number, uint8_t keypad_address) { decoder_.add_partition(number, keypad_address); }
   void add_zone(uint16_t number, uint8_t partition, const std::string &name, uint8_t type) {
     decoder_.add_zone(number, partition, name, static_cast<vista_ts_ui::ZoneType>(type));
+    yaml_zones_.push_back(number);
   }
   void set_delays(uint16_t exit_s, uint16_t entry_s) { decoder_.set_delays(exit_s, entry_s); }
   // Panic keys ('A'-'D', 0 = not set): which function key the installer programmed for each.
@@ -85,6 +88,12 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   bool send_(const char *code, const char *keys);
   void note_(const std::string &line);
   void update_clock_();
+  // AUI: zone names and the event log into the model; the zone table cached in flash.
+  void aui_loop_(uint32_t now);
+  void merge_zones_();
+  void load_zone_cache_();
+  void save_zone_cache_();
+  void rebuild_events_();
 
   VistaBus bus_;
   int rx_pin_{-1};
@@ -123,6 +132,14 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint8_t sequence_{0};
   uint32_t last_hit_star_ms_{0};
   uint32_t last_clock_ms_{0};
+
+  AuiClient aui_;
+  uint32_t aui_zones_seen_{0};
+  uint32_t aui_events_seen_{0};
+  bool program_mode_{false};
+  std::vector<uint16_t> yaml_zones_;  // named in YAML: the panel's names don't replace them
+  std::vector<vista_ts_ui::PartitionState> last_states_;
+  ESPPreferenceObject zone_cache_pref_;
 
   bool last_connected_{false};
   uint32_t last_summary_ms_{0};
