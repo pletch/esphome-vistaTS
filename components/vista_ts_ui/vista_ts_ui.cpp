@@ -1330,8 +1330,8 @@ void VistaTsUi::build_emergency_() {
   e.page = this->box(this->root_, 0, HEAD_H, W, H - HEAD_H - FOOT_H, C_BG);
   lv_obj_t *title = this->text(e.page, FontRole::R26M, C_TEXT, "Emergency");
   lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 36);
-  lv_obj_t *sub =
-      this->text(e.page, FontRole::R16, C_MUTED, "Press and hold a button for 3 seconds to sound the alarm. Letting go cancels.");
+  lv_obj_t *sub = this->text(e.page, FontRole::R16, C_MUTED,
+                             "Press and hold a button for 3 seconds to sound the alarm. Letting go cancels.");
   lv_obj_align(sub, LV_ALIGN_TOP_MID, 0, 78);
 
   static const char *NAMES[3] = {"Fire", "Police", "Medical"};
@@ -1506,8 +1506,7 @@ void VistaTsUi::show_page(const std::string &name) {
   else if (name == "emergency") {
     this->go_(Page::SECURITY);
     this->open_emergency_(true);
-  }
-  else
+  } else
     this->go_(Page::SECURITY);
   this->refresh_();
 }
