@@ -237,6 +237,11 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
 - Every page keeps the alarm parts: a status chip in the header (tap → Security), the Emergency
   button bottom-left, a bottom bar (Security / Favorites / Devices / Zones / Menu), and a connection dot for HA.
 - HA down: tiles turn grey with "Unavailable"; the alarm parts keep working.
+- Scenes may also arm (an `arm:` option per scene in the YAML, e.g. Good night → Stay). Tapping one
+  opens the code pad; the touchscreen arms the panel itself and the code never goes to Home
+  Assistant. The panel arms first and the scene runs only once it has. Not ready (Tim, Dec 2026):
+  show the open zones with **Bypass & arm**, as on the Security page; fire/CO zones are never
+  bypassed. Favorites (stars on Devices tiles, Edit on Favorites) are stored on the screen.
 - LVGL: `obj` tiles with radius, `slider`, `button`, labels, and icons from Material Design Icons
   compiled as an ESPHome font (the set Home Assistant uses).
 
