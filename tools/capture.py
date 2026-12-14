@@ -157,8 +157,22 @@ def _tokens(line: str):
     return out
 
 
+# The 6270's code check, "k 0A": 80 EC <code> F5 EC <the code again, each digit as 0x60 + d> <chk>.
+# The second copy isn't digits, so the digit search misses it (Dec 2026 capture): mask by shape,
+# everything after 80 EC including the checksum, whatever the encoding.
+CODE_CHECK_PKT = re.compile(r"(\b6B 0A 80 EC )((?:[0-9A-F]{2}|••)(?: (?:[0-9A-F]{2}|••))*)")
+CODE_CHECK_TEXT = re.compile(r"(query: k <80><EC>).*$")
+
+
+def mask_shapes(line: str) -> str:
+    line = CODE_CHECK_PKT.sub(lambda m: m.group(1) + " ".join([MASK] * len(m.group(2).split())), line)
+    return CODE_CHECK_TEXT.sub(lambda m: m.group(1) + "(code check, masked)", line)
+
+
 def mask_lines(lines: list[str], codes: list[str]) -> list[str]:
-    """Masks each code wherever its digits run on in order, within a line or across lines."""
+    """Masks each code wherever its digits run on in order, within a line or across lines, and
+    the code-check packets by their shape."""
+    lines = [mask_shapes(ln) for ln in lines]
     if not codes:
         return list(lines)
     hits: dict[int, list[tuple[int, int]]] = collections.defaultdict(list)
@@ -277,6 +291,17 @@ def cmd_notes(args):
     print(notes(lines))
 
 
+def cmd_remask(args):
+    log = pathlib.Path(args.log)
+    lines = log.read_text(encoding="utf-8").splitlines()
+    masked = [mask_shapes(ln) for ln in lines]
+    changed = sum(a != b for a, b in zip(lines, masked))
+    log.write_text("\n".join(masked) + "\n", encoding="utf-8")
+    (log.parent / "notes.md").write_text(notes(masked), encoding="utf-8")
+    print(f"{changed} line(s) masked; notes rewritten.")
+    return 0
+
+
 def cmd_run(args):
     out_dir = pathlib.Path(args.out) / datetime.date.today().isoformat()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -378,6 +403,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list", help="print the steps").set_defaults(fn=cmd_list)
+    p = sub.add_parser("remask", help="apply the shape masks to a saved log, then rewrite its notes")
+    p.add_argument("log")
+    p.set_defaults(fn=cmd_remask)
     p = sub.add_parser("notes", help="notes from a saved, masked log")
     p.add_argument("log")
     p.set_defaults(fn=cmd_notes)

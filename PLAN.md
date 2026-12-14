@@ -396,6 +396,27 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
 - **First capture session (14 Dec 2026) recorded nothing:** `esphome logs` stopped at once (no
   `secrets.yaml` beside the vistaECP config) and the tool carried on. It now waits for bus packets
   before the first step, stops if the logger exits, and warns after a step with no packets.
+- **Capture of 14 Dec 2026 (Phase 4, `captures/2026-12-14`, git-ignored; `tests/replay_capture`
+  replays it through the decoder):**
+  - Code check (6270): `k 0A` with `80 EC` + the code + `F5 EC` + the code again as 0x60 + each digit.
+    Reply `"000" 00 "1"` = accepted (master code, CS setup menu), `"???"` = refused. The digit form of
+    the first copy and the order of the second are still to confirm (one more capture with a known
+    wrong code); then `check_code()` and `can_check_codes()` go in. The event log needs no code here.
+  - Arm/disarm (6270): `b 03 El= EC 01 02 01 01 01 01` (Stay, no code) and `b 03 88 EC <code> ; El= EC
+    01 01 01` (disarm); reply `01 00 01`. Per-zone bypass: `b 32 88 EC <code> ; El= EC "9"`, reply a
+    bare ack. Not used yet: the keypad sequences do the same and are proven.
+  - Zone lists `b 31 EI=1;EJ=n;EC=1;Cl`: 4 = in alarm, 3 = troubles; 2, 5, 6 were empty.
+    Event-log filters (`k 09 EJ=`): 15 system, 1 alarms, 3 troubles, 5 bypasses, 7 open/close, 14 all.
+  - Keys from the 6270: fire `0C` (zone 95), panic `0D` (zone 99) – now the touchscreen's defaults
+    (medical greyed out); A `1C` = fire 95 and B `1D` = panic 99 on this panel, C `1E` and D `1F`
+    unprogrammed. Silence on the 6270 sends key `01`.
+  - Display/bits: exit delay counts down in the zone byte and "May Exit Now 45" (45 s here) – used,
+    and no longer mistaken for zones 1–45; entry shows "DISARM SYSTEM / or alarm occurs" with no
+    zone. Burglary: in-alarm until the first code + Off, then "ALARM 09 …" memory alternating with
+    "Alarm Canceled" (zone byte CA) – one cancel per alarm. Fire: fire bit while sounding, fire-zone
+    bit until cleared, never the in-alarm bit; silenced = fire bit off. Panic 99: in-alarm drops
+    after ~8 s, "ALARM 99" stays until code + Off. Code + 5 asks "1=Dial, 0=Walk" (the touchscreen
+    answers 0), then "Test In Progress". Bypass then arm: accepted 1.3 s after the bypass.
 - **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
   0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real

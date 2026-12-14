@@ -7,6 +7,7 @@
 // from the real panel (Phase 2/4) can be added with frame_hex() once captured.
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -287,7 +288,8 @@ static void t_fire_silence_and_cancel() {
   f.l1 = "FIRE 01";
   r.send(f);
   CHECK(r.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::FIRE && !r.p1().silenced);
-  // First code + Off: still shown, sounders off.
+  // Silenced: the fire bit drops, the fire-zone bit and "FIRE 01" stay (Dec 2026 capture).
+  f.fire = false;
   f.in_alarm = false;
   r.send(f);
   CHECK(r.p1().state == PartitionState::ALARM && r.p1().silenced);
@@ -307,16 +309,110 @@ static void t_fire_silence_and_cancel() {
   CHECK(r.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::CO);
   CHECK(r.p1().alarm_text == "CO alarm");
 
-  // A burglary alarm disarmed: the panel shows the cancel once per showing.
+  // A burglary alarm disarmed: "Alarm Canceled" repeats, but it is one cancel per alarm.
   Rig b;
   Frame c;
-  c.l1 = "CANCELED ALARM";
+  c.l1 = "Alarm Canceled";
   b.send(c);
+  b.send(c);
+  b.send(rd);
   b.send(c);
   CHECK(b.p1().cancels == 1);
+  Frame al;
+  al.away = true;
+  al.in_alarm = true;
+  al.zone_alarm = true;
+  al.zone_bcd = 0x03;
+  al.l1 = "ALARM 03";
+  b.send(al);
   b.send(rd);
   b.send(c);
   CHECK(b.p1().cancels == 2);
+}
+
+// Frames as the panel sent them on 14 Dec 2026 (captures/, keypad 16 addressed).
+static void t_captured() {
+  auto run = [](Rig &r, const char *hex, uint32_t after = 1000) {
+    std::vector<uint8_t> b;
+    for (const char *c = hex; *c;) {
+      while (*c == ' ')
+        c++;
+      if (!*c)
+        break;
+      b.push_back(static_cast<uint8_t>(strtoul(c, nullptr, 16)));
+      c += 2;
+    }
+    r.now += after;
+    F7Flags f;
+    if (PanelDecoder::decode(b.data(), static_cast<int>(b.size()), f))
+      r.dec.on_f7(f, r.now);
+  };
+  const char *DISARMED = "F7 60 00 31 10 08 01 1C 08 02 00 00 AA 2A 2A 2A 44 49 53 41 52 4D 45 44 2A 2A 2A 2A 20 20 52 "
+                         "65 61 64 79 20 74 6F "
+                         "20 41 72 6D 20 20 68 00 00 00";
+  // Exit delay: the zone byte is the countdown, never a zone; the panel's count is used.
+  Rig e;
+  run(e, "F7 60 00 31 10 45 05 00 0C 02 00 00 C1 52 4D 45 44 20 2A 2A 2A 41 57 41 59 2A 2A 2A 4D 61 79 20 45 78 69 74 "
+         "20 4E 6F 77 20 20 34 35 FB 00 00 00");
+  CHECK(e.p1().state == PartitionState::EXIT_DELAY && e.p1().mode == ArmMode::AWAY && e.p1().exit_remaining == 45);
+  CHECK(e.model.zones.size() == 1);  // only the YAML zone
+  run(e, "F7 60 00 31 10 01 04 00 0C 02 00 00 C1 52 4D 45 44 20 2A 2A 2A 41 57 41 59 2A 2A 2A 4D 61 79 20 45 78 69 74 "
+         "20 4E 6F 77 20 20 30 31 48 00 00 00");
+  CHECK(e.p1().exit_remaining == 1 && e.model.zones.size() == 1);
+  // Entry: no zone on the display.
+  run(e, "F7 60 00 31 10 08 05 0C 0C 02 00 00 C4 49 53 41 52 4D 20 53 59 53 54 45 4D 20 20 20 6F 72 20 61 6C 61 72 6D "
+         "20 6F 63 63 75 72 73 20 BF 00 00 00");
+  CHECK(e.p1().state == PartitionState::ENTRY_DELAY && e.p1().entry_zone == 0);
+  // Burglary, then the first code + Off: memory, "Alarm Canceled" (zone byte CA) counted once.
+  run(e, "F7 60 00 31 10 09 00 00 0F 02 00 00 C1 4C 41 52 4D 20 30 39 20 46 52 4F 4E 54 20 20 44 4F 4F 52 20 20 20 20 "
+         "20 20 20 20 20 20 20 20 3B 00 00 00");
+  CHECK(e.p1().state == PartitionState::ALARM && e.p1().alarm_zone == 9);
+  run(e, "F7 60 00 31 10 09 01 00 0A 02 00 00 C1 4C 41 52 4D 20 30 39 20 46 52 4F 4E 54 20 20 44 4F 4F 52 20 20 20 20 "
+         "20 20 20 20 20 20 20 20 3F 00 00 00");
+  CHECK(e.p1().state == PartitionState::DISARMED && e.p1().memory_zone == 9);
+  const char *CANCELED = "F7 60 00 31 10 CA 20 00 08 02 00 00 C1 6C 61 72 6D 20 43 61 6E 63 65 6C 65 64 20 20 20 20 20 "
+                         "20 20 20 20 20 20 20 20 20 20 20 20 20 98 00 00 00";
+  run(e, CANCELED);
+  run(e, CANCELED);
+  CHECK(e.p1().cancels == 1);
+  run(e, DISARMED);
+  CHECK(e.p1().memory_zone == 0 && e.p1().cancels == 1);
+  CHECK(e.model.zone(130) == nullptr);  // CA isn't a zone
+
+  // Fire from the 6270's fire key: sounding, silenced (fire bit drops), cleared.
+  Rig f;
+  run(f, "F7 60 00 31 10 95 00 31 0A 02 00 00 C6 49 52 45 20 39 35 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 "
+         "20 20 20 20 20 20 20 20 42 00 00 00");
+  CHECK(f.p1().state == PartitionState::ALARM && f.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::FIRE &&
+        !f.p1().silenced && f.p1().alarm_zone == 95);
+  run(f, "F7 60 00 31 10 95 00 30 0A 02 00 00 C6 49 52 45 20 39 35 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 "
+         "20 20 20 20 20 20 20 20 43 00 00 00");
+  CHECK(f.p1().state == PartitionState::ALARM && f.p1().silenced);
+  run(f, DISARMED);
+  CHECK(f.p1().state == PartitionState::DISARMED);
+
+  // Panic (zone 99): the in-alarm bit drops after a few seconds; still an alarm until code + Off.
+  Rig p;
+  run(p, "F7 60 00 31 10 99 00 00 0B 02 00 00 C1 4C 41 52 4D 20 39 39 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 "
+         "20 20 20 20 20 20 20 20 43 00 00 00");
+  CHECK(p.p1().state == PartitionState::ALARM && p.p1().alarm_kind == esphome::vista_ts_ui::AlarmKind::PANIC);
+  run(p,
+      "F7 60 00 31 10 99 01 00 0A 02 00 00 C1 4C 41 52 4D 20 39 39 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 20 "
+      "20 20 20 20 20 20 20 20 43 00 00 00",
+      20000);
+  CHECK(p.p1().state == PartitionState::ALARM);
+  run(p, DISARMED);
+  CHECK(p.p1().state == PartitionState::DISARMED);
+
+  // Walk test: "Test In Progress" until disarmed.
+  Rig w;
+  Frame t;
+  t.ready = true;
+  t.l1 = "Test In Progress";
+  w.send(t);
+  CHECK(w.p1().test_mode);
+  run(w, DISARMED);
+  CHECK(!w.p1().test_mode);
 }
 
 static void t_panic_held_and_system_numbers() {
@@ -421,6 +517,7 @@ int main() {
       {"troubles", t_troubles},
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},
+      {"captured frames (Dec 2026)", t_captured},
   };
   for (auto &t : tests) {
     int before = failures;

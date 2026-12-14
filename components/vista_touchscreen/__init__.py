@@ -43,7 +43,7 @@ CONF_PANIC_KEYS = "panic_keys"
 
 # Same order as vista_ts_ui::ZoneType.
 ZONE_TYPES = ["door", "window", "motion", "glass", "smoke", "co", "other"]
-PANIC_KEYS = ["A", "B", "C", "D"]
+PANIC_KEYS = ["A", "B", "C", "D", "NONE"]
 
 # The four addresses a Vista-20P gives touchscreens (enabled in *189).  A
 # touchscreen uses its one address for both AUI traffic and console-mode keys.
@@ -135,8 +135,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_ENTRY_DELAY, default="30s"): cv.All(
                 cv.positive_time_period_seconds, cv.Range(max=cv.TimePeriod(seconds=255))
             ),
-            # The function key the installer set up for each panic, if any.  Unset, the
-            # emergency buttons send nothing.
+            # Fire and police default to the 6270's own emergency keys (zones 95 and 99 on a
+            # Vista-20P); medical has none.  Give a function key A-D the installer set up to use
+            # that instead, or none to grey the button out.
             cv.Optional(CONF_PANIC_KEYS, default={}): cv.Schema(
                 {cv.Optional(k): cv.one_of(*PANIC_KEYS, upper=True) for k in ("fire", "police", "medical")}
             ),
@@ -174,10 +175,8 @@ async def to_code(config):
     for z in config[CONF_ZONES]:
         cg.add(var.add_zone(z[CONF_ZONE], z[CONF_PARTITION], z[CONF_NAME], ZONE_TYPES.index(z[CONF_TYPE])))
     cg.add(var.set_delays(config[CONF_EXIT_DELAY].total_seconds, config[CONF_ENTRY_DELAY].total_seconds))
-    keys = config[CONF_PANIC_KEYS]
-    cg.add(
-        var.set_panic_keys(
-            *(cg.RawExpression(f"'{keys[k]}'") if k in keys else 0 for k in ("fire", "police", "medical"))
-        )
-    )
+    for i, k in enumerate(("fire", "police", "medical")):
+        if k in config[CONF_PANIC_KEYS]:
+            key = config[CONF_PANIC_KEYS][k]
+            cg.add(var.set_panic_key(i, cg.RawExpression("0" if key == "NONE" else f"'{key}'")))
     await cg.register_component(var, config)

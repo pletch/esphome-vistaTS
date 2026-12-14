@@ -101,6 +101,12 @@ void VistaTouchscreen::loop() {
     const std::string before1 = model_.lcd_line1, before2 = model_.lcd_line2;
     decoder_.on_f7(f, now);
     program_mode_ = f.program_mode;
+    if (walk_asked_ms_ != 0 && now - walk_asked_ms_ < 10000 && f.line1.find("0=Walk") != std::string::npos) {
+      walk_asked_ms_ = 0;
+      send_(nullptr, "0");
+    } else if (walk_asked_ms_ != 0 && now - walk_asked_ms_ >= 10000) {
+      walk_asked_ms_ = 0;
+    }
     model_.bus.frames++;
     if (model_.lcd_line1 != before1 || model_.lcd_line2 != before2)
       note_("Display: " + f.line1 + " / " + f.line2);
@@ -337,7 +343,12 @@ void VistaTouchscreen::panic(uint8_t partition, vista_ts_ui::PanicType type) {
 
 void VistaTouchscreen::chime(uint8_t partition, const char *code) { send_(code, "9"); }
 
-void VistaTouchscreen::test_mode(uint8_t partition, const char *code) { send_(code, "5"); }
+// Code + 5 makes a Vista-20P ask "1=Dial, 0=Walk" (Dec 2026 capture); Tools > System test is the
+// walk test, so 0 follows when the question shows.
+void VistaTouchscreen::test_mode(uint8_t partition, const char *code) {
+  if (send_(code, "5"))
+    walk_asked_ms_ = millis();
+}
 
 void VistaTouchscreen::note_(const std::string &line) {
   char stamp[16];

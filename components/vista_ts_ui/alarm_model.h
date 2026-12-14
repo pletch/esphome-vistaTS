@@ -150,6 +150,8 @@ class AlarmBackend {
   // One key from the Console keypad: '0'-'9', '*', '#', 'A'-'D'.
   virtual void console_key(uint8_t partition, char key) = 0;
   virtual void panic(uint8_t partition, PanicType type) = 0;
+  // Whether this panel has the key for a panic type; the Emergency sheet greys out the others.
+  virtual bool can_panic(PanicType type) const { return true; }
 
   // Ask the panel whether a code is valid and what it may do; `done` runs later, once. Used to
   // open protected pages (Events, Settings, Tools) without this device ever knowing a code.

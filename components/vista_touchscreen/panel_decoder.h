@@ -71,10 +71,13 @@ class PanelDecoder {
     uint8_t number{1};
     uint8_t keypad{0};
     uint32_t last_alarm_ms{0};
-    bool alarm_fire{false};    // fire or CO: silenced first, then cleared
-    bool alarm_hold{false};    // held across a rotating display even while disarmed
-    bool cancel_shown{false};  // the display is showing the cancel message now
+    bool alarm_fire{false};      // fire or CO: silenced first, then cleared
+    bool alarm_hold{false};      // held across a rotating display even while disarmed
+    bool cancel_counted{false};  // this alarm's cancel has been counted (the display repeats it)
     uint32_t exit_started_ms{0};
+    // The panel's own exit countdown ("May Exit Now 45", also in the zone byte) and when it said so.
+    uint16_t exit_panel_left{0};
+    uint32_t exit_panel_ms{0};
     uint32_t entry_started_ms{0};
   };
   struct Seen {

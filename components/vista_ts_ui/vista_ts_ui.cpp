@@ -1576,6 +1576,12 @@ void VistaTsUi::build_emergency_() {
     e.tiles[i] = t;
     PanicType type = TYPES[i];
     lv_obj_t *bar = e.bars[i], *note = e.notes[i];
+    if (!this->backend_->can_panic(type)) {
+      // No key for it on this panel: shown, so nobody hunts for it, but nothing to hold.
+      lv_obj_set_style_opa(t, LV_OPA_40, 0);
+      set_text(note, "Not set up on this panel");
+      continue;
+    }
     this->on_hold(
         t, 3000,
         [this, type]() {

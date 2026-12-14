@@ -104,12 +104,10 @@ bool PanelDecoder::decode(const uint8_t *b, int len, F7Flags &f) {
   f.in_alarm = b[8] & K_BIT_MASK_BYTE3_IN_ALARM;
   f.line1 = display_text(b + 12, true);
   f.line2 = display_text(b + 28, false);
-  // Byte 5 is BCD and stops at 99; above 0x90 the number is read from the text (as vistaECP does).
-  if (b[5] > 0x90) {
-    int z = zone_from_line(f.line1);
-    if (z > 0)
-      f.zone = z;
-  }
+  // Byte 5 is BCD and stops at 99; above 0x90, or when it isn't BCD at all ("Alarm Canceled" sends
+  // CA), the number is read from the text (as vistaECP does), and there may be none.
+  if (b[5] > 0x90 || (b[5] & 0x0F) > 9)
+    f.zone = zone_from_line(f.line1);
   return true;
 }
 
@@ -256,10 +254,20 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
   }
 
   bool armed = f.armed();
-  uint16_t zn = f.zone >= 1 && f.zone <= 999 ? static_cast<uint16_t>(f.zone) : 0;
-  // An alarm now. "ALARM 03" with the zone-alarm bit while disarmed is the alarm memory, not an
-  // alarm (whether the in-alarm bit is still set then is one of the Phase 4 captures).
-  bool alarm_frame = f.in_alarm || f.fire || f.fire_zone || (armed && f.zone_alarm);
+  // During the exit delay the zone byte is the countdown ("May Exit Now 45"), not a zone.
+  const bool exit_text = text.find("MAY EXIT") != std::string::npos || text.find("EXIT NOW") != std::string::npos;
+  uint16_t zn = !exit_text && f.zone >= 1 && f.zone <= 999 ? static_cast<uint16_t>(f.zone) : 0;
+  const bool cancel_text = !armed && text.find("CANCEL") != std::string::npos;
+  // An alarm now (Dec 2026 captures, Vista-20P):
+  //  - burglary: the in-alarm bit, until the first code + Off; then "ALARM 09 ..." stays with only
+  //    the zone-alarm bit as the alarm memory, alternating with "Alarm Canceled";
+  //  - fire: the fire bit while sounding and the fire-zone bit until cleared; the in-alarm bit
+  //    is never set;
+  //  - panic (95, 96, 99): the in-alarm bit drops after a few seconds while "ALARM 99" and the
+  //    zone-alarm bit stay until code + Off, which goes straight to DISARMED.
+  const bool panic_zone = zn == 95 || zn == 96 || zn == 99;
+  bool alarm_frame =
+      f.in_alarm || f.fire || f.fire_zone || (armed && f.zone_alarm) || (panic_zone && f.zone_alarm && !cancel_text);
 
   // ---- Zones named on the display ----
   // A system message ("AC LOSS", "COMM. FAILURE") may carry a number that isn't a zone; "CHECK nn"
@@ -303,14 +311,20 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
   }
 
   // ---- Partition state ----
-  // "CANCELED ALARM" (or similar): an alarm stopped by a disarm was reported as cancelled. The
-  // exact text is one of the Phase 4 captures; anything with CANCEL in it counts, once per showing.
-  const bool cancel_text = !armed && text.find("CANCEL") != std::string::npos;
-  if (cancel_text && !t.cancel_shown)
+  // "Alarm Canceled": an alarm stopped by a disarm was reported as cancelled. The display repeats
+  // it (alternating with the alarm memory) and again after the second code + Off: counted once
+  // per alarm.
+  if (cancel_text && !t.cancel_counted) {
     p->cancels++;
-  t.cancel_shown = cancel_text;
+    t.cancel_counted = true;
+  }
   p->ready = f.ready;
   p->chime = f.chime;
+  // Code + 5 asks "1=Dial, 0=Walk"; the walk test shows "Test In Progress" until a disarm.
+  if (text.find("TEST IN PROGRESS") != std::string::npos)
+    p->test_mode = true;
+  else if (text.find("DISARMED") != std::string::npos || armed)
+    p->test_mode = false;
   if (alarm_frame) {
     t.last_alarm_ms = now;
     if (zn != 0)
@@ -328,17 +342,21 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
     // from the end of the alarm for them; they are held the same way an armed alarm is.
     t.alarm_hold = kind != AlarmKind::BURGLARY;
     t.alarm_fire = kind == AlarmKind::FIRE || kind == AlarmKind::CO;
-    if (p->state != PartitionState::ALARM)
+    if (p->state != PartitionState::ALARM) {
       p->silenced = false;
+      t.cancel_counted = false;
+    }
     p->state = PartitionState::ALARM;
     p->alarm_kind = kind;
     p->alarm_text = kind == AlarmKind::FIRE    ? "Fire alarm"
                     : kind == AlarmKind::CO    ? "CO alarm"
                     : kind == AlarmKind::PANIC ? "Panic alarm"
                                                : "Intrusion alarm";
-    // After the first code + Off a fire alarm stays on the display with the sounders off. Taken as
-    // the in-alarm bit dropping while the fire bits stay: to be confirmed by the Phase 4 fire capture.
-    if (t.alarm_fire && !f.in_alarm)
+    // Silenced: a fire alarm's fire bit drops while the fire-zone bit and "FIRE 95" stay (captured);
+    // a code + Off then clears it. CO's bits haven't been captured: taken as the in-alarm bit dropping.
+    if (kind == AlarmKind::FIRE && f.fire_zone && !f.fire)
+      p->silenced = true;
+    else if (kind == AlarmKind::CO && !f.in_alarm)
       p->silenced = true;
     if (armed)
       p->mode = f.armed_away ? ArmMode::AWAY : f.night ? ArmMode::NIGHT : ArmMode::STAY;
@@ -362,6 +380,7 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       p->instant = false;
       p->exit_remaining = p->entry_remaining = 0;
       t.exit_started_ms = t.entry_started_ms = 0;
+      t.exit_panel_ms = 0;
       // "ALARM 03" while disarmed is the alarm memory; it goes when code + Off clears it.
       if (f.zone_alarm && zn != 0)
         p->memory_zone = zn;
@@ -374,14 +393,19 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
         if (t.entry_started_ms == 0)
           t.entry_started_ms = now;
         p->state = PartitionState::ENTRY_DELAY;
-      } else if (text.find("MAY EXIT") != std::string::npos || text.find("EXIT NOW") != std::string::npos) {
+      } else if (exit_text) {
         if (t.exit_started_ms == 0)
           t.exit_started_ms = now;
+        if (f.zone >= 1 && f.zone <= 99) {
+          t.exit_panel_left = static_cast<uint16_t>(f.zone);
+          t.exit_panel_ms = now;
+        }
         p->state = PartitionState::EXIT_DELAY;
         t.entry_started_ms = 0;
       } else {
         p->state = PartitionState::ARMED;
         t.exit_started_ms = t.entry_started_ms = 0;
+        t.exit_panel_ms = 0;
       }
     }
   }
@@ -401,7 +425,13 @@ void PanelDecoder::tick(uint32_t now) {
       uint32_t gone = (now - started) / 1000;
       return gone + 1 >= total ? 1 : static_cast<uint16_t>(total - gone);
     };
-    if (p->state == PartitionState::EXIT_DELAY && t.exit_started_ms != 0) {
+    if (p->state == PartitionState::EXIT_DELAY && t.exit_panel_ms != 0) {
+      // The panel's count, carried on between its frames.
+      uint32_t gone = (now - t.exit_panel_ms) / 1000;
+      uint16_t r = gone + 1 >= t.exit_panel_left ? 1 : static_cast<uint16_t>(t.exit_panel_left - gone);
+      changed |= r != p->exit_remaining;
+      p->exit_remaining = r;
+    } else if (p->state == PartitionState::EXIT_DELAY && t.exit_started_ms != 0) {
       uint16_t r = left(t.exit_started_ms, this->exit_s_);
       changed |= r != p->exit_remaining;
       p->exit_remaining = r;

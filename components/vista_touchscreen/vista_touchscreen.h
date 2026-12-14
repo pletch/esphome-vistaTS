@@ -51,11 +51,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   }
   void set_delays(uint16_t exit_s, uint16_t entry_s) { decoder_.set_delays(exit_s, entry_s); }
   // Panic keys ('A'-'D', 0 = not set): which function key the installer programmed for each.
-  void set_panic_keys(char fire, char police, char medical) {
-    panic_keys_[0] = fire;
-    panic_keys_[1] = police;
-    panic_keys_[2] = medical;
-  }
+  void set_panic_key(int type, char key) { panic_keys_[type] = key; }
 
   // AlarmBackend
   const vista_ts_ui::AlarmModel &model() const override { return model_; }
@@ -65,6 +61,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   bool can_bypass_individually() const override { return true; }
   void console_key(uint8_t partition, char key) override;
   void panic(uint8_t partition, vista_ts_ui::PanicType type) override;
+  bool can_panic(vista_ts_ui::PanicType type) const override { return panic_keys_[static_cast<int>(type)] != 0; }
   void chime(uint8_t partition, const char *code) override;
   void test_mode(uint8_t partition, const char *code) override;
 
@@ -128,7 +125,9 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   vista_ts_ui::AlarmModel model_;
   PanelDecoder decoder_{model_};
   bool transmit_{false};
-  char panic_keys_[3]{0, 0, 0};
+  // Fire and police as the 6270's own emergency keys send them (0C, 0D: zones 95 and 99 on the
+  // panel captured in Dec 2026); medical has no key until one is set in YAML.
+  char panic_keys_[3]{'F', 'M', 0};
   uint8_t sequence_{0};
   uint32_t last_hit_star_ms_{0};
   uint32_t last_clock_ms_{0};
@@ -137,6 +136,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint32_t aui_zones_seen_{0};
   uint32_t aui_events_seen_{0};
   bool program_mode_{false};
+  uint32_t walk_asked_ms_{0};         // code + 5 sent: answer the panel's "1=Dial, 0=Walk" with 0
   std::vector<uint16_t> yaml_zones_;  // named in YAML: the panel's names don't replace them
   std::vector<vista_ts_ui::PartitionState> last_states_;
   ESPPreferenceObject zone_cache_pref_;
