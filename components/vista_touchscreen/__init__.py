@@ -27,6 +27,7 @@ DEPENDENCIES = ["esp32", "ota"]
 CONF_RX_PIN = "rx_pin"
 CONF_TX_PIN = "tx_pin"
 CONF_UART_NUM = "uart_num"
+CONF_INVERT_RX = "invert_rx"
 CONF_ADDRESS = "address"
 CONF_DEBUG_LOG = "debug_log"
 CONF_TRANSMIT = "transmit"
@@ -114,6 +115,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_RX_PIN): cv.int_range(min=0, max=54),
             # Green wire (devices -> panel) through the interface circuit.
             cv.Required(CONF_TX_PIN): cv.int_range(min=0, max=54),
+            # Upstream esphome-vistaECP's meaning: true (the default) for an
+            # interface that passes Yellow through uninverted, such as the
+            # 33k/10k divider, so the UART inverts it; false for the
+            # one-transistor BJT interfaces, which invert it themselves.
+            cv.Optional(CONF_INVERT_RX, default=True): cv.boolean,
             # UART0 is the logger's on the CrowPanel (GPIO37/38 via the CH340).
             cv.Optional(CONF_UART_NUM, default=1): cv.int_range(min=1, max=4),
             # Must match an entry enabled in the panel's *189 field.
@@ -168,6 +174,7 @@ async def to_code(config):
 
     var = cg.new_Pvariable(config[CONF_ID])
     cg.add(var.set_pins(config[CONF_RX_PIN], config[CONF_TX_PIN], config[CONF_UART_NUM]))
+    cg.add(var.set_invert_rx(config[CONF_INVERT_RX]))
     cg.add(var.set_address(config[CONF_ADDRESS]))
     cg.add(var.set_transmit(config[CONF_TRANSMIT]))
     for p in config[CONF_PARTITIONS]:

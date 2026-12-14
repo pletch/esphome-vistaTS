@@ -91,6 +91,7 @@ void VistaTouchscreen::setup() {
 
   // No monitor UART: a touchscreen needs only the yellow wire for what the
   // panel sends, and the green wire for its own replies.
+  bus_.set_line_inversion(invert_rx_, true);  // no monitor UART here
   bus_.begin(uart_num_, rx_pin_, tx_pin_);
 
   last_summary_ms_ = millis();
@@ -179,7 +180,8 @@ void VistaTouchscreen::loop() {
 
 void VistaTouchscreen::dump_config() {
   ESP_LOGCONFIG(TAG, "Vista touchscreen:");
-  ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d", rx_pin_);
+  ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d%s", rx_pin_,
+                invert_rx_ ? "" : " (interface inverts; UART does not)");
   ESP_LOGCONFIG(TAG, "  Bus TX (green): GPIO%d", tx_pin_);
   ESP_LOGCONFIG(TAG, "  UART: %d", uart_num_);
   ESP_LOGCONFIG(TAG, "  Address: %u%s", address_, address_ != yaml_address_ ? " (set in Tools)" : "");

@@ -80,6 +80,9 @@ vista_touchscreen:
   # CrowPanel "UART0_OUT" header: 3.3 V, no level shifter, no boot output.
   tx_pin: 47  # green wire, through the interface circuit
   rx_pin: 48  # yellow wire, through the interface circuit
+  # true for the 33k/10k divider; false for the BJT level shifter
+  # (hardware/level-shifter), whose Q4 inverts Yellow.
+  invert_rx: true
   uart_num: 1
   # Development address; must be enabled in *189 before anything is sent
   # (Phase 3).  Listening needs no address.  Tools > Panel address on the

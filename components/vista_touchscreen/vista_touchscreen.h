@@ -42,6 +42,8 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
     tx_pin_ = tx_pin;
     uart_num_ = uart_num;
   }
+  // False when the interface inverts Yellow itself (the BJT boards).
+  void set_invert_rx(bool invert) { invert_rx_ = invert; }
   void set_address(uint8_t address) { address_ = address; }
   void set_transmit(bool on) { transmit_ = on; }
   void add_partition(uint8_t number, uint8_t keypad_address) { decoder_.add_partition(number, keypad_address); }
@@ -101,6 +103,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
 
   VistaBus bus_;
   int rx_pin_{-1};
+  bool invert_rx_{true};
   int tx_pin_{-1};
   int uart_num_{1};
   uint8_t address_{0};

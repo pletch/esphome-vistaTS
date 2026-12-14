@@ -10,10 +10,9 @@ only compiles source files directly in a component's folder.
 
 ## Copied files
 
-Source commit: `500392a` (idf branch, "Mask code checks, keep silenced fire alarms
-triggered, tidy AUI decode"), synced 2026-12-14: only `helper_structs.h` changed
-among the copied files (`PartitionState::fire_held`, unused here). Previously
-`3a14779`, copied 2026-12-13.
+Source commit: `beee227` (idf branch, "Add invert_rx and invert_monitor options
+for inverting interfaces"), synced 2026-12-14: `vista_bus.*` and `ecp_prot_*.h`.
+Previously `500392a` and `3a14779`.
 
 | File | Local changes |
 |---|---|
@@ -21,7 +20,7 @@ among the copied files (`PartitionState::fire_held`, unused here). Previously
 | `ecp_protocol.h` / `ecp_protocol.cpp` | none |
 | `protocol_base.h` | none |
 | `ecp_prot_vista20P.h` | none |
-| `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined; kept so the set matches) |
+| `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
 | `helper_structs.h`, `helper_enums.h` | none |
 | `helper_funcs.h` / `helper_funcs.cpp` | none |
 | `constants.h` | none |
@@ -62,3 +61,4 @@ there should be checked against it here. `tests/run.sh` replays frames through i
 | Date | Direction | vistaECP-idf commit | Files | Change |
 |---|---|---|---|---|
 | 2026-12-13 | vistaECP → vistaTS | `3a14779` | all | initial copy |
+| 2026-12-14 | vistaECP → vistaTS | `beee227` | `vista_bus.*`, `ecp_prot_*.h` | `set_line_inversion()` (`invert_rx`, `invert_monitor`) for inverting interfaces (the BJT level shifter). vistaTS passes `invert_monitor` true, as it has no monitor UART. |
