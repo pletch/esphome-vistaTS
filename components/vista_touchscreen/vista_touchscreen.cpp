@@ -8,6 +8,8 @@
 #include "vista_touchscreen.h"
 
 #include <cinttypes>
+#include <cstring>
+#include <ctime>
 
 #include "esphome/components/ota/ota_backend.h"
 #include "esphome/core/hal.h"
@@ -23,6 +25,8 @@ static const char *const TAG = "vista_ts";
 
 // How often loop() logs the frame counts.
 static constexpr uint32_t K_SUMMARY_INTERVAL_MS = 30000;
+// Lines kept for Tools -> Bus diagnostics.
+static constexpr size_t K_RECENT_LINES = 40;
 
 // Suspends the bus tasks and the receive task while OTA has the flash cache
 // off, the same way vista_alarm_panel does.
@@ -55,6 +59,12 @@ void VistaTouchscreen::setup() {
   ota_guard_->owner = this;
   ota::get_global_ota_callback()->add_global_state_listener(ota_guard_);
 
+  frames_ = xQueueCreate(8, sizeof(RawFrame));
+  // Each touchscreen address has its own sequence byte, as vistaECP's AUIManager keeps it:
+  // the address in the low 5 bits, bit 5 set, then +0x40 per write. Whether Console keys at an
+  // AUI address use the same counter is checked in Phase 3 (the panel echoes it, or doesn't).
+  sequence_ = 0x20 | address_;
+
   // Consumer before producer, as in vista_alarm_panel.
   xTaskCreate(receive_task_start_, "vista_ts_rx", K_PROCESS_RX_TASK_STACK_SIZE, static_cast<void *>(this), 10,
               &receive_task_handle_);
@@ -67,7 +77,38 @@ void VistaTouchscreen::setup() {
 }
 
 void VistaTouchscreen::loop() {
+  const uint32_t now = millis();
+  RawFrame raw;
+  while (xQueueReceive(frames_, &raw, 0) == pdTRUE) {
+    F7Flags f;
+    if (!PanelDecoder::decode(raw.bytes, raw.len, f))
+      continue;
+    const std::string before1 = model_.lcd_line1, before2 = model_.lcd_line2;
+    decoder_.on_f7(f, now);
+    model_.bus.frames++;
+    if (model_.lcd_line1 != before1 || model_.lcd_line2 != before2)
+      note_("Display: " + f.line1 + " / " + f.line2);
+    ESP_LOGV(TAG, "Beeps: %u", f.beeps);
+    // "Hit * for faults": the panel shows nothing more until someone presses *. The keypads
+    // vistaECP emulates answer it the same way, so the zone list fills in.
+    if (transmit_ && f.system_flag && f.line2.find(" * ") != std::string::npos && now - last_hit_star_ms_ > 5000) {
+      last_hit_star_ms_ = now;
+      send_(nullptr, "*");
+    }
+  }
+  decoder_.tick(now);
+  update_clock_();
+  if (model_.bus.errors != total_errors_ || model_.bus.polls != total_polls_) {
+    model_.bus.errors = total_errors_;
+    model_.bus.polls = total_polls_;
+    // Not a version bump on its own: polls arrive every 250 ms and the screens needn't redraw for them.
+  }
+
   const bool now_connected = bus_.connected();
+  if (now_connected != model_.panel_connected) {
+    model_.panel_connected = now_connected;
+    model_.version++;
+  }
   if (now_connected != last_connected_) {
     last_connected_ = now_connected;
     if (now_connected) {
@@ -77,7 +118,6 @@ void VistaTouchscreen::loop() {
     }
   }
 
-  const uint32_t now = millis();
   if (now - last_summary_ms_ >= K_SUMMARY_INTERVAL_MS) {
     last_summary_ms_ = now;
     log_summary_();
@@ -95,7 +135,10 @@ void VistaTouchscreen::dump_config() {
 #else
   ESP_LOGCONFIG(TAG, "  Protocol: Vista SE (legacy)");
 #endif
-  ESP_LOGCONFIG(TAG, "  Mode: listen only (phase 1)");
+  ESP_LOGCONFIG(TAG, "  Transmit: %s", transmit_ ? "on (keys at this address)" : "off (listen only)");
+  for (const auto &p : model_.partitions)
+    ESP_LOGCONFIG(TAG, "  Partition %u", p.number);
+  ESP_LOGCONFIG(TAG, "  Zones named in YAML: %u", static_cast<unsigned>(model_.zones.size()));
 }
 
 void VistaTouchscreen::receive_task_start_(void *arg) { static_cast<VistaTouchscreen *>(arg)->receive_task_(); }
@@ -126,6 +169,7 @@ void VistaTouchscreen::receive_task_() {
 void VistaTouchscreen::count_(const char *payload, int len, int type, int source) {
   if (source == static_cast<int>(PacketType::CHKSUM_FAIL)) {
     n_chksum_++;
+    total_errors_++;
     return;
   }
   if (type != 0 || len < 1) {
@@ -136,16 +180,24 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
   ESP_LOGV(TAG, "rx %02X len %d source %02X", static_cast<uint8_t>(payload[0]), len, source);
 
   switch (static_cast<uint8_t>(payload[0])) {
+    case 0xF7: {
+      n_f7_++;
+      RawFrame raw;
+      raw.len = len < static_cast<int>(sizeof(raw.bytes)) ? len : static_cast<int>(sizeof(raw.bytes));
+      memcpy(raw.bytes, payload, raw.len);
+      // Never wait: the bus must be drained. A full queue drops the frame; the next one,
+      // a few seconds later, says the same or newer.
+      xQueueSend(frames_, &raw, 0);
+      break;
+    }
     case 0xF2:
       n_f2_++;
       break;
     case 0xF6:
       n_f6_++;
+      total_polls_++;
       if (len >= 2 && static_cast<uint8_t>(payload[1]) == address_)
         n_f6_ours_++;
-      break;
-    case 0xF7:
-      n_f7_++;
       break;
     case 0xF8:
       n_f8_++;
@@ -160,6 +212,144 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
     default:
       n_other_++;
       break;
+  }
+}
+
+// ---- Commands -----------------------------------------------------------------------------
+//
+// The Vista-20P keypad commands: code + 1 Off, 2 Away, 3 Stay, 33 Night-Stay, 7 Instant (Stay
+// with no entry delay), 4 Maximum (Away with no entry delay), 6 + zone(s) Bypass, 9 Chime,
+// 5 Test. All go out as one keypad reply at this device's address.
+
+bool VistaTouchscreen::send_(const char *code, const char *keys) {
+  if (!transmit_) {
+    ESP_LOGW(TAG, "Not sent: transmit is off (Phase 2, listen only)");
+    note_("Not sent: transmit is off");
+    return false;
+  }
+  if (!bus_.connected()) {
+    ESP_LOGW(TAG, "Not sent: no panel data");
+    return false;
+  }
+  char buf[sizeof(SendPacket::payload)];
+  size_t n = 0;
+  if (code != nullptr) {
+    for (int i = 0; i < 4; i++) {
+      if (code[i] < '0' || code[i] > '9') {
+        ESP_LOGW(TAG, "Not sent: the code must be 4 digits");
+        return false;
+      }
+    }
+    memcpy(buf, code, 4);
+    n = 4;
+  }
+  size_t k = strlen(keys);
+  if (n + k > sizeof(buf)) {
+    ESP_LOGW(TAG, "Not sent: %u keys is too many for one reply", static_cast<unsigned>(n + k));
+    return false;
+  }
+  memcpy(buf + n, keys, k);
+  n += k;
+  const bool ok = bus_.write(buf, static_cast<int>(n), address_, sequence_);
+  memset(buf, 0, sizeof(buf));
+  if (ok)
+    sequence_ += 0x40;
+  // The code is never logged: four dots stand in for it.
+  const std::string shown = std::string(code != nullptr ? "\u2022\u2022\u2022\u2022 " : "") + keys;
+  ESP_LOGI(TAG, "%s keys %s", ok ? "Sent" : "Send queue full, dropped", shown.c_str());
+  note_(std::string(ok ? "Sent: " : "Dropped: ") + shown);
+  return ok;
+}
+
+void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool instant, const char *code) {
+  using vista_ts_ui::ArmMode;
+  const char *keys = "2";
+  if (mode == ArmMode::AWAY)
+    keys = instant ? "4" : "2";
+  else if (mode == ArmMode::STAY)
+    keys = instant ? "7" : "3";
+  else
+    keys = "33";
+  send_(code, keys);
+}
+
+void VistaTouchscreen::disarm(uint8_t partition, const char *code) { send_(code, "1"); }
+
+void VistaTouchscreen::bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) {
+  // Code + 6 + each zone as 2 digits (3 above 99). One reply holds 24 keys, so a long list is sent
+  // in several; each starts with the code again, as someone at a keypad would type it.
+  std::string keys = "6";
+  auto flush = [&]() {
+    if (keys.size() > 1)
+      send_(code, keys.c_str());
+    keys = "6";
+  };
+  for (uint16_t z : zones) {
+    char num[5];
+    snprintf(num, sizeof(num), z > 99 ? "%03u" : "%02u", z);
+    if (4 + keys.size() + strlen(num) > sizeof(SendPacket::payload))
+      flush();
+    keys += num;
+  }
+  flush();
+}
+
+void VistaTouchscreen::console_key(uint8_t partition, char key) {
+  const char keys[2] = {key, 0};
+  send_(nullptr, keys);
+}
+
+void VistaTouchscreen::panic(uint8_t partition, vista_ts_ui::PanicType type) {
+  const char key = panic_keys_[static_cast<int>(type)];
+  if (key == 0) {
+    ESP_LOGW(TAG, "Panic not sent: no panic key set for this type in YAML (panic_keys)");
+    note_("Panic not sent: no key set");
+    return;
+  }
+  const char keys[2] = {key, 0};
+  send_(nullptr, keys);
+}
+
+void VistaTouchscreen::chime(uint8_t partition, const char *code) { send_(code, "9"); }
+
+void VistaTouchscreen::test_mode(uint8_t partition, const char *code) { send_(code, "5"); }
+
+void VistaTouchscreen::note_(const std::string &line) {
+  char stamp[16];
+  const uint32_t s = millis() / 1000;
+  snprintf(stamp, sizeof(stamp), "%02u:%02u:%02u ", static_cast<unsigned>(s / 3600 % 24),
+           static_cast<unsigned>(s / 60 % 60), static_cast<unsigned>(s % 60));
+  auto &recent = model_.bus.recent;
+  recent.insert(recent.begin(), stamp + line);
+  if (recent.size() > K_RECENT_LINES)
+    recent.pop_back();
+  model_.version++;
+}
+
+// The header clock and date. The panel's own clock comes with the AUI (Phase 5); until then the
+// system time is used once something (SNTP, or ESPHome's time component) has set it.
+void VistaTouchscreen::update_clock_() {
+  const uint32_t now = millis();
+  if (now - last_clock_ms_ < 1000)
+    return;
+  last_clock_ms_ = now;
+  const time_t t = ::time(nullptr);
+  struct tm tm;
+  if (localtime_r(&t, &tm) == nullptr || tm.tm_year < 2024 - 1900)
+    return;
+  static const char *const DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+  static const char *const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
+                                       "July",    "August",   "September", "October", "November", "December"};
+  char clock[12], date[40];
+  snprintf(clock, sizeof(clock), "%d:%02d %s", tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12, tm.tm_min,
+           tm.tm_hour < 12 ? "AM" : "PM");
+  snprintf(date, sizeof(date), "%s, %s %d", DAYS[tm.tm_wday], MONTHS[tm.tm_mon], tm.tm_mday);
+  if (model_.clock != clock || model_.date != date) {
+    model_.clock = clock;
+    model_.date = date;
+    model_.month = tm.tm_mon + 1;
+    model_.day = tm.tm_mday;
+    model_.version++;
   }
 }
 

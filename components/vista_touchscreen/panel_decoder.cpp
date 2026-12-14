@@ -1,0 +1,391 @@
+// Copyright (C) 2026 Tim Pletcher
+//
+// This file is part of esphome-vistaTS.
+//
+// Licensed under the GNU Lesser General Public License v2.1.
+// See COPYING.LESSER in the project root for details.
+
+#include "panel_decoder.h"
+
+#include <cctype>
+#include <cstring>
+
+#include "constants.h"
+
+namespace esphome::vista_touchscreen {
+
+using vista_ts_ui::ArmMode;
+using vista_ts_ui::Partition;
+using vista_ts_ui::PartitionState;
+using vista_ts_ui::Zone;
+using vista_ts_ui::ZoneState;
+
+// How long the display may go without naming a zone before it counts as closed again. The keypad
+// rotates through every message in turn, about 4 s each, so this must outlast a full rotation.
+static constexpr uint32_t ZONE_TTL_MS = 30000;
+// A transmitter's low battery is named only now and then.
+static constexpr uint32_t LOBAT_TTL_MS = 10 * 60 * 1000;
+// Panel-wide messages (panel battery, communication failure) are held this long after the last sighting.
+static constexpr uint32_t SYSTEM_TTL_MS = 10 * 60 * 1000;
+// An alarm is held this long after the last frame that showed it, so a display that rotates between
+// "ALARM 03" and another message doesn't flicker the screen out of its alarm page.
+static constexpr uint32_t ALARM_HOLD_MS = 12000;
+
+// ---- Decoding --------------------------------------------------------------------------
+
+static int bcd(uint8_t b) { return (b >> 4) * 10 + (b & 0x0F); }
+
+// "FAULT 104 GARAGE" -> 104; -1 when the line doesn't start with a word and a number.
+static int zone_from_line(const std::string &s, size_t *rest = nullptr) {
+  size_t p = 0;
+  while (p < s.size() && s[p] == ' ')
+    p++;
+  size_t w = p;
+  while (p < s.size() && isalpha(static_cast<unsigned char>(s[p])))
+    p++;
+  if (p == w || p >= s.size() || s[p] != ' ')
+    return -1;
+  while (p < s.size() && s[p] == ' ')
+    p++;
+  int n = -1;
+  for (; p < s.size() && isdigit(static_cast<unsigned char>(s[p])); p++) {
+    n = (n < 0 ? 0 : n) * 10 + (s[p] - '0');
+    if (n > 1000)
+      n = 1000;
+  }
+  if (rest != nullptr)
+    *rest = p;
+  return n;
+}
+
+// 16 display bytes to UTF-8. The two extended characters known so far (Swedish keypads) map as in
+// vistaECP's translation.h; anything else above 0x7F passes through as Latin-1.
+static std::string display_text(const uint8_t *src, bool strip_backlight) {
+  std::string out;
+  for (int i = 0; i < 16; i++) {
+    uint8_t c = src[i];
+    if (i == 0 && strip_backlight)
+      c &= 0x7F;
+    if (c == 0)
+      break;
+    if (c > 0x7F) {
+      uint8_t u = c == 0xE1 ? 0xE4 : c == 0xEF ? 0xF6 : c;
+      out += static_cast<char>(0xC0 | (u >> 6));
+      out += static_cast<char>(0x80 | (u & 0x3F));
+    } else {
+      out += static_cast<char>(c);
+    }
+  }
+  return out;
+}
+
+bool PanelDecoder::decode(const uint8_t *b, int len, F7Flags &f) {
+  if (len < 44)
+    return false;
+  memcpy(f.keypads, b + 1, 4);
+  f.zone = bcd(b[5]);
+  f.beeps = b[6] & K_BIT_MASK_BYTE1_BEEP;
+  f.night = b[6] & K_BIT_MASK_BYTE1_NIGHT;
+  f.armed_stay = b[7] & K_BIT_MASK_BYTE2_ARMED_STAY;
+  f.low_battery = b[7] & K_BIT_MASK_BYTE2_LOW_BAT;
+  f.fire_zone = b[7] & K_BIT_MASK_BYTE2_ALARM_ZONE;
+  f.ready = b[7] & K_BIT_MASK_BYTE2_READY;
+  f.system_flag = b[7] & K_BIT_MASK_BYTE2_SYSTEM_FLAG;
+  f.check = b[7] & K_BIT_MASK_BYTE2_CHECK_FLAG;
+  f.fire = b[7] & K_BIT_MASK_BYTE2_FIRE;
+  f.instant = b[8] & K_BIT_MASK_BYTE3_INSTANT;
+  f.program_mode = b[8] & K_BIT_MASK_BYTE3_PROGRAM;
+  f.chime = b[8] & K_BIT_MASK_BYTE3_CHIME_MODE;
+  f.bypass = b[8] & K_BIT_MASK_BYTE3_BYPASS;
+  f.ac_power = b[8] & K_BIT_MASK_BYTE3_AC_POWER;
+  f.armed_away = b[8] & K_BIT_MASK_BYTE3_ARMED_AWAY;
+  f.zone_alarm = (b[8] & K_BIT_MASK_BYTE3_ZONE_ALARM) && !f.system_flag;
+  f.in_alarm = b[8] & K_BIT_MASK_BYTE3_IN_ALARM;
+  f.line1 = display_text(b + 12, true);
+  f.line2 = display_text(b + 28, false);
+  // Byte 5 is BCD and stops at 99; above 0x90 the number is read from the text (as vistaECP does).
+  if (b[5] > 0x90) {
+    int z = zone_from_line(f.line1);
+    if (z > 0)
+      f.zone = z;
+  }
+  return true;
+}
+
+// ---- Model upkeep ------------------------------------------------------------------------
+
+void PanelDecoder::add_partition(uint8_t number, uint8_t keypad_address) {
+  Track t;
+  t.number = number;
+  t.keypad = keypad_address;
+  this->tracks_.push_back(t);
+  if (this->part_(number) == nullptr) {
+    Partition p;
+    p.number = number;
+    p.ready = false;
+    this->model_.partitions.push_back(p);
+  }
+}
+
+void PanelDecoder::add_zone(uint16_t number, uint8_t partition, const std::string &name, ZoneType type) {
+  Zone z;
+  z.number = number;
+  z.partition = partition;
+  z.name = name.empty() ? "Zone " + std::to_string(number) : name;
+  z.type = type;
+  this->model_.zones.push_back(z);
+}
+
+Partition *PanelDecoder::part_(uint8_t number) {
+  for (auto &p : this->model_.partitions)
+    if (p.number == number)
+      return &p;
+  return nullptr;
+}
+
+PanelDecoder::Seen &PanelDecoder::seen_for_(uint16_t zone) {
+  for (auto &s : this->seen_)
+    if (s.first == zone)
+      return s.second;
+  this->seen_.push_back({zone, Seen{}});
+  return this->seen_.back().second;
+}
+
+static std::string upper(const std::string &s) {
+  std::string u = s;
+  for (auto &c : u)
+    c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+  return u;
+}
+
+static ZoneType guess_type(const std::string &name_upper) {
+  auto has = [&](const char *w) { return name_upper.find(w) != std::string::npos; };
+  if (has("SMOKE") || has("FIRE") || has("HEAT"))
+    return ZoneType::SMOKE;
+  if (name_upper == "CO" || has(" CO") || has("CO ") || has("CARBON"))
+    return ZoneType::CO;
+  if (has("GLASS"))
+    return ZoneType::GLASS;
+  if (has("MOTION") || has("PIR"))
+    return ZoneType::MOTION;
+  if (has("WINDOW") || has("WIN "))
+    return ZoneType::WINDOW;
+  if (has("DOOR") || has("DR"))
+    return ZoneType::DOOR;
+  return ZoneType::OTHER;
+}
+
+// The zone the display names, added to the model the first time it's seen. Its name comes from the
+// display ("FAULT 04 GARAGE" / "DOOR" -> "Garage door") unless the YAML gave one.
+Zone *PanelDecoder::zone_(uint16_t number, uint8_t partition, const F7Flags &f) {
+  for (auto &z : this->model_.zones)
+    if (z.number == number)
+      return &z;
+  size_t rest = 0;
+  std::string name;
+  if (zone_from_line(f.line1, &rest) == number) {
+    name = f.line1.substr(rest) + " " + f.line2;
+    // Collapse spaces, then sentence case: "GARAGE  DOOR " -> "Garage door".
+    std::string tidy;
+    for (char c : name)
+      if (c != ' ' || (!tidy.empty() && tidy.back() != ' '))
+        tidy += c;
+    while (!tidy.empty() && tidy.back() == ' ')
+      tidy.pop_back();
+    name = tidy;
+  }
+  ZoneType type = guess_type(upper(name));
+  for (size_t i = 0; i < name.size(); i++)
+    name[i] = static_cast<char>(i == 0 ? toupper(static_cast<unsigned char>(name[i]))
+                                       : tolower(static_cast<unsigned char>(name[i])));
+  this->add_zone(number, partition, name, type);
+  return &this->model_.zones.back();
+}
+
+void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
+  size_t ti = 0;
+  for (; ti < this->tracks_.size(); ti++)
+    if (f.for_keypad(this->tracks_[ti].keypad))
+      break;
+  if (ti == this->tracks_.size())
+    return;  // for a keypad we don't follow
+  Track &t = this->tracks_[ti];
+  Partition *p = this->part_(t.number);
+  if (p == nullptr)
+    return;
+
+  // The first partition is the one this screen's Console shows.
+  if (ti == 0) {
+    auto pad = [](std::string s) {
+      s.resize(16, ' ');
+      return s;
+    };
+    this->model_.lcd_line1 = pad(f.line1);
+    this->model_.lcd_line2 = pad(f.line2);
+    this->model_.led_ready = f.ready;
+    this->model_.led_armed = f.armed();
+  }
+  this->model_.ac_power = f.ac_power;
+  std::string text = upper(f.line1 + " " + f.line2);
+  if (f.low_battery && (f.system_flag || f.check) && f.zone == 0) {
+    this->model_.low_battery = true;
+    this->battery_seen_ms_ = now;
+  }
+  if (f.system_flag && text.find("COMM") != std::string::npos) {
+    this->model_.comm_failure = true;
+    this->comm_seen_ms_ = now;
+  }
+  if (f.program_mode) {
+    this->changed_();
+    return;  // the display is the installer's menu; nothing in it is zone status
+  }
+
+  bool armed = f.armed();
+  uint16_t zn = f.zone >= 1 && f.zone <= 999 ? static_cast<uint16_t>(f.zone) : 0;
+  // An alarm now. "ALARM 03" with the zone-alarm bit while disarmed is the alarm memory, not an
+  // alarm (whether the in-alarm bit is still set then is one of the Phase 4 captures).
+  bool alarm_frame = f.in_alarm || f.fire || f.fire_zone || (armed && f.zone_alarm);
+
+  // ---- Zones named on the display ----
+  if (zn != 0) {
+    Zone *z = this->zone_(zn, t.number, f);
+    Seen &s = this->seen_for_(zn);
+    if (f.check) {
+      z->state = ZoneState::TROUBLE;
+      z->trouble = "Check";
+      s.trouble_ms = now;
+    } else if (f.low_battery && !f.system_flag) {
+      // "LOBAT 13": a transmitter's battery, not a fault.
+      if (z->state != ZoneState::BYPASSED && z->state != ZoneState::ALARM) {
+        z->state = ZoneState::TROUBLE;
+        z->trouble = "Low battery";
+      }
+      s.trouble_ms = now;
+    } else if (alarm_frame && (f.zone_alarm || f.fire_zone)) {
+      z->state = ZoneState::ALARM;
+      s.open_ms = now;
+    } else if (f.zone_alarm || f.fire_zone) {
+      // Alarm memory: says nothing about the zone now.
+    } else if (f.bypass && !armed && !f.system_flag) {
+      z->state = ZoneState::BYPASSED;
+      s.bypass_ms = now;
+    } else if (!f.system_flag && !f.bypass && !armed && !f.ready) {
+      if (z->state != ZoneState::BYPASSED)
+        z->state = ZoneState::OPEN;
+      s.open_ms = now;
+    }
+  }
+  // Ready means nothing is open; the bypass light off while disarmed means nothing is bypassed.
+  for (auto &z : this->model_.zones) {
+    if (z.partition != t.number)
+      continue;
+    if (f.ready && z.state == ZoneState::OPEN)
+      z.state = ZoneState::CLOSED;
+    if (!f.bypass && !armed && z.state == ZoneState::BYPASSED)
+      z.state = ZoneState::CLOSED;
+  }
+
+  // ---- Partition state ----
+  p->ready = f.ready;
+  p->chime = f.chime;
+  if (alarm_frame) {
+    t.last_alarm_ms = now;
+    t.alarm_fire = f.fire || f.fire_zone;
+    p->state = PartitionState::ALARM;
+    p->alarm_text = t.alarm_fire ? "Fire alarm" : "Intrusion alarm";
+    if (zn != 0)
+      p->alarm_zone = zn;
+    if (armed)
+      p->mode = f.armed_away ? ArmMode::AWAY : f.night ? ArmMode::NIGHT : ArmMode::STAY;
+  } else if (p->state == PartitionState::ALARM && now - t.last_alarm_ms < ALARM_HOLD_MS && (armed || t.alarm_fire)) {
+    // Still alarm: the display has rotated to another message for a moment.
+  } else {
+    if (p->state == PartitionState::ALARM) {
+      p->memory_zone = p->alarm_zone;
+      p->alarm_text.clear();
+      p->alarm_zone = 0;
+      for (auto &z : this->model_.zones)
+        if (z.partition == t.number && z.state == ZoneState::ALARM)
+          z.state = ZoneState::CLOSED;
+    }
+    if (!armed) {
+      p->state = PartitionState::DISARMED;
+      p->instant = false;
+      p->exit_remaining = p->entry_remaining = 0;
+      t.exit_started_ms = t.entry_started_ms = 0;
+      // "ALARM 03" while disarmed is the alarm memory; it goes when code + Off clears it.
+      if (f.zone_alarm && zn != 0)
+        p->memory_zone = zn;
+      else if (text.find("DISARMED") != std::string::npos)
+        p->memory_zone = 0;
+    } else {
+      p->mode = f.armed_away ? ArmMode::AWAY : f.night ? ArmMode::NIGHT : ArmMode::STAY;
+      p->instant = f.instant;
+      if (text.find("DISARM SYSTEM") != std::string::npos || text.find("ALARM OCCURS") != std::string::npos) {
+        if (t.entry_started_ms == 0)
+          t.entry_started_ms = now;
+        p->state = PartitionState::ENTRY_DELAY;
+      } else if (text.find("MAY EXIT") != std::string::npos || text.find("EXIT NOW") != std::string::npos) {
+        if (t.exit_started_ms == 0)
+          t.exit_started_ms = now;
+        p->state = PartitionState::EXIT_DELAY;
+        t.entry_started_ms = 0;
+      } else {
+        p->state = PartitionState::ARMED;
+        t.exit_started_ms = t.entry_started_ms = 0;
+      }
+    }
+  }
+  this->tick(now);
+  this->changed_();
+}
+
+void PanelDecoder::tick(uint32_t now) {
+  bool changed = false;
+  // The panel doesn't send the delay's length or what is left, so the screen counts the
+  // programmed delay itself and holds at 1 until the panel moves on.
+  for (auto &t : this->tracks_) {
+    Partition *p = this->part_(t.number);
+    if (p == nullptr)
+      continue;
+    auto left = [now](uint32_t started, uint16_t total) -> uint16_t {
+      uint32_t gone = (now - started) / 1000;
+      return gone + 1 >= total ? 1 : static_cast<uint16_t>(total - gone);
+    };
+    if (p->state == PartitionState::EXIT_DELAY && t.exit_started_ms != 0) {
+      uint16_t r = left(t.exit_started_ms, this->exit_s_);
+      changed |= r != p->exit_remaining;
+      p->exit_remaining = r;
+    }
+    if (p->state == PartitionState::ENTRY_DELAY && t.entry_started_ms != 0) {
+      uint16_t r = left(t.entry_started_ms, this->entry_s_);
+      changed |= r != p->entry_remaining;
+      p->entry_remaining = r;
+    }
+  }
+  for (auto &z : this->model_.zones) {
+    Seen &s = this->seen_for_(z.number);
+    if (z.state == ZoneState::OPEN && now - s.open_ms > ZONE_TTL_MS) {
+      z.state = ZoneState::CLOSED;
+      changed = true;
+    }
+    uint32_t ttl = z.trouble == "Low battery" ? LOBAT_TTL_MS : ZONE_TTL_MS;
+    if (z.state == ZoneState::TROUBLE && now - s.trouble_ms > ttl) {
+      z.state = ZoneState::CLOSED;
+      z.trouble.clear();
+      changed = true;
+    }
+  }
+  if (this->model_.low_battery && now - this->battery_seen_ms_ > SYSTEM_TTL_MS) {
+    this->model_.low_battery = false;
+    changed = true;
+  }
+  if (this->model_.comm_failure && now - this->comm_seen_ms_ > SYSTEM_TTL_MS) {
+    this->model_.comm_failure = false;
+    changed = true;
+  }
+  if (changed)
+    this->changed_();
+}
+
+}  // namespace esphome::vista_touchscreen

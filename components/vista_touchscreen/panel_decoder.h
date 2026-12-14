@@ -1,0 +1,91 @@
+// Copyright (C) 2026 Tim Pletcher
+//
+// This file is part of esphome-vistaTS.
+//
+// Licensed under the GNU Lesser General Public License v2.1.
+// See COPYING.LESSER in the project root for details.
+
+#pragma once
+
+// Turns the panel's F7 keypad frames into the touchscreen's AlarmModel.
+//
+// No ESP-IDF here, so tests/test_panel_decoder.cpp builds and runs it on a desktop. The byte layout
+// and the rules (which flags may open a zone, holding the alarm across a rotating display, the
+// zone time-out) follow vistaECP-idf's packet_dispatcher and partition_manager, which were worked
+// out on a real Vista-20P; this is a smaller version of them, not a copy (see SYNC.md).
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "esphome/components/vista_ts_ui/alarm_model.h"
+
+namespace esphome::vista_touchscreen {
+
+using vista_ts_ui::AlarmModel;
+using vista_ts_ui::ZoneType;
+
+// One F7 frame, decoded. Field meanings as in vistaECP's StatusFlags.
+struct F7Flags {
+  uint8_t keypads[4]{};  // address bits: byte (addr >> 3), bit (addr & 7)
+  int zone{0};
+  uint8_t beeps{0};
+  bool night{false}, armed_stay{false}, armed_away{false}, instant{false};
+  bool ready{false}, low_battery{false}, check{false}, fire{false}, fire_zone{false}, system_flag{false};
+  bool in_alarm{false}, zone_alarm{false}, ac_power{false}, chime{false}, bypass{false}, program_mode{false};
+  std::string line1, line2;  // the two 16-character display lines, trailing spaces kept
+
+  bool for_keypad(uint8_t address) const { return (this->keypads[address >> 3] >> (address & 7)) & 1; }
+  bool armed() const { return this->armed_away || this->armed_stay || this->night || this->instant; }
+};
+
+class PanelDecoder {
+ public:
+  explicit PanelDecoder(AlarmModel &model) : model_(model) {}
+
+  // Each partition is followed through a keypad address assigned to it in the panel (the
+  // touchscreen's own address, or a keypad's). The first one is the one the Console shows.
+  void add_partition(uint8_t number, uint8_t keypad_address);
+  // Zones known in advance keep their name and type; others are added as the display names them.
+  void add_zone(uint16_t number, uint8_t partition, const std::string &name, ZoneType type);
+  void set_delays(uint16_t exit_s, uint16_t entry_s) {
+    this->exit_s_ = exit_s;
+    this->entry_s_ = entry_s;
+  }
+
+  // Decodes a frame as the bus layer delivers it (payload[0] = 0xF7, at least 44 bytes).
+  // Returns false for a frame too short to read.
+  static bool decode(const uint8_t *buf, int len, F7Flags &out);
+
+  // Applies one frame. now_ms is any monotonic millisecond clock.
+  void on_f7(const F7Flags &f, uint32_t now_ms);
+  // Countdowns and time-outs; call often (every loop is fine).
+  void tick(uint32_t now_ms);
+
+ protected:
+  struct Track {
+    uint8_t number{1};
+    uint8_t keypad{0};
+    uint32_t last_alarm_ms{0};
+    bool alarm_fire{false};
+    uint32_t exit_started_ms{0};
+    uint32_t entry_started_ms{0};
+  };
+  struct Seen {
+    uint32_t open_ms{0}, bypass_ms{0}, trouble_ms{0};
+  };
+
+  vista_ts_ui::Partition *part_(uint8_t number);
+  vista_ts_ui::Zone *zone_(uint16_t number, uint8_t partition, const F7Flags &f);
+  void changed_() { this->model_.version++; }
+
+  AlarmModel &model_;
+  std::vector<Track> tracks_;
+  std::vector<std::pair<uint16_t, Seen>> seen_;
+  Seen &seen_for_(uint16_t zone);
+  uint16_t exit_s_{60}, entry_s_{30};
+  uint32_t comm_seen_ms_{0};
+  uint32_t battery_seen_ms_{0};
+};
+
+}  // namespace esphome::vista_touchscreen

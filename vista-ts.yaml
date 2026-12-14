@@ -85,6 +85,19 @@ vista_touchscreen:
   # (Phase 3).  Listening needs no address.
   address: 2
   debug_log: false
+  # Phase 3: send keys (arm, disarm, Console).  Leave off until address 2 is
+  # enabled in *189.
+  transmit: false
+  # Followed through keypad 16's display (partition 1's keypad).
+  partitions:
+    - partition: 1
+      keypad_address: 16
+  # The panel's *34 exit and *35 entry delays, for the countdowns.
+  exit_delay: 60s
+  entry_delay: 30s
+  # Zone names and types; zones not listed are named from the panel's display.
+  # zones:
+  #   - {zone: 3, name: Back door, type: door}
 
 # ---- Display, touch, backlight (pins from Elecrow's example for this board) ----
 
@@ -141,7 +154,7 @@ lvgl:
 # ---- Screens ----
 
 # Bring-up only: a pretend panel so the screens and touch can be checked on day one.
-# Phase 2 replaces `backend: demo_panel` with the vista_touchscreen component.
+# Phase 2 (bus wired): set `backend: vista_ts` below for the real panel.
 vista_ts_sim:
   id: demo_panel
   demo: true

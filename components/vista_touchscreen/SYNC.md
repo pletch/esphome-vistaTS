@@ -25,6 +25,15 @@ that asked for them"), copied 2026-12-13.
 | `constants.h` | none |
 | `expander_map.h` | none |
 
+## This repo's own files
+
+`vista_touchscreen.{h,cpp}`, `panel_decoder.{h,cpp}` and `__init__.py` are not
+copies. `panel_decoder` follows the F7 rules of vistaECP-idf's
+`packet_dispatcher.cpp` (frame layout, 3-digit zones from the text) and
+`partition_manager.cpp` (which flags may open a zone, LOBAT is not a fault,
+alarm held across a rotating display) in a smaller form; a fix to those rules
+there should be checked against it here. `tests/run.sh` replays frames through it.
+
 ## Policy
 
 - **Copy byte-for-byte.** The expander, RF receiver and LRR emulation in these

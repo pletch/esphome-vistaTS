@@ -341,6 +341,24 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
 - **Code handling** — user codes entered on screen are used once and discarded: never logged, never
   stored, masked in any debug output.
 
+**As built (Dec 2026), Phase 2/3 groundwork:** `VistaTouchscreen` is the `AlarmBackend`.
+- The receive task copies F7 frames into a queue; `loop()` decodes them with `PanelDecoder`
+  (`panel_decoder.{h,cpp}`, no ESP-IDF) into the AlarmModel: partition state, Away/Stay/Night/
+  Instant, exit and entry countdowns (from the `exit_delay`/`entry_delay` options, since the panel
+  doesn't send them; held at 1 s until the panel moves on), alarm with zone, alarm memory, fire,
+  zone faults/bypass/check/low battery from the rotating display with a 30 s time-out, zones named
+  from the display text when not listed in YAML, AC, panel battery, comm failure, display lines
+  and lights, bus diagnostics. The clock comes from system time until the AUI clock (Phase 5).
+- `tests/run.sh` replays F7 frames through the decoder on the desktop (11 cases). Real frames from
+  Phase 2/4 should be added there as they are recorded.
+- Commands (`transmit: true`, off by default): code + 1/2/3/33/7/4/6+zones/9/5 as one keypad reply
+  at the device's address; Console keys; panic only through `panic_keys` set in YAML. Bypass is
+  per zone on this path (code + 6 + zone numbers). "Hit * for faults" is answered automatically.
+- **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
+  0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
+  memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real
+  backend until the Phase 4 code-check capture.
+
 ### 3.2a FreeRTOS task layout
 Same model as vistaECP-idf: dedicated FreeRTOS tasks for everything time-critical, joined by queues
 and task notifications; the ESPHome main loop only publishes and renders.

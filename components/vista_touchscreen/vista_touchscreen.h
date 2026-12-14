@@ -9,9 +9,12 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 
+#include "esphome/components/vista_ts_ui/alarm_model.h"
 #include "esphome/core/component.h"
 
+#include "panel_decoder.h"
 #include "vista_bus.h"
 
 namespace esphome::vista_touchscreen {
@@ -27,7 +30,10 @@ namespace esphome::vista_touchscreen {
 // Everything alarm-related here runs from the bus alone.  It must never wait
 // on, or require, the api or wifi components: the touchscreen has to work
 // when Home Assistant is unreachable.
-class VistaTouchscreen : public Component {
+// The real panel behind the screens. Phase 2: the keypad display frames (F7) fill the AlarmModel.
+// Phase 3 (`transmit: true`): commands go out as keypad keys at this device's address, the way a
+// 6270 sends Console keys; AUI commands replace them after the Phase 4 captures.
+class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
  public:
   void set_pins(int rx_pin, int tx_pin, int uart_num) {
     rx_pin_ = rx_pin;
@@ -35,6 +41,29 @@ class VistaTouchscreen : public Component {
     uart_num_ = uart_num;
   }
   void set_address(uint8_t address) { address_ = address; }
+  void set_transmit(bool on) { transmit_ = on; }
+  void add_partition(uint8_t number, uint8_t keypad_address) { decoder_.add_partition(number, keypad_address); }
+  void add_zone(uint16_t number, uint8_t partition, const std::string &name, uint8_t type) {
+    decoder_.add_zone(number, partition, name, static_cast<vista_ts_ui::ZoneType>(type));
+  }
+  void set_delays(uint16_t exit_s, uint16_t entry_s) { decoder_.set_delays(exit_s, entry_s); }
+  // Panic keys ('A'-'D', 0 = not set): which function key the installer programmed for each.
+  void set_panic_keys(char fire, char police, char medical) {
+    panic_keys_[0] = fire;
+    panic_keys_[1] = police;
+    panic_keys_[2] = medical;
+  }
+
+  // AlarmBackend
+  const vista_ts_ui::AlarmModel &model() const override { return model_; }
+  void arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool instant, const char *code) override;
+  void disarm(uint8_t partition, const char *code) override;
+  void bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) override;
+  bool can_bypass_individually() const override { return true; }
+  void console_key(uint8_t partition, char key) override;
+  void panic(uint8_t partition, vista_ts_ui::PanicType type) override;
+  void chime(uint8_t partition, const char *code) override;
+  void test_mode(uint8_t partition, const char *code) override;
 
   void setup() override;
   void loop() override;
@@ -52,6 +81,10 @@ class VistaTouchscreen : public Component {
   void receive_task_();
   void count_(const char *payload, int len, int type, int source);
   void log_summary_();
+  // Code + keys as one keypad reply. Returns false (and logs why) when nothing was sent.
+  bool send_(const char *code, const char *keys);
+  void note_(const std::string &line);
+  void update_clock_();
 
   VistaBus bus_;
   int rx_pin_{-1};
@@ -72,6 +105,24 @@ class VistaTouchscreen : public Component {
   std::atomic<uint32_t> n_fa_fb_{0};    // expander / RF receiver
   std::atomic<uint32_t> n_chksum_{0};   // checksum failures
   std::atomic<uint32_t> n_other_{0};    // anything else (echoes, unknown)
+  // Totals since boot, for Tools -> Bus diagnostics.
+  std::atomic<uint32_t> total_errors_{0};
+  std::atomic<uint32_t> total_polls_{0};
+
+  // F7 frames, receive task -> loop(). Raw bytes: decoding allocates, so it happens in loop().
+  struct RawFrame {
+    uint8_t bytes[48];
+    int len;
+  };
+  QueueHandle_t frames_{nullptr};
+
+  vista_ts_ui::AlarmModel model_;
+  PanelDecoder decoder_{model_};
+  bool transmit_{false};
+  char panic_keys_[3]{0, 0, 0};
+  uint8_t sequence_{0};
+  uint32_t last_hit_star_ms_{0};
+  uint32_t last_clock_ms_{0};
 
   bool last_connected_{false};
   uint32_t last_summary_ms_{0};
