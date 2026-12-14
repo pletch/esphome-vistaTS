@@ -810,9 +810,9 @@ void VistaTsUi::refresh_partitions_() {
 namespace {
 const char *const SETTINGS_SECTIONS[] = {"Display", "Sounds", "Security", "Home Assistant", "Network", "Time", "About"};
 const uint32_t SETTINGS_ICONS[] = {I_MONITOR, I_VOLUME, I_SHIELD_LOCK, I_HOME, I_WIFI, I_CLOCK, I_INFO};
-const char *const TOOLS_SECTIONS[] = {"Bus diagnostics", "System test",  "Touch test",
-                                      "Sound test",      "Clean screen", "Restart"};
-const uint32_t TOOLS_ICONS[] = {I_PULSE, I_TEST, I_TAP, I_VOLUME, I_BROOM, I_RESTART};
+const char *const TOOLS_SECTIONS[] = {"Bus diagnostics", "System test",   "Touch test", "Sound test",
+                                      "Clean screen",    "Panel address", "Restart"};
+const uint32_t TOOLS_ICONS[] = {I_PULSE, I_TEST, I_TAP, I_VOLUME, I_BROOM, I_KEYBOARD, I_RESTART};
 constexpr int32_t NAV_W = 240, ROW_H = 74;
 }  // namespace
 
@@ -1027,6 +1027,8 @@ void VistaTsUi::rebuild_settings_pane_() {
       value(row("Firmware", "ESPHome " ESPHOME_VERSION), "vistaTS");
       value(row("Panel", "Keypad bus"), m.panel_connected ? "Talking" : "Silent",
             m.panel_connected ? C_GREEN : C_ORANGE_FG);
+      if (this->backend_->aui_address() != 0)
+        value(row("Panel address", "Change it in Tools"), std::to_string(this->backend_->aui_address()));
       value(row("Fonts and icons", "Roboto, VT323, Material Design Icons"), "Open licences");
       break;
   }
@@ -1038,9 +1040,10 @@ void VistaTsUi::rebuild_settings_pane_() {
 
 void VistaTsUi::build_tools_() {
   this->tls_.page =
-      build_nav_page(this, this->root_, TOOLS_SECTIONS, TOOLS_ICONS, 6, this->tls_.nav, this->tls_.pane, [this](int i) {
+      build_nav_page(this, this->root_, TOOLS_SECTIONS, TOOLS_ICONS, 7, this->tls_.nav, this->tls_.pane, [this](int i) {
         this->tools_section_ = i;
         this->restart_armed_ = false;
+        this->address_choice_ = 0;
         this->tools_key_.clear();
         this->rebuild_tools_pane_();
         this->dirty_();
@@ -1157,6 +1160,47 @@ void VistaTsUi::rebuild_tools_pane_() {
         this->clean_until_ = millis() + 30000;
         this->dirty_();
       });
+      break;
+    }
+    case 5: {
+      // The 6270 keeps its address in its own setup; this screen starts from the YAML's and a
+      // change here is saved over it. Only the four addresses the panel gives touchscreens.
+      const uint8_t now_at = this->backend_->aui_address(), yaml = this->backend_->yaml_aui_address();
+      if (now_at == 0) {
+        heading("Panel address", "This screen isn't on a keypad bus, so it has no address.");
+        break;
+      }
+      heading("Panel address", "The address this screen answers at on the keypad bus. Turn it on in the "
+                               "panel's programming (*189) first, and never give it the address of a keypad "
+                               "or another touchscreen: two devices on one address garble each other.");
+      static const uint8_t ADDRS[] = {1, 2, 5, 6};
+      const uint8_t shown = this->address_choice_ != 0 ? this->address_choice_ : now_at;
+      for (int i = 0; i < 4; i++) {
+        const uint8_t a = ADDRS[i];
+        const bool sel = a == shown;
+        lv_obj_t *b = button(this, pane, 24 + i * 112, 140, 100, 56, std::to_string(a), sel ? C_SEL_BG : C_CTRL,
+                             sel ? C_SEL_FG : C_TEXT);
+        this->on_click(b, [this, a, now_at]() {
+          this->address_choice_ = a == now_at ? 0 : a;
+          this->rebuild_tools_pane_();
+        });
+      }
+      std::string note = "Now at address " + std::to_string(now_at) +
+                         (now_at == yaml ? ", from the YAML." : ". The YAML says " + std::to_string(yaml) + ".");
+      if (this->address_choice_ != 0) {
+        const uint8_t a = this->address_choice_;
+        lv_obj_t *mv =
+            button(this, pane, 24, 222, 300, 52, "Move to address " + std::to_string(a), A_CARD, C_RED_TITLE);
+        this->on_click(mv, [this, a]() {
+          this->backend_->set_aui_address(a);
+          this->address_choice_ = 0;
+          this->rebuild_tools_pane_();
+        });
+        note = "Is address " + std::to_string(a) +
+               " turned on in *189 and free? The screen moves as soon as nothing is on its way to the panel, "
+               "and keeps it after a restart.";
+      }
+      wrap_text(this, pane, FontRole::R16, C_SOFT, note, 24, this->address_choice_ != 0 ? 292 : 222, pw - 48);
       break;
     }
     default: {

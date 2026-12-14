@@ -82,7 +82,8 @@ vista_touchscreen:
   rx_pin: 48  # yellow wire, through the interface circuit
   uart_num: 1
   # Development address; must be enabled in *189 before anything is sent
-  # (Phase 3).  Listening needs no address.
+  # (Phase 3).  Listening needs no address.  Tools > Panel address on the
+  # screen overrides it (saved until a factory reset).
   address: 2
   debug_log: false
   # Phase 3: send keys (arm, disarm, Console).  Leave off until address 2 is

@@ -183,6 +183,13 @@ script:
       - script.execute: { id: snap, name: "35-clean-screen" }
       - script.wait: snap
       - delay: 31s
+      # Panel address, from Tools: address 5 picked, waiting for "Move".
+      - lambda: id(ui).show_page("tools"); id(ui).tap(136, 380);
+      - delay: 300ms
+      - lambda: id(ui).tap(566, 234);
+      - script.execute: { id: snap, name: "55-tools-address" }
+      - script.wait: snap
+      - lambda: id(ui).tap(136, 100);
       # Home Assistant pages: only the entities listed in sim/common.yaml.
       - lambda: id(sim).set_scenario("ready"); id(ui).show_page("favorites");
       - script.execute: { id: snap, name: "36-favorites" }

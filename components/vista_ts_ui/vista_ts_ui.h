@@ -337,6 +337,7 @@ class VistaTsUi : public Component {
   uint32_t sound_until_{0};
   std::string sound_playing_;
   bool restart_armed_{false};
+  uint8_t address_choice_{0};  // Tools > Panel address: picked, waiting for "Move"
   HaBackend *ha_{nullptr};
   std::vector<HaEntity> ha_entities_;  // from the YAML, handed to the backend at setup
   std::vector<HaCamera> ha_cameras_;

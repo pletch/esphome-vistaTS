@@ -78,7 +78,10 @@ touchscreen at address 6).
 - **Final swap:** either keep the screen on 2 and set the retired 6270's `*189` entry to 0, or move the
   screen to the retired unit's address (5 or 6) and set entry 2 back to 0. Either way, only one device
   may answer any address.
-- The address is a YAML option, never hard-coded.
+- The address is a YAML option, never hard-coded. Tools → Panel address can change it on the screen (1, 2,
+  5 or 6), as the 6270 sets its own: behind the master code, saved over the YAML's until a factory
+  reset, and used once nothing is on its way to the panel (no restart; `VistaBus` takes the address
+  with each packet). About shows the address in use.
 
 | 6270 feature | Source on the bus | Status of our decoding |
 |---|---|---|

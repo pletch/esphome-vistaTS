@@ -161,6 +161,11 @@ class AlarmBackend {
   // False until the backend knows how to ask the panel (the bus backend: after the Phase 4
   // capture). Until then the protected pages stay locked and say why (Tim, Dec 2026).
   virtual bool can_check_codes() const { return false; }
+  // The AUI address this screen answers at (1, 2, 5 or 6; 0 if there is none), the one the YAML
+  // gives, and a change made in Tools: saved, and used once nothing is on its way to the panel.
+  virtual uint8_t aui_address() const { return 0; }
+  virtual uint8_t yaml_aui_address() const { return 0; }
+  virtual bool set_aui_address(uint8_t address) { return false; }
   // Code + Chime (9), and code + Test (5) to start panel test mode; disarm ends it.
   virtual void chime(uint8_t partition, const char *code) {}
   // Silence a sounding fire alarm without a code, as the 6270's Silence button does (key 1 alone,

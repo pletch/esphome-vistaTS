@@ -67,6 +67,9 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   // The panel checks the code over the AUI, as the 6270 does for its CS setup menu.
   void check_code(uint8_t partition, const char *code, std::function<void(vista_ts_ui::CodeCheck)> done) override;
   bool can_check_codes() const override { return transmit_; }
+  uint8_t aui_address() const override { return pending_address_ != 0 ? pending_address_ : address_; }
+  uint8_t yaml_aui_address() const override { return yaml_address_; }
+  bool set_aui_address(uint8_t address) override;
   void test_mode(uint8_t partition, const char *code) override;
 
   void setup() override;
@@ -141,6 +144,11 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint32_t aui_events_seen_{0};
   bool program_mode_{false};
   uint32_t walk_asked_ms_{0};
+  // Address set in Tools: saved at once, used once nothing is on its way (see loop()).
+  uint8_t yaml_address_{0};
+  uint8_t pending_address_{0};
+  uint32_t last_send_ms_{0};
+  ESPPreferenceObject address_pref_;
   std::function<void(vista_ts_ui::CodeCheck)> code_done_;  // a code check waiting for the panel         // code + 5
                                                            // sent: answer the panel's "1=Dial, 0=Walk" with 0
   std::vector<uint16_t> yaml_zones_;                       // named in YAML: the panel's names don't replace them

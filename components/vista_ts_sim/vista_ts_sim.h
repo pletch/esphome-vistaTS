@@ -57,6 +57,13 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
   void test_mode(uint8_t partition, const char *code) override;
 
   bool can_check_codes() const override { return true; }
+  uint8_t aui_address() const override { return this->aui_address_; }
+  uint8_t yaml_aui_address() const override { return 2; }
+  bool set_aui_address(uint8_t address) override {
+    this->aui_address_ = address;
+    this->bus_line_("Now at address " + std::to_string(address));
+    return true;
+  }
   // HaBackend
   void add_entity(const HaEntity &e) override;
   void add_camera(const HaCamera &c) override;
@@ -73,6 +80,7 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
                   const std::string &code);
   void seed_events_();
   void bus_line_(const std::string &line);
+  uint8_t aui_address_{2};
   Partition *part_(uint8_t number);
   bool code_ok_(const char *code) const;
   void reset_zones_();

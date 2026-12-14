@@ -24,6 +24,9 @@
 namespace esphome::vista_touchscreen {
 
 static const char *const TAG = "vista_ts";
+static constexpr uint32_t ADDRESS_KEY = 0x76544101;  // the AUI address chosen in Tools, one byte
+// The four addresses a Vista-20P gives touchscreens (*189).
+static bool valid_address_(uint8_t a) { return a == 1 || a == 2 || a == 5 || a == 6; }
 
 // How often loop() logs the frame counts.
 static constexpr uint32_t K_SUMMARY_INTERVAL_MS = 30000;
@@ -63,6 +66,12 @@ void VistaTouchscreen::setup() {
 
   // F7 keypad frames and F2 AUI frames, receive task -> loop().
   frames_ = xQueueCreate(16, sizeof(RawFrame));
+  // An address chosen in Tools wins over the YAML's until a factory reset clears it.
+  yaml_address_ = address_;
+  address_pref_ = global_preferences->make_preference<uint8_t>(ADDRESS_KEY, true);
+  uint8_t saved = 0;
+  if (address_pref_.load(&saved) && valid_address_(saved))
+    address_ = saved;
   aui_.set_address(address_);
   {
     std::vector<uint8_t> parts;
@@ -87,8 +96,29 @@ void VistaTouchscreen::setup() {
   last_summary_ms_ = millis();
 }
 
+bool VistaTouchscreen::set_aui_address(uint8_t address) {
+  if (!valid_address_(address))
+    return false;
+  pending_address_ = address == address_ ? 0 : address;
+  address_pref_.save(&address);
+  global_preferences->sync();
+  ESP_LOGI(TAG, "AUI address %u chosen in Tools%s", address, pending_address_ ? "; moving when the bus is quiet" : "");
+  return true;
+}
+
 void VistaTouchscreen::loop() {
   const uint32_t now = millis();
+  // Move to an address chosen in Tools once nothing is on its way: no keys sent in the last 3 s
+  // (the bus sends within a poll cycle, retries included), no AUI answer awaited, no code check
+  // and no walk-test prompt pending. Until then everything stays at the old address.
+  if (pending_address_ != 0 && now - last_send_ms_ > 3000 && !aui_.busy() && !code_done_ && walk_asked_ms_ == 0) {
+    ESP_LOGI(TAG, "Now at AUI address %u (was %u)", pending_address_, address_);
+    note_("Now at address " + std::to_string(pending_address_));
+    address_ = pending_address_;
+    sequence_ = 0x20 | address_;
+    aui_.set_address(address_);
+    pending_address_ = 0;
+  }
   RawFrame raw;
   while (xQueueReceive(frames_, &raw, 0) == pdTRUE) {
     if (raw.bytes[0] == 0xF2) {
@@ -152,7 +182,7 @@ void VistaTouchscreen::dump_config() {
   ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d", rx_pin_);
   ESP_LOGCONFIG(TAG, "  Bus TX (green): GPIO%d", tx_pin_);
   ESP_LOGCONFIG(TAG, "  UART: %d", uart_num_);
-  ESP_LOGCONFIG(TAG, "  Address: %u", address_);
+  ESP_LOGCONFIG(TAG, "  Address: %u%s", address_, address_ != yaml_address_ ? " (set in Tools)" : "");
 #ifndef LEGACY_SE_PROTOCOL
   ESP_LOGCONFIG(TAG, "  Protocol: Vista 20P");
 #else
@@ -282,6 +312,7 @@ bool VistaTouchscreen::send_(const char *code, const char *keys) {
   memcpy(buf + n, keys, k);
   n += k;
   const bool ok = bus_.write(buf, static_cast<int>(n), address_, sequence_);
+  last_send_ms_ = millis();
   memset(buf, 0, sizeof(buf));
   if (ok)
     sequence_ += 0x40;
@@ -423,6 +454,7 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
   if (transmit_ && bus_.connected() && !program_mode_ && aui_.next_request(now, req)) {
     if (bus_.writedirect(reinterpret_cast<const char *>(req.data()), static_cast<int>(req.size()), address_, sequence_))
       sequence_ += 0x40;
+    last_send_ms_ = now;
     std::fill(req.begin(), req.end(), 0);  // a code check carries a code
   }
 

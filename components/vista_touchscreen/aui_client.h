@@ -52,6 +52,8 @@ class AuiClient {
 
   explicit AuiClient(uint8_t address = 0) : address_(address) {}
   void set_address(uint8_t address) { this->address_ = address; }
+  // A request is waiting for its answer, or a code check is about to go.
+  bool busy() const { return this->step_ != Step::NONE || this->code_waiting_; }
   void set_partitions(const std::vector<uint8_t> &p) { this->partitions_ = p; }
   // Zones read before (flash), valid while the panel's config counter still says `counter`.
   void set_cached_zones(int counter, const std::vector<AuiZone> &zones);
