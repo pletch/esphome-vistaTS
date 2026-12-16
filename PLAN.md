@@ -379,7 +379,12 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   `vista_touchscreen` together with `check_code()`.
 - **Sounds (Dec 2026):** `annunciator.{h,cpp}` (desktop-tested) works out what to sound from the
   model and synthesizes 16 kHz mono for an ESPHome `speaker` (`vista_ts_ui: speaker:`; on the V1.x
-  board the NS4168 on I2S 21/22/23, amplifier on GPIO30). Codes 1–3 play that many beeps once per
+  board the NS4168 on I2S 21/22/23, amplifier on GPIO30). On the V1.1 board (checked 16 Dec 2026):
+  GPIO30 **low** turns the amplifier on (Elecrow's `bsp_audio.c`), and it hums when idle, so
+  `vista_ts_ui: amplifier:` switches it on only while a sound plays; there are **two speakers, one
+  per channel**, so the samples go out as stereo with both channels the same; 400 ms are queued
+  ahead (less ran dry when a tap rebuilt the page). Alarm tones at 0.9 of full scale, loud enough to
+  wake (Tim). Codes 1–3 play that many beeps once per
   frame; 5 and 4 play slow and fast beeps while sent ("Entry and exit delay beeps" can turn them
   off). Burglary: a two-tone warble; fire: temporal-3; CO: temporal-4; all stop when the panel
   silences or clears. **Panic is silent at the screen**: a silent panic must stay silent, and an
