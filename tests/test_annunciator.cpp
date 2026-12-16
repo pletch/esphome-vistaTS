@@ -150,6 +150,90 @@ static void t_test_sounds() {
   CHECK(a.pattern() == Pattern::FIRE);
 }
 
+// Stand-in clips: 0.2 s of a constant level, so speech is easy to see in the output.
+static std::vector<uint8_t> fake_clip() {
+  std::vector<uint8_t> b;
+  for (int i = 0; i < 3200; i++) {
+    b.push_back(0x10);
+    b.push_back(0x27);  // 10000
+  }
+  return b;
+}
+
+static void t_voice() {
+  using Phrase = Annunciator::Phrase;
+  static const std::vector<uint8_t> clip = fake_clip();
+  Annunciator a;
+  for (int i = 0; i < static_cast<int>(Phrase::COUNT); i++)
+    a.set_clip(static_cast<Phrase>(i), clip.data(), clip.size());
+  Annunciator::Prefs prefs;
+  AlarmModel m = one_partition();
+  Partition &p = m.partitions[0];
+  a.update(m, prefs, 0);
+  const uint32_t start = a.said_count();
+  CHECK(start == 0);  // nothing on the first look
+
+  // Arm Away: "Armed away", then "Exit now".
+  p.state = PartitionState::EXIT_DELAY;
+  p.mode = ArmMode::AWAY;
+  a.update(m, prefs, 100);
+  level(a, 50);
+  CHECK(a.said_count() == 1 && a.last_said() == Phrase::ARMED_AWAY);
+  level(a, 300);
+  CHECK(a.said_count() == 2 && a.last_said() == Phrase::EXIT_NOW);
+  level(a, 300);
+  // Disarm.
+  p.state = PartitionState::DISARMED;
+  a.update(m, prefs, 1000);
+  level(a, 50);
+  CHECK(a.last_said() == Phrase::DISARMED);
+  level(a, 300);
+  // Spoken announcements off: nothing.
+  prefs.voice = false;
+  const uint32_t before = a.said_count();
+  p.state = PartitionState::EXIT_DELAY;
+  p.mode = ArmMode::STAY;
+  a.update(m, prefs, 2000);
+  level(a, 300);
+  CHECK(a.said_count() == before);
+  p.state = PartitionState::DISARMED;
+  a.update(m, prefs, 2100);
+  prefs.voice = true;
+
+  // Fire: the tone first, then "Fire" at the end of the first cycle with the tone paused.
+  p.state = PartitionState::ALARM;
+  p.alarm_kind = AlarmKind::FIRE;
+  a.update(m, prefs, 3000);
+  const uint32_t fire_at = a.said_count();
+  level(a, 1000);
+  CHECK(a.said_count() == fire_at);  // still the first temporal-3 cycle (4 s)
+  level(a, 3100);
+  a.update(m, prefs, 7100);
+  level(a, 20);
+  CHECK(a.said_count() == fire_at + 1 && a.last_said() == Phrase::FIRE);
+  // Silenced: speech cut off, "Sounders silenced" instead.
+  p.silenced = true;
+  a.update(m, prefs, 7150);
+  level(a, 20);
+  CHECK(a.last_said() == Phrase::SILENCED);
+  level(a, 400);
+  CHECK(!a.active());
+
+  // A panic is never announced.
+  p.silenced = false;
+  p.state = PartitionState::DISARMED;
+  a.update(m, prefs, 9000);
+  level(a, 400);
+  const uint32_t quiet = a.said_count();
+  p.state = PartitionState::ALARM;
+  p.alarm_kind = AlarmKind::PANIC;
+  for (uint32_t t = 9100; t < 30000; t += 500) {
+    a.update(m, prefs, t);
+    level(a, 500);
+  }
+  CHECK(a.said_count() == quiet);
+}
+
 int main() {
   struct {
     const char *name;
@@ -159,6 +243,7 @@ int main() {
       {"delay beeps", t_delay_beeps},
       {"one-shots and volume", t_one_shots_and_volume},
       {"test sounds", t_test_sounds},
+      {"voice", t_voice},
   };
   for (auto &t : tests) {
     int before = failures;

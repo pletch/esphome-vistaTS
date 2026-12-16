@@ -394,7 +394,10 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   spoken (the number and name show on the screen), so there is no text-to-speech and nothing depends
   on Home Assistant. Settings → Sounds has **Spoken announcements** on/off (default on, saved);
   the door chime stays a tone. Volume applies to it; alarm tones are fixed and sound either way.
-  Clips are recorded ahead of time and stored in flash. Phrases:
+  Clips are recorded ahead of time and stored in flash (done Dec 2026: Google Cloud TTS voice
+  en-US-Chirp3-HD-Aoede, made by `tools/make_voice.py build`, in `ui/voice/`, 573 KB; `voice:` in
+  vista_ts_ui). A phrase pauses the delay beeps; an alarm phrase waits for the end of a tone cycle,
+  pauses the tone, and repeats about every 8 s; silencing or clearing cuts it off. Phrases:
   - Arming: "Armed away", "Armed stay", "Armed night", "Armed instant", "Armed max",
     "Exit now", "Disarmed", "Ready to arm", "Not ready".
   - Delays: "Entry delay. Disarm now".

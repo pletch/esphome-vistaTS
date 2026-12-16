@@ -226,6 +226,7 @@ vista_ts_ui:
   # Brightness, night dimming and "Screensaver shows: Screen off" drive this light.
   backlight: backlight
   speaker: board_speaker
+  voice: ui/voice
   amplifier: amp_enable
   backend: demo_panel
   ha_backend: ha_tiles

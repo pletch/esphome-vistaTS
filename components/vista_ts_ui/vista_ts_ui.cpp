@@ -1917,8 +1917,10 @@ void VistaTsUi::play_test_(const std::string &name) {
     this->ann_.test(Annunciator::Test::ENTRY, now);
   else if (name == "Alarm (2 s)")
     this->ann_.test(Annunciator::Test::ALARM, now);
-  else
-    ESP_LOGI(TAG, "Sound test: %s (the spoken phrases aren't recorded yet)", name.c_str());
+  else if (name == "Voice: armed")
+    this->ann_.say(Annunciator::Phrase::ARMED_AWAY);
+  else if (name == "Voice: fire")
+    this->ann_.say(Annunciator::Phrase::FIRE);
   this->sound_playing_ = name;
   this->sound_until_ = now + 2000;
 }
@@ -1928,10 +1930,15 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   prefs.volume = this->settings_.volume;
   prefs.key_beeps = this->settings_.key_beeps;
   prefs.delay_beeps = this->settings_.delay_beeps;
+  prefs.voice = this->settings_.voice;
   this->ann_.update(m, prefs, now);
   if (this->ann_.pattern() != this->ann_logged_) {
     this->ann_logged_ = this->ann_.pattern();
     ESP_LOGD(TAG, "Sound: %s", Annunciator::pattern_name(this->ann_logged_));
+  }
+  if (this->ann_.said_count() != this->said_logged_) {
+    this->said_logged_ = this->ann_.said_count();
+    ESP_LOGD(TAG, "Speaking: %s", Annunciator::phrase_name(this->ann_.last_said()));
   }
 #ifdef USE_SPEAKER
   if (this->speaker_ == nullptr)

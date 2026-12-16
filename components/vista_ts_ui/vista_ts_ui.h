@@ -155,6 +155,9 @@ class VistaTsUi : public Component {
   void set_save_settings(bool on) { this->save_settings_ = on; }
 #ifdef USE_SPEAKER
   void set_speaker(speaker::Speaker *s) { this->speaker_ = s; }
+  void set_voice_clip(int i, const uint8_t *pcm, size_t bytes) {
+    this->ann_.set_clip(static_cast<Annunciator::Phrase>(i), pcm, bytes);
+  }
 #endif
 #ifdef USE_SWITCH
   void set_amplifier(switch_::Switch *s) { this->amplifier_ = s; }
@@ -337,6 +340,7 @@ class VistaTsUi : public Component {
   void play_test_(const std::string &name);
   Annunciator ann_;
   Annunciator::Pattern ann_logged_{Annunciator::Pattern::NONE};
+  uint32_t said_logged_{0};
   uint32_t audio_ahead_until_{0};  // when the audio already handed to the speaker runs out
 #ifdef USE_SPEAKER
   speaker::Speaker *speaker_{nullptr};

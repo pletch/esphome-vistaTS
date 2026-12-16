@@ -13,6 +13,9 @@ constexpr uint16_t ALARM_HZ = 2400;
 // be measured against the budget (PLAN.md).
 constexpr float ALARM_LEVEL = 0.9f;
 constexpr float LEVELS[3] = {0.12f, 0.3f, 0.55f};
+// Speech by volume; alarm phrases always at full level. The clips peak at -1 dBFS.
+constexpr float VOICE_GAIN[3] = {0.35f, 0.65f, 1.0f};
+constexpr uint32_t ALARM_SAY_EVERY_MS = 8000;
 constexpr uint32_t FADE = Annunciator::RATE / 400;  // 2.5 ms in and out, so tones don't click
 constexpr float TWO_PI = 6.283185307f;
 
@@ -32,6 +35,70 @@ const Step BEEPS3[] = {{BEEP_HZ, 120}, {0, 120}, {BEEP_HZ, 120}, {0, 120}, {BEEP
 const Step KEY[] = {{BEEP_HZ, 30}};
 
 }  // namespace
+
+const char *Annunciator::phrase_name(Phrase p) {
+  static const char *const NAMES[] = {
+      "Armed away",     "Armed stay",   "Armed night",     "Armed instant",    "Armed max", "Exit now",
+      "Disarmed",       "Ready to arm", "Not ready",       "Entry delay",      "Fire",      "Carbon monoxide",
+      "Burglary alarm", "Panic alarm",  "Alarm cancelled", "Sounders silenced"};
+  const size_t i = static_cast<size_t>(p);
+  return i < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[i] : "?";
+}
+
+void Annunciator::set_clip(Phrase p, const uint8_t *pcm, size_t bytes) {
+  const size_t i = static_cast<size_t>(p);
+  if (i < static_cast<size_t>(Phrase::COUNT))
+    this->clips_[i] = Clip{pcm, bytes / 2};
+}
+
+static bool is_alarm_phrase(Annunciator::Phrase p) {
+  return p == Annunciator::Phrase::FIRE || p == Annunciator::Phrase::CO || p == Annunciator::Phrase::BURGLARY;
+}
+
+void Annunciator::queue_(Phrase p) {
+  if (!this->prefs_.voice)
+    return;
+  if (this->queued_ < sizeof(this->queue_buf_) / sizeof(this->queue_buf_[0]))
+    this->queue_buf_[this->queued_++] = p;
+}
+
+void Annunciator::say(Phrase p) {
+  this->stop_voice_();
+  this->queued_ = 0;
+  this->queue_buf_[this->queued_++] = p;
+  this->next_phrase_();
+}
+
+void Annunciator::stop_voice_() {
+  this->voice_pcm_ = nullptr;
+  this->voice_pos_ = this->voice_len_ = 0;
+  this->hold_at_wrap_ = this->at_wrap_ = false;
+}
+
+void Annunciator::next_phrase_() {
+  while (!this->voice_playing_() && this->queued_ > 0) {
+    const Phrase p = this->queue_buf_[0];
+    // An alarm phrase waits for the end of a tone cycle (fill() sets at_wrap_ there).
+    if (is_alarm_phrase(p) && this->alarm_pattern_() && !this->at_wrap_) {
+      this->hold_at_wrap_ = true;
+      return;
+    }
+    for (uint8_t k = 1; k < this->queued_; k++)
+      this->queue_buf_[k - 1] = this->queue_buf_[k];
+    this->queued_--;
+    this->hold_at_wrap_ = this->at_wrap_ = false;
+    this->last_said_ = p;
+    this->said_count_++;
+    const Clip &c = this->clips_[static_cast<size_t>(p)];
+    if (c.pcm == nullptr || c.samples == 0)
+      continue;  // not loaded (the simulator): logged as said, nothing plays
+    this->voice_pcm_ = c.pcm;
+    this->voice_len_ = c.samples;
+    this->voice_pos_ = 0;
+    const uint8_t v = this->prefs_.volume > 2 ? 2 : this->prefs_.volume;
+    this->voice_gain_ = this->alarm_pattern_() ? 1.0f : VOICE_GAIN[v];
+  }
+}
 
 const char *Annunciator::pattern_name(Pattern p) {
   switch (p) {
@@ -97,6 +164,37 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
       if (!this->first_update_ && p.beep_frames != this->beeps_seen_[i] && p.beep_shot >= 1 && p.beep_shot <= 3)
         start_(this->oneshot_, BEEPS3, static_cast<uint8_t>(p.beep_shot * 2), false, this->level_());
       this->beeps_seen_[i] = p.beep_frames;
+
+      // Speech on changes (not on the first look: the screen may restart mid-anything).
+      const PartitionState was = this->prev_state_[i];
+      if (!this->first_update_) {
+        const bool arming_now = p.state == PartitionState::EXIT_DELAY || p.state == PartitionState::ARMED;
+        const bool armed_before = was == PartitionState::EXIT_DELAY || was == PartitionState::ARMED ||
+                                  was == PartitionState::ENTRY_DELAY || was == PartitionState::ALARM;
+        if (arming_now && !armed_before) {
+          if (p.mode == ArmMode::AWAY) {
+            this->queue_(p.instant ? Phrase::ARMED_MAX : Phrase::ARMED_AWAY);
+            if (p.state == PartitionState::EXIT_DELAY)
+              this->queue_(Phrase::EXIT_NOW);
+          } else if (p.mode == ArmMode::NIGHT) {
+            this->queue_(Phrase::ARMED_NIGHT);
+          } else {
+            this->queue_(p.instant ? Phrase::ARMED_INSTANT : Phrase::ARMED_STAY);
+          }
+        }
+        if (p.cancels != this->prev_cancels_[i])
+          this->queue_(Phrase::CANCELLED);
+        else if (p.state == PartitionState::DISARMED && armed_before)
+          this->queue_(Phrase::DISARMED);
+        if (p.state == PartitionState::ENTRY_DELAY && was != PartitionState::ENTRY_DELAY)
+          this->queue_(Phrase::ENTRY);
+        if (p.state == PartitionState::ALARM && p.silenced && !this->prev_silenced_[i] &&
+            (p.alarm_kind == AlarmKind::FIRE || p.alarm_kind == AlarmKind::CO))
+          this->queue_(Phrase::SILENCED);
+      }
+      this->prev_state_[i] = p.state;
+      this->prev_silenced_[i] = p.silenced;
+      this->prev_cancels_[i] = p.cancels;
     }
   }
   this->first_update_ = false;
@@ -114,9 +212,37 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
     }
   }
 
-  if (want == this->pattern_)
+  // The alarm's phrase: first after one tone cycle, then about every 8 s while it sounds.
+  if (want == Pattern::BURGLARY || want == Pattern::FIRE || want == Pattern::CO) {
+    const Phrase ap = want == Pattern::FIRE ? Phrase::FIRE : want == Pattern::CO ? Phrase::CO : Phrase::BURGLARY;
+    if (!this->alarm_say_ || ap != this->alarm_phrase_) {
+      this->alarm_say_ = true;
+      this->alarm_phrase_ = ap;
+      this->alarm_said_ms_ = now_ms - ALARM_SAY_EVERY_MS;  // due at the first cycle's end
+    }
+    if (now_ms - this->alarm_said_ms_ >= ALARM_SAY_EVERY_MS && !this->voice_playing_() && this->queued_ == 0) {
+      this->alarm_said_ms_ = now_ms;
+      this->queue_(ap);
+    }
+  } else if (this->alarm_say_) {
+    // Silenced or cleared: an alarm phrase stops at once, and none are left waiting.
+    this->alarm_say_ = false;
+    if (this->voice_playing_() && is_alarm_phrase(this->last_said_))
+      this->stop_voice_();
+    uint8_t keep = 0;
+    for (uint8_t k = 0; k < this->queued_; k++)
+      if (!is_alarm_phrase(this->queue_buf_[k]))
+        this->queue_buf_[keep++] = this->queue_buf_[k];
+    this->queued_ = keep;
+    this->hold_at_wrap_ = this->at_wrap_ = false;
+  }
+
+  if (want == this->pattern_) {
+    this->next_phrase_();
     return;
+  }
   this->pattern_ = want;
+  this->hold_at_wrap_ = this->at_wrap_ = false;
   const float alarm = ALARM_LEVEL, beep = this->level_();
   switch (want) {
     case Pattern::BURGLARY:
@@ -172,7 +298,7 @@ void Annunciator::test(Test t, uint32_t now_ms) {
     this->test_until_ms_ = 1;
 }
 
-bool Annunciator::active() const { return !this->cont_.done() || !this->oneshot_.done(); }
+bool Annunciator::active() const { return !this->cont_.done() || !this->oneshot_.done() || this->voice_playing_(); }
 
 void Annunciator::mix_(Seq &s, int32_t *acc, size_t n, float &phase) {
   for (size_t i = 0; i < n && !s.done();) {
@@ -181,8 +307,14 @@ void Annunciator::mix_(Seq &s, int32_t *acc, size_t n, float &phase) {
     if (s.pos >= len) {
       s.pos = 0;
       phase = 0;
-      if (++s.step >= s.count && s.loop)
+      if (++s.step >= s.count && s.loop) {
         s.step = 0;
+        // The end of a cycle: an alarm phrase waiting for it starts here; the tone holds.
+        if (&s == &this->cont_ && this->hold_at_wrap_) {
+          this->at_wrap_ = true;
+          return;
+        }
+      }
       continue;
     }
     const uint32_t take = (len - s.pos) < (n - i) ? (len - s.pos) : static_cast<uint32_t>(n - i);
@@ -212,7 +344,19 @@ void Annunciator::fill(int16_t *out, size_t n) {
     const size_t chunk = n < 256 ? n : 256;
     for (size_t i = 0; i < chunk; i++)
       acc[i] = 0;
-    this->mix_(this->cont_, acc, chunk, this->cont_phase_);
+    this->next_phrase_();
+    if (this->voice_playing_()) {
+      // Speech, with the continuous pattern paused (it carries on where it was).
+      for (size_t k = 0; k < chunk && this->voice_pos_ < this->voice_len_; k++, this->voice_pos_++) {
+        const uint8_t *b = this->voice_pcm_ + 2 * this->voice_pos_;
+        const int16_t v = static_cast<int16_t>(static_cast<uint16_t>(b[0]) | (static_cast<uint16_t>(b[1]) << 8));
+        acc[k] += static_cast<int32_t>(v * this->voice_gain_);
+      }
+      if (this->voice_pos_ >= this->voice_len_)
+        this->stop_voice_();
+    } else if (!this->at_wrap_) {
+      this->mix_(this->cont_, acc, chunk, this->cont_phase_);
+    }
     this->mix_(this->oneshot_, acc, chunk, this->shot_phase_);
     for (size_t i = 0; i < chunk; i++)
       out[i] = static_cast<int16_t>(acc[i] > 32767 ? 32767 : acc[i] < -32768 ? -32768 : acc[i]);

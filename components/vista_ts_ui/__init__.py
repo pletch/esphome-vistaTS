@@ -6,11 +6,15 @@ A backend component (vista_touchscreen on the bus, vista_ts_sim on the desktop) 
 alarm model and carries out the commands.
 """
 
+import os
+import wave
+
 import esphome.codegen as cg
 from esphome.components import font, light, speaker, switch
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
 from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
+from esphome.core import CORE, HexInt
 
 CODEOWNERS = ["@pletch"]
 DEPENDENCIES = ["lvgl"]
@@ -26,6 +30,9 @@ CONF_SAVE_SETTINGS = "save_settings"
 CONF_BACKLIGHT = "backlight"
 CONF_SPEAKER = "speaker"
 CONF_AMPLIFIER = "amplifier"
+CONF_VOICE = "voice"
+# The phrases, in the order of Annunciator::Phrase (and tools/make_voice.py PHRASES).
+VOICE_CLIPS = 16
 CONF_HOME_ASSISTANT = "home_assistant"
 CONF_ENTITIES = "entities"
 CONF_FAVORITES = "favorites"
@@ -211,6 +218,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_SPEAKER): cv.use_id(speaker.Speaker),
             # The amplifier's enable switch: on only while a sound plays, so it doesn't hum.
             cv.Optional(CONF_AMPLIFIER): cv.use_id(switch.Switch),
+            # A folder of spoken phrases made by tools/make_voice.py (01-....wav to 16-....wav),
+            # relative to this YAML file; stored in flash. Without it the screen doesn't speak.
+            cv.Optional(CONF_VOICE): cv.string,
             cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
@@ -250,6 +260,24 @@ def _mask(modes):
     return mask
 
 
+def _voice_clips(folder):
+    """The clips' samples, in phrase order, checked for the format the screen plays."""
+    path = CORE.relative_config_path(folder)
+    try:
+        names = sorted(n for n in os.listdir(path) if n.endswith(".wav"))
+    except OSError as e:
+        raise cv.Invalid(f"voice: can't read {path}: {e.strerror}") from e
+    if len(names) != VOICE_CLIPS or any(not n.startswith(f"{i + 1:02d}-") for i, n in enumerate(names)):
+        raise cv.Invalid(f"voice: {path} needs {VOICE_CLIPS} clips, 01-... to {VOICE_CLIPS}-... (tools/make_voice.py build)")
+    out = []
+    for n in names:
+        with wave.open(os.path.join(path, n)) as w:
+            if (w.getframerate(), w.getnchannels(), w.getsampwidth()) != (16000, 1, 2):
+                raise cv.Invalid(f"voice: {n} must be 16 kHz, 16-bit mono")
+            out.append(w.readframes(w.getnframes()))
+    return out
+
+
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -266,6 +294,10 @@ async def to_code(config):
         cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
     if CONF_AMPLIFIER in config:
         cg.add(var.set_amplifier(await cg.get_variable(config[CONF_AMPLIFIER])))
+    if CONF_VOICE in config:
+        for i, data in enumerate(_voice_clips(config[CONF_VOICE])):
+            arr = cg.progmem_array(cg.unique_global_id(f"vista_voice_{i + 1:02d}", cg.uint8), [HexInt(b) for b in data])
+            cg.add(var.set_voice_clip(i, arr, len(data)))
     if CONF_HA_BACKEND in config:
         ha = await cg.get_variable(config[CONF_HA_BACKEND])
         cg.add(var.set_ha_backend(ha))
