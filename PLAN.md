@@ -683,7 +683,9 @@ goes offline cleanly when the hub reboots or the router is down.
 5. Which HA entities / page groupings do you want first?
 6. Board revision: **V1.1** ("ESP32-P4-Advance HMI Display 7.0 V1.1", Dec 2026). So pre-v3 P4 silicon
    (`engineering_sample: true`; the build is checked), NS4168 amplifier and one microphone, no RTC.
-   To check on first boot: the chip revision in the boot log; Wi-Fi with SDIO D0–D3 on 14–17 (Elecrow's
-   notes for "version 1.1" give 17–14; it isn't clear whether that means the board or the C6 module);
-   the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
+   First boot (16 Dec 2026): chip revision v1.3, 16 MB flash. SDIO D0–D3 must be on **17–14** (Elecrow's
+   "version 1.1" note): with 14–17 the setup blocked waiting for the C6 and the task watchdog reset
+   the board every 12 s. The C6 reports a major esp-hosted version older than the host's ("major
+   version mismatch"); Wi-Fi works, and `update: esp32_hosted` can update it over SDIO. Still to
+   check: the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
    fixed); the bus header pins 47/48 against the board's printing.

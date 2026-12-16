@@ -65,10 +65,11 @@ esp32_hosted:
   reset_pin: GPIO32
   cmd_pin: GPIO19
   clk_pin: GPIO18
-  d0_pin: GPIO14
-  d1_pin: GPIO15
-  d2_pin: GPIO16
-  d3_pin: GPIO17
+  # V1.1 board: Elecrow's notes give D0-D3 on 17-14 (V2.0's example: 14-17).
+  d0_pin: GPIO17
+  d1_pin: GPIO16
+  d2_pin: GPIO15
+  d3_pin: GPIO14
 
 wifi:
   ssid: !secret wifi_ssid
