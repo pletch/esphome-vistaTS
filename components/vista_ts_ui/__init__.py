@@ -7,7 +7,7 @@ alarm model and carries out the commands.
 """
 
 import esphome.codegen as cg
-from esphome.components import font, light
+from esphome.components import font, light, speaker
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
 from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
@@ -24,6 +24,7 @@ CONF_FONTS = "fonts"
 CONF_HA_BACKEND = "ha_backend"
 CONF_SAVE_SETTINGS = "save_settings"
 CONF_BACKLIGHT = "backlight"
+CONF_SPEAKER = "speaker"
 CONF_HOME_ASSISTANT = "home_assistant"
 CONF_ENTITIES = "entities"
 CONF_FAVORITES = "favorites"
@@ -205,6 +206,8 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_SAVE_SETTINGS, default=True): cv.boolean,
             # The display's backlight: brightness, night dimming and "screen off" follow Settings.
             cv.Optional(CONF_BACKLIGHT): cv.use_id(light.LightState),
+            # Keypad beeps, alarm tones and key clicks (16 kHz, 16-bit mono).
+            cv.Optional(CONF_SPEAKER): cv.use_id(speaker.Speaker),
             cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
@@ -256,6 +259,8 @@ async def to_code(config):
     cg.add(var.set_save_settings(config[CONF_SAVE_SETTINGS]))
     if CONF_BACKLIGHT in config:
         cg.add(var.set_backlight(await cg.get_variable(config[CONF_BACKLIGHT])))
+    if CONF_SPEAKER in config:
+        cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
     if CONF_HA_BACKEND in config:
         ha = await cg.get_variable(config[CONF_HA_BACKEND])
         cg.add(var.set_ha_backend(ha))

@@ -125,6 +125,31 @@ time:
   - platform: sntp
     id: sntp_time
 
+# ---- Speaker: the V1.x board's NS4168 I2S amplifier (Elecrow's pins) ----
+# Beeps, alarm tones and key clicks come from vista_ts_ui as 16 kHz mono.
+i2s_audio:
+  - id: i2s_out
+    i2s_lrclk_pin: GPIO21
+    i2s_bclk_pin: GPIO22
+
+speaker:
+  - platform: i2s_audio
+    id: board_speaker
+    i2s_audio_id: i2s_out
+    dac_type: external
+    i2s_dout_pin: GPIO23
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: mono
+
+# The NS4168's CTRL pin: high plays the left channel, low shuts the amplifier down.
+switch:
+  - platform: gpio
+    id: amp_enable
+    pin: GPIO30
+    restore_mode: ALWAYS_ON
+    internal: true
+
 # ---- Display, touch, backlight (pins from Elecrow's example for this board) ----
 
 i2c:
@@ -195,6 +220,7 @@ vista_ts_ui:
   id: ui
   # Brightness, night dimming and "Screensaver shows: Screen off" drive this light.
   backlight: backlight
+  speaker: board_speaker
   backend: demo_panel
   ha_backend: ha_tiles
   # Only what is listed here is shown (see sim/common.yaml for a full example).

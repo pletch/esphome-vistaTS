@@ -62,7 +62,11 @@ struct Hold {
 
 void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn) {
   lv_obj_set_clickable(obj, true);
-  auto *cb = new Callback(std::move(fn));
+  // Every button gives a key click (Settings > Sounds > Key beeps).
+  auto *cb = new Callback([this, fn = std::move(fn)]() {
+    this->ann_.key();
+    fn();
+  });
   lv_obj_add_event_cb(
       obj,
       [](lv_event_t *e) {
@@ -379,6 +383,7 @@ void VistaTsUi::loop() {
   const auto &m = this->backend_->model();
   uint32_t idle = lv_display_get_inactive_time(nullptr);
   uint32_t now = millis();
+  this->audio_loop_(m, now);
   // Back to the home partition after a while untouched, as on the ProSeries.
   if (this->partition_ != this->partition_names_.front().first && idle > this->settings_.return_home_minutes * 60000u &&
       !this->entry_active_())
@@ -1892,6 +1897,63 @@ void VistaTsUi::backlight_loop_(bool urgent) {
   if (level > 0)
     call.set_brightness(level / 100.0f);
   call.perform();
+#endif
+}
+
+// ---- Sounds -----------------------------------------------------------------------------
+
+void VistaTsUi::play_test_(const std::string &name) {
+  const uint32_t now = millis();
+  if (name == "Key beep")
+    this->ann_.test(Annunciator::Test::KEY, now);
+  else if (name == "Chime")
+    this->ann_.test(Annunciator::Test::CHIME, now);
+  else if (name == "Entry delay")
+    this->ann_.test(Annunciator::Test::ENTRY, now);
+  else if (name == "Alarm (2 s)")
+    this->ann_.test(Annunciator::Test::ALARM, now);
+  else
+    ESP_LOGI(TAG, "Sound test: %s (the spoken phrases aren't recorded yet)", name.c_str());
+  this->sound_playing_ = name;
+  this->sound_until_ = now + 2000;
+}
+
+void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
+  Annunciator::Prefs prefs;
+  prefs.volume = this->settings_.volume;
+  prefs.key_beeps = this->settings_.key_beeps;
+  prefs.delay_beeps = this->settings_.delay_beeps;
+  this->ann_.update(m, prefs, now);
+  if (this->ann_.pattern() != this->ann_logged_) {
+    this->ann_logged_ = this->ann_.pattern();
+    ESP_LOGD(TAG, "Sound: %s", Annunciator::pattern_name(this->ann_logged_));
+  }
+#ifdef USE_SPEAKER
+  if (this->speaker_ == nullptr)
+    return;
+  // Hand the speaker short chunks, keeping about 120 ms queued: enough to ride out a slow LVGL
+  // frame, little enough that a silenced alarm stops at once.
+  static constexpr uint32_t AHEAD_MS = 120, CHUNK_MS = 20;
+  static constexpr size_t CHUNK = Annunciator::RATE * CHUNK_MS / 1000;
+  if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0)
+    this->audio_ahead_until_ = now;
+  for (int guard = 0; guard < 8; guard++) {
+    if (this->audio_pending_.empty()) {
+      if (!this->ann_.active() || this->audio_ahead_until_ - now >= AHEAD_MS)
+        return;
+      int16_t buf[CHUNK];
+      this->ann_.fill(buf, CHUNK);
+      const auto *bytes = reinterpret_cast<const uint8_t *>(buf);
+      this->audio_pending_.assign(bytes, bytes + sizeof(buf));
+      this->audio_ahead_until_ += CHUNK_MS;
+    }
+    if (this->speaker_->is_stopped())
+      this->speaker_->start();
+    const size_t n = this->speaker_->play(this->audio_pending_.data(), this->audio_pending_.size());
+    if (n == 0)
+      return;  // its buffer is full: try again next loop
+    this->audio_pending_.erase(this->audio_pending_.begin(), this->audio_pending_.begin() + n);
+  }
 #endif
 }
 

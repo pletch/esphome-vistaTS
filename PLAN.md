@@ -87,7 +87,7 @@ touchscreen at address 6).
 |---|---|---|
 | Status bar: Ready / Not Ready, Armed mode, top condition (exit/entry delay, alarm, fire, trouble, fault, low battery) | AUI status poll `62 02 EC=1;Cl` every ~10 s + panel push `c 02 EC=1;El=` on change; F7 lights; F8 `5A 03` partition status | Decoded. Stay/Night/Instant arming codes **not captured** |
 | Green/red LEDs | F7 Ready / Armed bits | Decoded |
-| Entry/exit beeps, chime, alarm, fire tones | F7 3-bit beep/tone code | Values 1–3 known; higher values **need a burglary + fire capture** |
+| Entry/exit beeps, chime, alarm, fire tones | F7 3-bit beep/tone code | Dec 2026 capture: 1/2/3 = that many beeps (disarm and chime toggle / test mode / arming accepted); 5 = slow beeps (Away exit, entry delay); 4 = fast (their last 10 s). **Alarms carry 0**: keypads sound them from the alarm state |
 | Arm Away / Stay / Night / Instant | 6270 sends an AUI command (not captured) | **Not captured.** Fallback: code + arm key as F6 key replies at the device's address (already proven by `CommandWriter`) |
 | Disarm | AUI `b ... 88 EC <code>;El=...` | Seen; exact framing to be confirmed from captures |
 | Bypass zones | AUI `b` command; bypass list EJ=5 | Seen; list format decoded |
@@ -377,6 +377,14 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   have the panel check a code (Phase 4 capture), `can_check_codes()` is false and Events, Settings and
   Tools show "… aren't available yet" with no keypad. No bypass option. Turn it on in
   `vista_touchscreen` together with `check_code()`.
+- **Sounds (Dec 2026):** `annunciator.{h,cpp}` (desktop-tested) works out what to sound from the
+  model and synthesizes 16 kHz mono for an ESPHome `speaker` (`vista_ts_ui: speaker:`; on the V1.x
+  board the NS4168 on I2S 21/22/23, amplifier on GPIO30). Codes 1–3 play that many beeps once per
+  frame; 5 and 4 play slow and fast beeps while sent ("Entry and exit delay beeps" can turn them
+  off). Burglary: a two-tone warble; fire: temporal-3; CO: temporal-4; all stop when the panel
+  silences or clears. **Panic is silent at the screen**: a silent panic must stay silent, and an
+  audible one sounds on the panel's siren. Alarm tones play at a fixed level; Volume covers beeps
+  and key clicks. Every button clicks ("Key beeps"). The spoken phrases below aren't recorded yet.
 - **Spoken announcements (Tim, Dec 2026):** only a short fixed list is spoken; zones are never
   spoken (the number and name show on the screen), so there is no text-to-speech and nothing depends
   on Home Assistant. Settings → Sounds has **Spoken announcements** on/off (default on, saved);

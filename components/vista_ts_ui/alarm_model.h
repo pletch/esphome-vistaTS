@@ -64,6 +64,12 @@ struct Partition {
   uint16_t entry_remaining{0};  // seconds, while ENTRY_DELAY
   uint16_t entry_zone{0};       // the entry door that started it
   bool chime{false};
+  // The panel's keypad beep code on its latest frame (F7 byte 6): 4 and 5 sound for as long as
+  // they're sent; 1-3 are one-shots, so beep_frames counts the frames that carry one and
+  // beep_shot is the latest of them.
+  uint8_t beep{0};
+  uint8_t beep_shot{0};
+  uint16_t beep_frames{0};
   bool test_mode{false};  // panel test mode (code + Test)
   // Bumped each time the panel reports an alarm cancelled by a disarm, so the screen confirms it once.
   uint32_t cancels{0};

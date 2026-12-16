@@ -11,6 +11,10 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/version.h"
 
+#ifdef USE_WIFI
+#include "esphome/components/wifi/wifi_component.h"
+#endif
+
 namespace esphome {
 namespace vista_ts_ui {
 
@@ -972,10 +976,7 @@ void VistaTsUi::rebuild_settings_pane_() {
           });
         });
       }
-      action(row("Test the sound", ""), "Play", [this]() {
-        this->sound_playing_ = "Chime";
-        this->sound_until_ = millis() + 2000;
-      });
+      action(row("Test the sound", ""), "Play", [this]() { this->play_test_("Chime"); });
       break;
     case 2: {
       static const uint8_t HOME[] = {1, 2, 5};
@@ -1012,11 +1013,35 @@ void VistaTsUi::rebuild_settings_pane_() {
             std::to_string(this->ha_ != nullptr ? this->ha_->entities().size() : 0) + " devices · " +
                 std::to_string(this->ha_ != nullptr ? this->ha_->cameras().size() : 0) + " cameras");
       break;
-    case 4:
-      value(row("Wi-Fi", "Filled in on the device"), "—");
-      value(row("IP address", ""), "—");
+    case 4: {
+      // Read when the pane opens. Signal: ESPHome's bands for its own Wi-Fi bars.
+      std::string ssid = "Not connected", ip = "—", signal;
+#ifdef USE_WIFI
+      if (wifi::global_wifi_component != nullptr && wifi::global_wifi_component->is_connected()) {
+        std::array<char, wifi::SSID_BUFFER_SIZE> buf{};
+        ssid = wifi::global_wifi_component->wifi_ssid_to(buf);
+        for (auto &a : wifi::global_wifi_component->get_ip_addresses()) {
+          if (a.is_ip4()) {
+            char ipbuf[network::IP_ADDRESS_BUFFER_SIZE];
+            ip = a.str_to(ipbuf);
+            break;
+          }
+        }
+        const int rssi = wifi::global_wifi_component->wifi_rssi();
+        signal = std::string(rssi >= -60   ? "Strong"
+                             : rssi >= -70 ? "Good"
+                             : rssi >= -80 ? "Fair"
+                                           : "Weak") +
+                 " signal, " + std::to_string(rssi) + " dBm";
+      }
+#else
+      ssid = "None (simulator)";
+#endif
+      value(row("Wi-Fi", signal), ssid);
+      value(row("IP address", ""), ip);
       value(row("Home Assistant API", "Encrypted"), this->ha_up_() ? "Connected" : "Waiting", C_SOFT);
       break;
+    }
     case 5:
       seg(row("Clock", ""), {"12-hour", "24-hour"}, st.clock_24h ? 1 : 0, [&st](int i) { st.clock_24h = i == 1; });
       value(row("Time comes from", "The panel sends it to its keypads"), "The panel");
@@ -1144,8 +1169,7 @@ void VistaTsUi::rebuild_tools_pane_() {
         lv_obj_t *b = button(this, pane, 24 + (i % 2) * 230, 110 + (i / 2) * 64, 216, 52, SOUNDS[i]);
         std::string name = SOUNDS[i];
         this->on_click(b, [this, name]() {
-          this->sound_playing_ = name;
-          this->sound_until_ = millis() + 2000;
+          this->play_test_(name);
           this->dirty_();
         });
       }

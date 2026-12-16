@@ -239,6 +239,12 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
     this->model_.led_armed = f.armed();
   }
   this->model_.ac_power = f.ac_power;
+  // The keypad beep code, for the annunciator: also in program mode, where keypads beep too.
+  p->beep = f.beeps;
+  if (f.beeps >= 1 && f.beeps <= 3) {
+    p->beep_shot = f.beeps;
+    p->beep_frames++;
+  }
   std::string text = upper(f.line1 + " " + f.line2);
   if (f.low_battery && (f.system_flag || f.check) && f.zone == 0) {
     this->model_.low_battery = true;

@@ -80,6 +80,10 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
                   const std::string &code);
   void seed_events_();
   void bus_line_(const std::string &line);
+  static void one_shot_beeps_(Partition &p, uint8_t n) {
+    p.beep_shot = n;
+    p.beep_frames++;
+  }
   uint8_t aui_address_{2};
   Partition *part_(uint8_t number);
   bool code_ok_(const char *code) const;

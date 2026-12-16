@@ -17,11 +17,15 @@
 #include "esphome/components/font/font.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
+#ifdef USE_SPEAKER
+#include "esphome/components/speaker/speaker.h"
+#endif
 #ifdef USE_LIGHT
 #include "esphome/components/light/light_state.h"
 #endif
 
 #include "alarm_model.h"
+#include "annunciator.h"
 #include "ha_model.h"
 
 namespace esphome {
@@ -146,6 +150,9 @@ class VistaTsUi : public Component {
   void set_ha_backend(HaBackend *ha) { this->ha_ = ha; }
   // Keep Settings and Favorites across restarts (off for the screenshot run, so it's repeatable).
   void set_save_settings(bool on) { this->save_settings_ = on; }
+#ifdef USE_SPEAKER
+  void set_speaker(speaker::Speaker *s) { this->speaker_ = s; }
+#endif
 #ifdef USE_LIGHT
   void set_backlight(light::LightState *l) { this->backlight_ = l; }
 #endif
@@ -319,6 +326,16 @@ class VistaTsUi : public Component {
   bool saver_on_{false};
   // Backlight level as last set: 0 off, else percent; -1 not set yet.
   void backlight_loop_(bool urgent);
+  // Sounds: the annunciator decides, this keeps the speaker fed about 120 ms ahead.
+  void audio_loop_(const AlarmModel &m, uint32_t now);
+  void play_test_(const std::string &name);
+  Annunciator ann_;
+  Annunciator::Pattern ann_logged_{Annunciator::Pattern::NONE};
+  uint32_t audio_ahead_until_{0};  // when the audio already handed to the speaker runs out
+#ifdef USE_SPEAKER
+  speaker::Speaker *speaker_{nullptr};
+  std::vector<uint8_t> audio_pending_;  // generated, not yet taken by the speaker
+#endif
   int backlight_set_{-1};
 #ifdef USE_LIGHT
   light::LightState *backlight_{nullptr};

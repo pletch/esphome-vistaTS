@@ -317,6 +317,10 @@ void VistaTsSim::arm(uint8_t partition, ArmMode mode, bool instant, const char *
   p->mode = mode;
   p->instant = instant;
   p->exit_remaining = mode == ArmMode::AWAY ? 45 : 30;
+  // As the panel's keypads do (Dec 2026 capture): three beeps for a Stay or Night arm, whose exit is
+  // silent; an Away exit goes straight to its slow beeps (the loop below).
+  if (mode != ArmMode::AWAY)
+    this->one_shot_beeps_(*p, 3);
   this->add_event_(EventKind::OPEN_CLOSE, partition, std::string("Armed ") + arm_mode_name(mode), "User 2",
                    mode == ArmMode::AWAY ? "E401 · Close by user" : "E441 · Armed Stay");
   this->changed_();
@@ -351,6 +355,8 @@ void VistaTsSim::disarm(uint8_t partition, const char *code) {
   p->entry_remaining = 0;
   p->entry_zone = 0;
   p->state = PartitionState::DISARMED;
+  p->beep = 0;
+  this->one_shot_beeps_(*p, 1);
   p->instant = false;
   p->exit_remaining = 0;
   p->alarm_text.clear();
@@ -647,6 +653,16 @@ void VistaTsSim::loop() {
       p.entry_remaining--;
     }
     changed = true;
+  }
+  // The keypad beep code, as the panel sends it: slow beeps through an Away exit and the entry
+  // delay, fast in their last 10 s; the Stay and Night exits are silent.
+  for (auto &p : this->model_.partitions) {
+    uint8_t beep = 0;
+    if (p.state == PartitionState::EXIT_DELAY && p.mode == ArmMode::AWAY)
+      beep = p.exit_remaining > 10 ? 5 : 4;
+    else if (p.state == PartitionState::ENTRY_DELAY)
+      beep = p.entry_remaining > 10 ? 5 : 4;
+    p.beep = beep;
   }
   // Walk test: a zone opens and closes every few seconds while test mode is on.
   for (auto &p : this->model_.partitions) {
