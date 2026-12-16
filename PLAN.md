@@ -550,6 +550,46 @@ vista_touchscreen:
   two sources). It exposes only its own entities: backlight, volume, screen on/off, bus-connected,
   restart button, firmware/C6 update.
 
+### 3.5 Wireless remote screens (later, Dec 2026 idea)
+
+Extra screens with no bus wiring, anywhere with power and Wi-Fi. They go through the wired vistaTS,
+which acts as the hub, and share its AUI address.
+
+- **The link carries the alarm model and commands, not ECP frames.** The panel matches AUI replies
+  by target address only, so two devices sending raw requests at one address would collide on
+  replies and sequence numbers. The hub stays the only device on the bus: it reads the zone table,
+  event log and config counter once, as now, and the remotes get them from it. No extra bus
+  traffic per screen, no AUI address used per remote, and nothing changes in vistaECP-idf.
+- **The split is `AlarmBackend`** (`alarm_model.h`). A remote runs the same `vista_ts_ui` with a
+  `RemoteBackend`: `model()` returns a mirrored `AlarmModel`, and each method (arm, disarm, bypass,
+  console_key, panic, check_code, chime, ...) becomes a request to the hub. The hub runs it on its
+  own `VistaTouchscreen`. A remote has no bus code, no level shifter and no AUI client.
+- **Transport: TCP on the LAN.** ESP-NOW was considered and rejected: it has to share the access
+  point's channel and breaks during reconnect scans, and the only thing it gains is working with the
+  router down. TCP delivers reliably and in order, so a full snapshot when a remote connects and
+  small updates after it (`model.version` says when) need no chunking or resending.
+  Encryption uses a pre-shared key in YAML, like `api: encryption: key`: TLS-PSK on mbedTLS, or the
+  Noise setup the API already builds, if it can be reused. Remotes find the hub by hostname in YAML
+  (`hub: vista-ts-kitchen.local`, mDNS).
+- **The hub's server runs in its own FreeRTOS task**, alongside the bus tasks, and only ever reads a
+  copy of the model. A slow or stuck remote must never hold up the bus or the hub's own screen.
+- **Commands have ids and acks.** A remote shows "Sent", then the panel's confirmation, or
+  "Failed". A command resent after a reconnect never runs twice. Replays are rejected.
+- **One console at a time.** Console keys go to the panel at the one address, so two people typing
+  at once would mix their keys. One screen holds the console, and the others show "In use on
+  <name>" until it's released or times out.
+- **Code checks are queued.** `AuiClient` runs one check at a time. The hub queues them and sends
+  each answer only to the screen that asked. Codes travel encrypted and are wiped after use, and are
+  never logged, as now.
+- **One partition per screen.** Keys at the hub's address go to that address's partition. Remotes
+  can display every partition, since the panel's F7s for all of them are visible, but command only
+  the hub's.
+- **Offline behaviour.** A remote depends on the router and the hub. Alarm functions still survive
+  through the wired screen and the panel's keypads, which is what section 1 requires. When the hub
+  stops sending heartbeats, the remote shows "Hub offline", marks its data stale, and disables
+  arming and disarming. It never shows old state as current. A hub reboot or OTA takes every remote
+  offline with it.
+
 ---
 
 ## 4. Phases
@@ -607,6 +647,13 @@ voice chime ("Front door open"); screensaver/dimming; watchdogs (task WDT, bus-s
 power re-measurement during a test alarm; 3D-printed case with speaker back-chamber, LED light pipes,
 reset plunger. *Exit:* install in place of the 6270.
 
+**Phase 9 — Wireless remote screens (3.5).** On the desktop first: a hub backed by `vista_ts_sim`
+serving a remote over localhost. Then, in order: model sync with no commands, so a remote only
+shows state; commands with ids and acks; console sharing; queued code checks; encryption and
+pairing; heartbeat and "Hub offline". Then on hardware: the wired screen as hub, a second board as
+remote. *Exit:* a remote arms and disarms through the hub, shows the same zones and events, and
+goes offline cleanly when the hub reboots or the router is down.
+
 ---
 
 ## 5. Risks and how they're handled
@@ -620,6 +667,7 @@ reset plunger. *Exit:* install in place of the 6270.
 | Bus timing under LVGL load | Pinned high-priority bus task; measure 2400-baud switch on P4 |
 | Power budget during alarm | Firmware caps; measure in Phase 0 and Phase 8 |
 | Codes in logs | Mask in all logging; never persist |
+| Remote screens (3.5) let the LAN arm or disarm the panel | Pre-shared key with mutual authentication, replay protection, command ids; codes encrypted and never logged; remotes show "Hub offline" rather than stale state |
 | Not UL-listed | Accepted for residential use; keep the remaining 6270 |
 | Honeywell / Resideo intellectual property | Tuxedo and 6270 are functional references only. Use original icons, artwork, colors and wording; never copy screenshots, graphics or manual text. Use no Honeywell/Resideo/Tuxedo names or logos on the device, its UI, or a product name; describe it only as "compatible with Vista panels". Distribute no Honeywell firmware or documents. Personal use, not sold |
 
@@ -633,4 +681,9 @@ reset plunger. *Exit:* install in place of the 6270.
 4. Which 6270 features do you actually use (messages/voice, panic, multiple partitions, user-code
    management, automation outputs)? Anything to drop?
 5. Which HA entities / page groupings do you want first?
-6. Board revision once it arrives (V1.x vs V2.0).
+6. Board revision: **V1.1** ("ESP32-P4-Advance HMI Display 7.0 V1.1", Dec 2026). So pre-v3 P4 silicon
+   (`engineering_sample: true`; the build is checked), NS4168 amplifier and one microphone, no RTC.
+   To check on first boot: the chip revision in the boot log; Wi-Fi with SDIO D0–D3 on 14–17 (Elecrow's
+   notes for "version 1.1" give 17–14; it isn't clear whether that means the board or the C6 module);
+   the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
+   fixed); the bus header pins 47/48 against the board's printing.

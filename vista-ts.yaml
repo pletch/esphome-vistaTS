@@ -27,8 +27,8 @@ esphome:
 esp32:
   variant: esp32p4
   # Pre-v3 P4 silicon (CrowPanel hardware before V2.0) needs this set to true.
-  # Check the revision printed on the board (PLAN.md, Phase 0).
-  engineering_sample: false
+  # Tim's board is printed "ESP32-P4-Advance HMI Display 7.0 V1.1" (PLAN.md, Phase 0).
+  engineering_sample: true
   cpu_frequency: 360MHZ
   flash_size: 16MB
   framework:
