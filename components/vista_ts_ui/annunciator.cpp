@@ -8,8 +8,10 @@ namespace {
 
 constexpr uint16_t BEEP_HZ = 2000;  // near a keypad sounder's pitch, and clear on a small speaker
 constexpr uint16_t ALARM_HZ = 2400;
-constexpr float ALARM_LEVEL = 0.7f;  // fixed, below full scale for the power budget (PLAN.md)
-constexpr float LEVELS[3] = {0.12f, 0.3f, 0.55f};
+// Fixed, well below full scale: the board's small speaker distorted at 0.7 (Dec 2026), and the
+// power budget (PLAN.md) wants it capped anyway.
+constexpr float ALARM_LEVEL = 0.4f;
+constexpr float LEVELS[3] = {0.06f, 0.15f, 0.3f};
 constexpr uint32_t FADE = Annunciator::RATE / 400;  // 2.5 ms in and out, so tones don't click
 constexpr float TWO_PI = 6.283185307f;
 
@@ -103,8 +105,9 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
     if (static_cast<int32_t>(now_ms - this->test_until_ms_) >= 0 ||
         (want != Pattern::NONE && rank(want) <= rank(Pattern::CO))) {
       this->test_until_ms_ = 0;
-      if (this->pattern_ == this->test_pattern_)
-        this->pattern_ = Pattern::NONE;  // restarts below as whatever the model wants
+      // Stop the test's tone; below, whatever the model wants starts afresh.
+      this->pattern_ = Pattern::NONE;
+      this->cont_ = Seq{};
     } else {
       return;
     }

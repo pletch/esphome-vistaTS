@@ -46,13 +46,13 @@ static void t_alarms() {
   p.alarm_kind = AlarmKind::BURGLARY;
   a.update(m, prefs, 10);
   CHECK(a.pattern() == Pattern::BURGLARY);
-  CHECK(level(a, 200) > 0.3);  // the alarm's own level, whatever the volume
+  CHECK(level(a, 200) > 0.2);  // the alarm's own level, whatever the volume
 
   // Fire: temporal-3, quiet once silenced (the panel's Silence or code + Off).
   p.alarm_kind = AlarmKind::FIRE;
   a.update(m, prefs, 20);
   CHECK(a.pattern() == Pattern::FIRE);
-  CHECK(level(a, 400) > 0.3);   // first 0.5 s tone
+  CHECK(level(a, 400) > 0.2);   // first 0.5 s tone
   level(a, 150);                // to 0.55 s
   CHECK(level(a, 400) < 0.01);  // the gap
   p.silenced = true;
@@ -109,7 +109,7 @@ static void t_one_shots_and_volume() {
   a.update(m, prefs, 10);
   CHECK(a.active());
   const double medium = level(a, 100);
-  CHECK(medium > 0.1);
+  CHECK(medium > 0.05);
   level(a, 700);
   CHECK(!a.active());
   // Volume scales beeps.
@@ -138,8 +138,10 @@ static void t_test_sounds() {
   a.test(Annunciator::Test::ALARM, 100);
   a.update(m, prefs, 200);
   CHECK(a.pattern() == Pattern::BURGLARY);
-  a.update(m, prefs, 2200);  // 2 s later it stops
+  a.update(m, prefs, 2200);  // 2 s later it stops, and goes quiet
   CHECK(a.pattern() == Pattern::NONE);
+  CHECK(!a.active());
+  CHECK(level(a, 100) == 0.0);
   // A real alarm takes over from a test.
   a.test(Annunciator::Test::ENTRY, 3000);
   m.partitions[0].state = PartitionState::ALARM;

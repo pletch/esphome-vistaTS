@@ -1931,15 +1931,33 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
 #ifdef USE_SPEAKER
   if (this->speaker_ == nullptr)
     return;
-  // Hand the speaker short chunks, keeping about 120 ms queued: enough to ride out a slow LVGL
-  // frame, little enough that a silenced alarm stops at once.
-  static constexpr uint32_t AHEAD_MS = 120, CHUNK_MS = 20;
+  // Hand the speaker short chunks, keeping about 250 ms queued: enough to ride out slow LVGL
+  // frames (120 ms ran dry and sounded rough on the board), little enough that a silenced alarm
+  // stops within a moment.
+  static constexpr uint32_t AHEAD_MS = 250, CHUNK_MS = 20;
   static constexpr size_t CHUNK = Annunciator::RATE * CHUNK_MS / 1000;
-  if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0)
-    this->audio_ahead_until_ = now;
-  for (int guard = 0; guard < 8; guard++) {
+#ifdef USE_SWITCH
+  // The amplifier hums with nothing playing: on while there is sound to play or still queued
+  // (plus the speaker's own buffer), off a moment after.
+  if (this->amplifier_ != nullptr) {
+    const bool want = this->ann_.active() || !this->audio_pending_.empty() ||
+                      static_cast<int32_t>(this->audio_ahead_until_ + 300 - now) > 0;
+    if (want != this->amplifier_->state) {
+      if (want)
+        this->amplifier_->turn_on();
+      else
+        this->amplifier_->turn_off();
+    }
+  }
+#endif
+  for (int guard = 0; guard < 16; guard++) {
     if (this->audio_pending_.empty()) {
-      if (!this->ann_.active() || this->audio_ahead_until_ - now >= AHEAD_MS)
+      if (!this->ann_.active())
+        return;
+      // Only here, so that when idle audio_ahead_until_ keeps the time the last sound ran out.
+      if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0)
+        this->audio_ahead_until_ = now;
+      if (this->audio_ahead_until_ - now >= AHEAD_MS)
         return;
       int16_t buf[CHUNK];
       this->ann_.fill(buf, CHUNK);

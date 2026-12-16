@@ -20,6 +20,9 @@
 #ifdef USE_SPEAKER
 #include "esphome/components/speaker/speaker.h"
 #endif
+#ifdef USE_SWITCH
+#include "esphome/components/switch/switch.h"
+#endif
 #ifdef USE_LIGHT
 #include "esphome/components/light/light_state.h"
 #endif
@@ -152,6 +155,9 @@ class VistaTsUi : public Component {
   void set_save_settings(bool on) { this->save_settings_ = on; }
 #ifdef USE_SPEAKER
   void set_speaker(speaker::Speaker *s) { this->speaker_ = s; }
+#endif
+#ifdef USE_SWITCH
+  void set_amplifier(switch_::Switch *s) { this->amplifier_ = s; }
 #endif
 #ifdef USE_LIGHT
   void set_backlight(light::LightState *l) { this->backlight_ = l; }
@@ -335,6 +341,9 @@ class VistaTsUi : public Component {
 #ifdef USE_SPEAKER
   speaker::Speaker *speaker_{nullptr};
   std::vector<uint8_t> audio_pending_;  // generated, not yet taken by the speaker
+#endif
+#ifdef USE_SWITCH
+  switch_::Switch *amplifier_{nullptr};
 #endif
   int backlight_set_{-1};
 #ifdef USE_LIGHT
