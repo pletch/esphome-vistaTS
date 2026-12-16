@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Speak the screen's fixed phrase list with Google Cloud Text-to-Speech.
+
+The phrases are generated once, here, and stored on the screen; the screen never needs the
+internet to speak (PLAN.md, spoken announcements). Each phrase becomes a 16 kHz, 16-bit mono WAV,
+the format the screen plays.
+
+The credential is read from a file (default ~/.config/vista-ts/google-tts-key), never printed or
+written anywhere else. Either:
+  - an API key ("AIza..."), sent in the X-Goog-Api-Key header, never in the URL; or
+  - a service account JSON file, as Home Assistant's Google Cloud integration uses. That needs the
+    google-auth package (pip install google-auth requests) in the Python that runs this.
+
+  tools/make_voice.py voices [--filter en-US]          list voice names
+  tools/make_voice.py speak VOICE [VOICE ...] [--out DIR]
+                                                     every phrase in each voice, plus ALL-<voice>.wav
+                                                     with all of them in a row for listening
+"""
+
+import argparse
+import base64
+import io
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+import wave
+
+API = "https://texttospeech.googleapis.com/v1"
+RATE = 16000
+
+# The plan's list (PLAN.md, "Spoken announcements"). Zones are never spoken.
+PHRASES = [
+    "Armed away",
+    "Armed stay",
+    "Armed night",
+    "Armed instant",
+    "Armed max",
+    "Exit now",
+    "Disarmed",
+    "Ready to arm",
+    "Not ready",
+    "Entry delay. Disarm now.",
+    "Fire. Fire.",
+    "Carbon monoxide. Leave now.",
+    "Burglary alarm",
+    "Panic alarm",
+    "Alarm cancelled",
+    "Sounders silenced",
+]
+
+
+def read_key(path):
+    """The request headers that authenticate: an API key's, or a service account's token."""
+    path = os.path.expanduser(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            key = f.read().strip()
+    except OSError as e:
+        sys.exit(f"Can't read the credential file {path}: {e.strerror}")
+    if not key:
+        sys.exit(f"The credential file {path} is empty")
+    if not key.startswith("{"):
+        return {"X-Goog-Api-Key": key}
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2 import service_account
+    except ImportError:
+        sys.exit("A service account file needs google-auth: pip install google-auth requests")
+    try:
+        creds = service_account.Credentials.from_service_account_info(
+            json.loads(key), scopes=["https://www.googleapis.com/auth/cloud-platform"]
+        )
+        creds.refresh(Request())
+    except Exception as e:  # noqa: BLE001 - say why, without the file's contents
+        sys.exit(f"The service account couldn't sign in: {type(e).__name__}: {e}")
+    return {"Authorization": f"Bearer {creds.token}"}
+
+
+def call(key, path, body=None):
+    req = urllib.request.Request(
+        f"{API}/{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        headers={**key, "Content-Type": "application/json"},
+        method="GET" if body is None else "POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        # Google's error text says what is wrong (API not enabled, key restricted); it never
+        # contains the key.
+        try:
+            msg = json.load(e).get("error", {}).get("message", "")
+        except ValueError:
+            msg = ""
+        sys.exit(f"Google answered {e.code}: {msg or e.reason}")
+
+
+def slug(i, text):
+    return f"{i:02d}-" + re.sub(r"[^a-z]+", "_", text.lower()).strip("_")
+
+
+def speak_one(key, voice, text):
+    lang = "-".join(voice.split("-")[:2])
+    out = call(
+        key,
+        "text:synthesize",
+        {
+            "input": {"text": text},
+            "voice": {"languageCode": lang, "name": voice},
+            "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
+        },
+    )
+    data = base64.b64decode(out["audioContent"])
+    # LINEAR16 comes back as a WAV file; keep only its samples.
+    with wave.open(io.BytesIO(data)) as w:
+        if w.getframerate() != RATE or w.getnchannels() != 1 or w.getsampwidth() != 2:
+            sys.exit(f"Unexpected audio from Google: {w.getframerate()} Hz, {w.getnchannels()} ch")
+        return w.readframes(w.getnframes())
+
+
+def write_wav(path, frames):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(frames)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--key-file", default="~/.config/vista-ts/google-tts-key")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("voices")
+    v.add_argument("--filter", default="en-US")
+    s = sub.add_parser("speak")
+    s.add_argument("voice", nargs="+")
+    here = os.path.dirname(os.path.abspath(__file__))
+    s.add_argument("--out", default=os.path.join(here, "..", "captures", "voice-samples", "google"))
+    args = ap.parse_args()
+    key = read_key(args.key_file)
+
+    if args.cmd == "voices":
+        for vo in sorted(call(key, "voices")["voices"], key=lambda x: x["name"]):
+            if args.filter in vo["name"]:
+                print(f'{vo["name"]:32} {vo["ssmlGender"].lower()}')
+        return
+
+    gap = b"\0\0" * int(RATE * 0.7)
+    os.makedirs(args.out, exist_ok=True)
+    for voice in args.voice:
+        d = os.path.join(args.out, voice)
+        os.makedirs(d, exist_ok=True)
+        allframes = b""
+        for i, text in enumerate(PHRASES, 1):
+            frames = speak_one(key, voice, text)
+            write_wav(os.path.join(d, slug(i, text) + ".wav"), frames)
+            allframes += frames + gap
+        write_wav(os.path.join(args.out, f"ALL-{voice}.wav"), allframes)
+        print(f"{voice}: {len(PHRASES)} phrases, {len(allframes) / 2 / RATE:.1f} s")
+
+
+if __name__ == "__main__":
+    main()
