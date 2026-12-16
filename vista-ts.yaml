@@ -140,7 +140,8 @@ speaker:
     i2s_dout_pin: GPIO23
     sample_rate: 16000
     bits_per_sample: 16bit
-    channel: mono
+    # Both channels, as Elecrow's V1.1 driver sets the NS4168 up.
+    channel: stereo
 
 # The amplifier's control pin: on this board the sound is on when GPIO30 is LOW
 # (Elecrow's V1.1 bsp_audio.c inverts it), so the switch is inverted.

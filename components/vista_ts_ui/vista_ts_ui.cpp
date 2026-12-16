@@ -316,6 +316,11 @@ void VistaTsUi::save_loop_() {
 }
 
 void VistaTsUi::setup() {
+#ifdef USE_SPEAKER
+  // 16 kHz, 16-bit stereo (the same samples in both channels).
+  if (this->speaker_ != nullptr)
+    this->speaker_->set_audio_stream_info(audio::AudioStreamInfo(16, 2, Annunciator::RATE));
+#endif
   if (this->backend_ == nullptr) {
     ESP_LOGE(TAG, "No backend");
     this->mark_failed();
@@ -1931,10 +1936,10 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
 #ifdef USE_SPEAKER
   if (this->speaker_ == nullptr)
     return;
-  // Hand the speaker short chunks, keeping about 250 ms queued: enough to ride out slow LVGL
-  // frames (120 ms ran dry and sounded rough on the board), little enough that a silenced alarm
-  // stops within a moment.
-  static constexpr uint32_t AHEAD_MS = 250, CHUNK_MS = 20;
+  // Hand the speaker short chunks, keeping about 400 ms queued (its own buffer holds 500): enough
+  // to ride out a page rebuild after a tap (250 ms still ran dry about once per sound on the
+  // board), little enough that a silenced alarm stops within half a second.
+  static constexpr uint32_t AHEAD_MS = 400, CHUNK_MS = 20;
   static constexpr size_t CHUNK = Annunciator::RATE * CHUNK_MS / 1000;
 #ifdef USE_SWITCH
   // The amplifier hums with nothing playing: on while there is sound to play or still queued
@@ -1950,20 +1955,36 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
     }
   }
 #endif
+  if (this->audio_underruns_ != 0 && now - this->audio_underrun_logged_ > 5000) {
+    ESP_LOGW(TAG, "Speaker ran dry %u times (gaps in the sound)", static_cast<unsigned>(this->audio_underruns_));
+    this->audio_underruns_ = 0;
+    this->audio_underrun_logged_ = now;
+  }
   for (int guard = 0; guard < 16; guard++) {
     if (this->audio_pending_.empty()) {
-      if (!this->ann_.active())
+      if (!this->ann_.active()) {
+        this->audio_was_active_ = false;
         return;
+      }
       // Only here, so that when idle audio_ahead_until_ keeps the time the last sound ran out.
-      if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0)
+      if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0) {
+        // Ran dry while still sounding: a gap the listener hears.
+        if (this->audio_was_active_)
+          this->audio_underruns_++;
         this->audio_ahead_until_ = now;
+      }
       if (this->audio_ahead_until_ - now >= AHEAD_MS)
         return;
-      int16_t buf[CHUNK];
-      this->ann_.fill(buf, CHUNK);
-      const auto *bytes = reinterpret_cast<const uint8_t *>(buf);
-      this->audio_pending_.assign(bytes, bytes + sizeof(buf));
+      // Both channels carry the same samples, as Elecrow's V1.1 audio driver sends them.
+      int16_t mono[CHUNK];
+      this->ann_.fill(mono, CHUNK);
+      int16_t stereo[CHUNK * 2];
+      for (size_t k = 0; k < CHUNK; k++)
+        stereo[2 * k] = stereo[2 * k + 1] = mono[k];
+      const auto *bytes = reinterpret_cast<const uint8_t *>(stereo);
+      this->audio_pending_.assign(bytes, bytes + sizeof(stereo));
       this->audio_ahead_until_ += CHUNK_MS;
+      this->audio_was_active_ = true;
     }
     if (this->speaker_->is_stopped())
       this->speaker_->start();

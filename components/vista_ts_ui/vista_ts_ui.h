@@ -341,6 +341,8 @@ class VistaTsUi : public Component {
 #ifdef USE_SPEAKER
   speaker::Speaker *speaker_{nullptr};
   std::vector<uint8_t> audio_pending_;  // generated, not yet taken by the speaker
+  bool audio_was_active_{false};
+  uint32_t audio_underruns_{0}, audio_underrun_logged_{0};
 #endif
 #ifdef USE_SWITCH
   switch_::Switch *amplifier_{nullptr};
