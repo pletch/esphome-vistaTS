@@ -8,10 +8,11 @@ namespace {
 
 constexpr uint16_t BEEP_HZ = 2000;  // near a keypad sounder's pitch, and clear on a small speaker
 constexpr uint16_t ALARM_HZ = 2400;
-// Fixed, well below full scale: the board's small speaker distorted at 0.7 (Dec 2026), and the
-// power budget (PLAN.md) wants it capped anyway.
-constexpr float ALARM_LEVEL = 0.4f;
-constexpr float LEVELS[3] = {0.06f, 0.15f, 0.3f};
+// Alarms are fixed and loud, to wake people (Tim, Dec 2026): just short of clipping. The rattle
+// first blamed on level was debris on a speaker magnet. The power drawn at this level is still to
+// be measured against the budget (PLAN.md).
+constexpr float ALARM_LEVEL = 0.9f;
+constexpr float LEVELS[3] = {0.12f, 0.3f, 0.55f};
 constexpr uint32_t FADE = Annunciator::RATE / 400;  // 2.5 ms in and out, so tones don't click
 constexpr float TWO_PI = 6.283185307f;
 
