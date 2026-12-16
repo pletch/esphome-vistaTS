@@ -685,7 +685,8 @@ goes offline cleanly when the hub reboots or the router is down.
    (`engineering_sample: true`; the build is checked), NS4168 amplifier and one microphone, no RTC.
    First boot (16 Dec 2026): chip revision v1.3, 16 MB flash. SDIO D0–D3 must be on **17–14** (Elecrow's
    "version 1.1" note): with 14–17 the setup blocked waiting for the C6 and the task watchdog reset
-   the board every 12 s. The C6 reports a major esp-hosted version older than the host's ("major
-   version mismatch"); Wi-Fi works, and `update: esp32_hosted` can update it over SDIO. Still to
-   check: the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
+   the board every 12 s. The C6 came with esp-hosted 2.12.3 ("major version mismatch" against the
+   host's 3.1.0); `update: esp32_hosted` (embedded 3.1.0 image, installed at boot when newer) updated
+   it over SDIO in 6 s, and the mismatch is gone. The display and backlight dimming on GPIO31 work
+   (Tim). Still to check: the backlight off for "Screen off" and the touch test; the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
    fixed); the bus header pins 47/48 against the board's printing.

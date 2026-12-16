@@ -71,6 +71,20 @@ esp32_hosted:
   d2_pin: GPIO15
   d3_pin: GPIO14
 
+# The C6's esp-hosted firmware, built into this image and sent over SDIO. It must
+# match the host's esp-hosted version (3.1.0 with ESPHome 2026.12); the board came
+# with an older major version ("major version mismatch"). Installs at boot only
+# when the C6 runs an older version than this one.
+update:
+  - platform: esp32_hosted
+    id: c6_update
+    name: Wi-Fi chip firmware
+    type: embedded
+    url: https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
+    on_update_available:
+      - update.perform: c6_update
+
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
