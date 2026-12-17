@@ -207,9 +207,20 @@ def perfboard():
         elif kind == "to92":
             x = xs[0]
             y0, y1 = min(ys), max(ys)
-            o.append(f'<path class="to92" style="opacity:.6" d="M{x - 7} {y0 - 13}h6a12 {(y1 - y0 + 26) / 2} 0 0 1 0 {y1 - y0 + 26}h-6z"/>')
+            # The flat face goes where the pins read E-B-C left to right, seen facing it with the
+            # legs down (2N3904/2N3906). From above, the flat face is on the left when E is the top
+            # pad, and on the right when E is the bottom pad.
+            e_row = next(r for c, r, net, lab in pads if lab == "E")
+            h, ry = y1 - y0 + 26, (y1 - y0 + 26) / 2
+            if Y(e_row) == y0:
+                d = f"M{x - 7} {y0 - 13}h6a12 {ry} 0 0 1 0 {h}h-6z"
+            else:
+                d = f"M{x + 7} {y0 - 13}h-6a12 {ry} 0 0 0 0 {h}h6z"
+            o.append(f'<path class="to92" style="opacity:.6" d="{d}"/>')
+            # Pin letters to the left, clear of the body's round side when that is the left.
+            lx = 15 if Y(e_row) == y0 else 21
             for c, r, net, lab in pads:
-                o.append(t(X(c) - 15, Y(r) + 4, lab, "pm", "end"))
+                o.append(t(X(c) - lx, Y(r) + 4, lab, "pm", "end"))
 
         if ref in LABEL:
             lc, lr, anc = LABEL[ref]
