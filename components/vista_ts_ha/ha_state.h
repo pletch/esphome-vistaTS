@@ -2,8 +2,7 @@
 //
 // This file is part of esphome-vistaTS.
 //
-// Licensed under the GNU Lesser General Public License v2.1.
-// See COPYING.LESSER in the project root for details.
+// Licensed under the MIT License. See LICENSE in the project root.
 
 #pragma once
 
