@@ -38,9 +38,9 @@ const Step KEY[] = {{BEEP_HZ, 30}};
 
 const char *Annunciator::phrase_name(Phrase p) {
   static const char *const NAMES[] = {
-      "Armed away",     "Armed stay",   "Armed night",     "Armed instant",    "Armed max", "Exit now",
-      "Disarmed",       "Ready to arm", "Not ready",       "Entry delay",      "Fire",      "Carbon monoxide",
-      "Burglary alarm", "Panic alarm",  "Alarm cancelled", "Sounders silenced"};
+      "Armed away",      "Armed stay",   "Armed night",     "Armed instant",    "Armed max", "Exit now",
+      "System disarmed", "Ready to arm", "Not ready",       "Entry delay",      "Fire",      "Carbon monoxide",
+      "Burglary alarm",  "Panic alarm",  "Alarm cancelled", "Sounders silenced"};
   const size_t i = static_cast<size_t>(p);
   return i < sizeof(NAMES) / sizeof(NAMES[0]) ? NAMES[i] : "?";
 }

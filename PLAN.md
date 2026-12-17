@@ -399,7 +399,7 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   vista_ts_ui). A phrase pauses the delay beeps; an alarm phrase waits for the end of a tone cycle,
   pauses the tone, and repeats about every 8 s; silencing or clearing cuts it off. Phrases:
   - Arming: "Armed away", "Armed stay", "Armed night", "Armed instant", "Armed max",
-    "Exit now", "Disarmed", "Ready to arm", "Not ready".
+    "Exit now", "System disarmed", "Ready to arm", "Not ready".
   - Delays: "Entry delay. Disarm now".
   - Alarms (between the tone bursts): "Fire. Fire", "Carbon monoxide. Leave now",
     "Burglary alarm", "Panic alarm", "Alarm cancelled".

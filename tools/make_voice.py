@@ -15,8 +15,13 @@ written anywhere else. Either:
   tools/make_voice.py speak VOICE [VOICE ...] [--out DIR]
                                                      every phrase in each voice, plus ALL-<voice>.wav
                                                      with all of them in a row for listening
-  tools/make_voice.py build VOICE                    the screen's clips, in ui/voice/: silence trimmed,
-                                                     peaks evened out; the firmware embeds them
+  tools/make_voice.py try VOICE TEXT [TEXT ...] [--rate R] [--out DIR]
+                                                     other wordings, to hear how they come out:
+                                                     01.wav, 02.wav, ... and ALL.wav, in that order
+  tools/make_voice.py build VOICE [--only N ...]     the screen's clips, in ui/voice/: silence trimmed,
+                                                     peaks evened out; the firmware embeds them.
+                                                     --only remakes just those phrases (1 = the first),
+                                                     leaving the other clips as they are
 """
 
 import argparse
@@ -42,7 +47,7 @@ PHRASES = [
     "Armed instant",
     "Armed max",
     "Exit now",
-    "Disarmed",
+    "System disarmed.",
     "Ready to arm",
     "Not ready",
     "Entry delay. Disarm now.",
@@ -106,7 +111,7 @@ def slug(i, text):
     return f"{i:02d}-" + re.sub(r"[^a-z]+", "_", text.lower()).strip("_")
 
 
-def speak_one(key, voice, text):
+def speak_one(key, voice, text, rate=1.0):
     lang = "-".join(voice.split("-")[:2])
     out = call(
         key,
@@ -114,7 +119,7 @@ def speak_one(key, voice, text):
         {
             "input": {"text": text},
             "voice": {"languageCode": lang, "name": voice},
-            "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE},
+            "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": RATE, "speakingRate": rate},
         },
     )
     data = base64.b64decode(out["audioContent"])
@@ -145,13 +150,15 @@ def tidy(frames):
     return array.array("h", (max(-32768, min(32767, int(x * gain))) for x in s)).tobytes()
 
 
-def build(key, voice, out):
+def build(key, voice, out, only=None):
     os.makedirs(out, exist_ok=True)
     for f in os.listdir(out):
-        if f.endswith(".wav"):
+        if f.endswith(".wav") and (not only or int(f[:2]) in only):
             os.remove(os.path.join(out, f))
     total = 0
     for i, text in enumerate(PHRASES, 1):
+        if only and i not in only:
+            continue
         frames = tidy(speak_one(key, voice, text))
         write_wav(os.path.join(out, slug(i, text) + ".wav"), frames)
         total += len(frames)
@@ -175,9 +182,15 @@ def main():
     s.add_argument("voice", nargs="+")
     here = os.path.dirname(os.path.abspath(__file__))
     s.add_argument("--out", default=os.path.join(here, "..", "captures", "voice-samples", "google"))
+    t = sub.add_parser("try")
+    t.add_argument("voice")
+    t.add_argument("text", nargs="+")
+    t.add_argument("--rate", type=float, default=1.0, help="speaking rate, 0.25 to 2.0")
+    t.add_argument("--out", default=os.path.join(here, "..", "captures", "voice-samples", "try"))
     b = sub.add_parser("build")
     b.add_argument("voice")
     b.add_argument("--out", default=os.path.join(here, "..", "ui", "voice"))
+    b.add_argument("--only", type=int, nargs="+", help="phrase numbers to remake (1 = the first)")
     args = ap.parse_args()
     key = read_key(args.key_file)
 
@@ -187,8 +200,20 @@ def main():
                 print(f'{vo["name"]:32} {vo["ssmlGender"].lower()}')
         return
 
+    if args.cmd == "try":
+        os.makedirs(args.out, exist_ok=True)
+        gap = b"\0\0" * int(RATE * 0.8)
+        allframes = b""
+        for i, text in enumerate(args.text, 1):
+            frames = tidy(speak_one(key, args.voice, text, args.rate))
+            write_wav(os.path.join(args.out, f"{i:02d}.wav"), frames)
+            allframes += frames + gap
+            print(f"{i:02d}.wav  {text!r}")
+        write_wav(os.path.join(args.out, "ALL.wav"), allframes)
+        return
+
     if args.cmd == "build":
-        build(key, args.voice, os.path.abspath(args.out))
+        build(key, args.voice, os.path.abspath(args.out), set(args.only or []))
         return
 
     gap = b"\0\0" * int(RATE * 0.7)
