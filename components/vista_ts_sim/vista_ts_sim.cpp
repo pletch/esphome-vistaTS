@@ -95,6 +95,7 @@ void VistaTsSim::set_scenario(const std::string &name) {
   this->model_.comm_failure = false;
   this->model_.low_battery = false;
   this->model_.panel_connected = true;
+  this->open_behind_bypass_.clear();
   this->seed_events_();
   Partition p1;
   p1.number = 1;
@@ -373,7 +374,7 @@ void VistaTsSim::disarm(uint8_t partition, const char *code) {
     if (z.partition != partition)
       continue;
     if (z.state == ZoneState::BYPASSED || z.state == ZoneState::ALARM)
-      z.state = ZoneState::CLOSED;
+      z.state = this->open_behind_bypass_.erase(z.number) != 0 ? ZoneState::OPEN : ZoneState::CLOSED;
     open |= z.state == ZoneState::OPEN;
   }
   p->ready = !open;
@@ -388,6 +389,8 @@ void VistaTsSim::bypass(uint8_t partition, const std::vector<uint16_t> &zones, c
   for (auto n : zones) {
     for (auto &z : this->model_.zones)
       if (z.number == n && z.partition == partition && z.bypassable()) {
+        if (z.state == ZoneState::OPEN)
+          this->open_behind_bypass_.insert(z.number);
         z.state = ZoneState::BYPASSED;
         this->add_event_(EventKind::BYPASS, partition, "Zone bypassed", z.name + " · zone " + std::to_string(n),
                          "E570 · Bypass");

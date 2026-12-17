@@ -6,6 +6,7 @@
 // the keypad text a Vista sends. Codes: 1234 is the master code, 0000 is refused (a wrong code),
 // any other 4 digits is a user code. Codes are never logged.
 
+#include <set>
 #include <string>
 
 #include "esphome/core/component.h"
@@ -93,6 +94,8 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
 
   AlarmModel model_;
   bool bypass_individually_{true};
+  // Zones bypassed while open: still open behind the bypass, so open again once it clears.
+  std::set<uint16_t> open_behind_bypass_;
   std::string initial_scenario_{"not_ready"};
   std::string console_buf_;
   uint32_t last_tick_{0};
