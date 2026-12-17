@@ -189,7 +189,8 @@ class VistaTsUi : public Component {
   lv_obj_t *box(lv_obj_t *parent, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t color, int32_t radius = 0);
   lv_obj_t *text(lv_obj_t *parent, FontRole role, uint32_t color, const std::string &str);
   lv_obj_t *icon(lv_obj_t *parent, FontRole role, uint32_t color, uint32_t codepoint);
-  void on_click(lv_obj_t *obj, std::function<void()> fn);
+  // beep: the key click (Settings > Sounds > Key beeps); off for a touch that only wakes the screen.
+  void on_click(lv_obj_t *obj, std::function<void()> fn, bool beep = true);
   // Fires fn once the press has lasted ms. progress gets 0..1 while held and -1 when the press ends
   // or slides off; sliding off cancels the hold until the next fresh press.
   void on_hold(lv_obj_t *obj, uint32_t ms, std::function<void()> fn, std::function<void(float)> progress = nullptr);
@@ -341,6 +342,7 @@ class VistaTsUi : public Component {
   Annunciator ann_;
   Annunciator::Pattern ann_logged_{Annunciator::Pattern::NONE};
   uint32_t said_logged_{0};
+  uint8_t audio_lead_chunks_{0};   // silent chunks still to send while the amplifier settles
   uint32_t audio_ahead_until_{0};  // when the audio already handed to the speaker runs out
 #ifdef USE_SPEAKER
   speaker::Speaker *speaker_{nullptr};

@@ -1450,11 +1450,14 @@ void VistaTsUi::refresh_connection_() {
 void VistaTsUi::build_saver_() {
   auto &s = this->saver_;
   s.layer = this->box(this->root_, 0, 0, W, H, 0x000000);
-  // A touch only wakes the screen; it never reaches the page underneath.
-  this->on_click(s.layer, [this]() {
-    this->saver_on_ = false;
-    this->dirty_();
-  });
+  // A touch only wakes the screen, silently; it never reaches the page underneath.
+  this->on_click(
+      s.layer,
+      [this]() {
+        this->saver_on_ = false;
+        this->dirty_();
+      },
+      false);
   s.block = this->box(s.layer, 0, 0, 640, 330, 0x000000);
   s.clock = this->text(s.block, FontRole::DIGITS, 0xb8bcc4, "");
   s.ampm = this->text(s.block, FontRole::R26M, C_MUTED, "");

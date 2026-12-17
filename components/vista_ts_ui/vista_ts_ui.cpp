@@ -60,11 +60,12 @@ struct Hold {
 };
 }  // namespace
 
-void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn) {
+void VistaTsUi::on_click(lv_obj_t *obj, std::function<void()> fn, bool beep) {
   lv_obj_set_clickable(obj, true);
   // Every button gives a key click (Settings > Sounds > Key beeps).
-  auto *cb = new Callback([this, fn = std::move(fn)]() {
-    this->ann_.key();
+  auto *cb = new Callback([this, beep, fn = std::move(fn)]() {
+    if (beep)
+      this->ann_.key();
     fn();
   });
   lv_obj_add_event_cb(
@@ -1955,10 +1956,14 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
     const bool want = this->ann_.active() || !this->audio_pending_.empty() ||
                       static_cast<int32_t>(this->audio_ahead_until_ + 300 - now) > 0;
     if (want != this->amplifier_->state) {
-      if (want)
+      if (want) {
         this->amplifier_->turn_on();
-      else
+        // It clicks as it comes on (heard under a lone key beep): give it silence to settle in
+        // before the sound starts.
+        this->audio_lead_chunks_ = 3;
+      } else {
         this->amplifier_->turn_off();
+      }
     }
   }
 #endif
@@ -1984,7 +1989,12 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
         return;
       // Both channels carry the same samples, as Elecrow's V1.1 audio driver sends them.
       int16_t mono[CHUNK];
-      this->ann_.fill(mono, CHUNK);
+      if (this->audio_lead_chunks_ != 0) {
+        this->audio_lead_chunks_--;
+        std::fill(mono, mono + CHUNK, int16_t{0});
+      } else {
+        this->ann_.fill(mono, CHUNK);
+      }
       int16_t stereo[CHUNK * 2];
       for (size_t k = 0; k < CHUNK; k++)
         stereo[2 * k] = stereo[2 * k + 1] = mono[k];
