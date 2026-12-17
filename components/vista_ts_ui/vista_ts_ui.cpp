@@ -1947,25 +1947,29 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   // Hand the speaker short chunks, keeping about 400 ms queued (its own buffer holds 500): enough
   // to ride out a page rebuild after a tap (250 ms still ran dry about once per sound on the
   // board), little enough that a silenced alarm stops within half a second.
-  static constexpr uint32_t AHEAD_MS = 400, CHUNK_MS = 20;
+  // Between sounds, while the amplifier is on, the speaker gets silence, only 40 ms ahead so a
+  // key click isn't held back: left to run dry it stops its output and starts it again for the
+  // next sound, and a click that came as it did was lost (every other one, typing fast).
+  static constexpr uint32_t AHEAD_MS = 400, IDLE_AHEAD_MS = 40, CHUNK_MS = 20, HOLD_MS = 5000;
   static constexpr size_t CHUNK = Annunciator::RATE * CHUNK_MS / 1000;
+  const bool sounding = this->ann_.active();
+  const bool holding = sounding || static_cast<int32_t>(this->audio_sound_until_ + HOLD_MS - now) > 0;
 #ifdef USE_SWITCH
-  // The amplifier hums with nothing playing: on while there is sound to play or still queued
-  // (plus the speaker's own buffer), off a moment after.
+  // The amplifier hums with nothing playing, so it goes off 5 s after the last sound: long enough
+  // that typing never switches it (each switch-on could swallow a click; taps come ~0.5 s apart),
+  // and with the speaker fed silence meanwhile, no hum was heard between keys.
   if (this->amplifier_ != nullptr) {
-    const bool want = this->ann_.active() || !this->audio_pending_.empty() ||
-                      static_cast<int32_t>(this->audio_ahead_until_ + 300 - now) > 0;
     // It pops if it comes on before the I2S signal is steady: start the speaker on silence
-    // (100 ms), turn the amplifier on 40 ms into it, and only then play the sound.
-    if (want && !this->amplifier_->state) {
+    // (40 ms), turn the amplifier on 15 ms into it, and only then play the sound.
+    if (holding && !this->amplifier_->state) {
       if (this->amp_lead_since_ == 0) {
         this->amp_lead_since_ = now | 1;
-        this->audio_lead_chunks_ = 5;
-      } else if (now - this->amp_lead_since_ >= 40) {
+        this->audio_lead_chunks_ = 2;
+      } else if (now - this->amp_lead_since_ >= 15) {
         this->amplifier_->turn_on();
         this->amp_lead_since_ = 0;
       }
-    } else if (!want) {
+    } else if (!holding) {
       this->amp_lead_since_ = 0;
       if (this->amplifier_->state)
         this->amplifier_->turn_off();
@@ -1979,26 +1983,29 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   }
   for (int guard = 0; guard < 16; guard++) {
     if (this->audio_pending_.empty()) {
-      if (!this->ann_.active()) {
+      const bool sound_now = this->ann_.active();
+      if (!sound_now && this->audio_lead_chunks_ == 0 && !holding) {
         this->audio_was_active_ = false;
         return;
       }
-      // Only here, so that when idle audio_ahead_until_ keeps the time the last sound ran out.
       if (static_cast<int32_t>(now - this->audio_ahead_until_) > 0) {
-        // Ran dry while still sounding: a gap the listener hears.
-        if (this->audio_was_active_)
+        // Ran dry in the middle of a sound: a gap the listener hears.
+        if (this->audio_was_active_ && sound_now)
           this->audio_underruns_++;
         this->audio_ahead_until_ = now;
       }
-      if (this->audio_ahead_until_ - now >= AHEAD_MS)
+      const bool real = sound_now || this->audio_lead_chunks_ != 0;
+      if (this->audio_ahead_until_ - now >= (real ? AHEAD_MS : IDLE_AHEAD_MS))
         return;
       // Both channels carry the same samples, as Elecrow's V1.1 audio driver sends them.
       int16_t mono[CHUNK];
       if (this->audio_lead_chunks_ != 0) {
         this->audio_lead_chunks_--;
         std::fill(mono, mono + CHUNK, int16_t{0});
-      } else {
+      } else if (sound_now) {
         this->ann_.fill(mono, CHUNK);
+      } else {
+        std::fill(mono, mono + CHUNK, int16_t{0});
       }
       int16_t stereo[CHUNK * 2];
       for (size_t k = 0; k < CHUNK; k++)
@@ -2006,7 +2013,9 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
       const auto *bytes = reinterpret_cast<const uint8_t *>(stereo);
       this->audio_pending_.assign(bytes, bytes + sizeof(stereo));
       this->audio_ahead_until_ += CHUNK_MS;
-      this->audio_was_active_ = true;
+      if (real)
+        this->audio_sound_until_ = this->audio_ahead_until_;
+      this->audio_was_active_ = sound_now;
     }
     if (this->speaker_->is_stopped())
       this->speaker_->start();

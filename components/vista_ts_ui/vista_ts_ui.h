@@ -343,6 +343,7 @@ class VistaTsUi : public Component {
   Annunciator::Pattern ann_logged_{Annunciator::Pattern::NONE};
   uint32_t said_logged_{0};
   uint8_t audio_lead_chunks_{0};   // silent chunks still to send while the amplifier settles
+  uint32_t audio_sound_until_{0};  // when the last real sound handed to the speaker runs out
   uint32_t amp_lead_since_{0};     // when that silence began, the amplifier still off (0 = not)
   uint32_t audio_ahead_until_{0};  // when the audio already handed to the speaker runs out
 #ifdef USE_SPEAKER

@@ -267,12 +267,14 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
   }
 }
 
-void Annunciator::key() {
+bool Annunciator::key() {
   if (!this->prefs_.key_beeps || this->pattern_ == Pattern::BURGLARY || this->pattern_ == Pattern::FIRE ||
       this->pattern_ == Pattern::CO)
-    return;
-  if (this->oneshot_.done())
-    start_(this->oneshot_, STEPS(KEY), false, this->level_());
+    return false;
+  if (!this->oneshot_.done())
+    return false;
+  start_(this->oneshot_, STEPS(KEY), false, this->level_());
+  return true;
 }
 
 void Annunciator::test(Test t, uint32_t now_ms) {

@@ -73,7 +73,8 @@ class Annunciator {
   // Looks at every partition, once per loop.
   void update(const AlarmModel &m, const Prefs &prefs, uint32_t now_ms);
   // A tap on the screen.
-  void key();
+  // False if no click (key beeps off, an alarm sounding, or a sound already in the one-shot slot).
+  bool key();
   // Plays a test sound for about 2 s (the alarm at its own level).
   void test(Test t, uint32_t now_ms);
 
