@@ -641,7 +641,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
 <tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel's UART0_OUT, with jumpers in whatever order that header uses.</td></tr>
 <tr><td>U1</td><td>Pololu D36V28F5 (item 3782), 5 V 3.2 A step-down</td><td>Solder five pins of its 6×1 straight header (the short ends into the module, PG left empty), then mount it component side up over columns 22–28, with its pins in row 8. <b>Before soldering, read the pin names on its silkscreen</b>: from above, with the pins nearest you, EN, VIN, GND, GND, VOUT left to right. VIN and VOUT the wrong way round would put 12 V into the CrowPanel. Input 5.3–50 V, so 13.8–14.5 V while the supply charges its battery is fine.</td></tr>
-<tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's 5V_IN (XH2.54): a short lead with an XH plug, in 22 AWG or heavier, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
+<tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's <b>UART_5V_IN</b> connector, J10, a <b>4-pin</b> XH2.54. On the V1.1 schematic, pin 3 is +5V_IN, pin 4 is GND, and pins 1 and 2 are a UART (TXD3, RXD3): use a 4-way XH housing with wires in positions 3 and 4 only, and find pin 1 by the board's marking before crimping. 22 AWG, the largest XH takes, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
 </tbody></table>
 <p>All of these except U1 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1 and J3.</p>
 
@@ -661,7 +661,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <ol>
 <li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4 and columns 14/15 have runs 0.1 in apart.</li>
 <li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V.</li>
-<li>Connect +12 V and Black only, with nothing on J3. J3 should read 5.0 V (±4 %). Only then connect J3 to the CrowPanel's 5V_IN. Until its schematic shows that USB-C and 5V_IN are kept apart, don't plug in USB-C while J3 powers it.</li>
+<li>Connect +12 V and Black only, with nothing on J3. J3 should read 5.0 V (±4 %). Only then connect J3 to the CrowPanel's J10 (pins 3 and 4), with its power switch SW1 on. USB-C can stay plugged in for logs: on the V1.1 schematic each 5 V input (J10 pin 3 and both USB-C ports) reaches the board through its own DSS34 Schottky diode, so neither can feed the other, and whichever is higher supplies the board. Those diodes drop about 0.4 V, so the board's own 5 V rail runs near 4.6 V; that is normal.</li>
 <li>Still on +12 V and Black only: 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
 <li>Set <code>invert_rx: false</code> and keep <code>transmit: false</code>. Connect Yellow and confirm F7 frames decode.</li>
 <li>Scope Green while the board transmits, and power-cycle the CrowPanel on the bus to confirm it doesn't put junk on the bus at boot.</li>
