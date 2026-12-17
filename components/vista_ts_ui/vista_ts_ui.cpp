@@ -1955,15 +1955,20 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   if (this->amplifier_ != nullptr) {
     const bool want = this->ann_.active() || !this->audio_pending_.empty() ||
                       static_cast<int32_t>(this->audio_ahead_until_ + 300 - now) > 0;
-    if (want != this->amplifier_->state) {
-      if (want) {
+    // It pops if it comes on before the I2S signal is steady: start the speaker on silence
+    // (100 ms), turn the amplifier on 40 ms into it, and only then play the sound.
+    if (want && !this->amplifier_->state) {
+      if (this->amp_lead_since_ == 0) {
+        this->amp_lead_since_ = now | 1;
+        this->audio_lead_chunks_ = 5;
+      } else if (now - this->amp_lead_since_ >= 40) {
         this->amplifier_->turn_on();
-        // It clicks as it comes on (heard under a lone key beep): give it silence to settle in
-        // before the sound starts.
-        this->audio_lead_chunks_ = 3;
-      } else {
-        this->amplifier_->turn_off();
+        this->amp_lead_since_ = 0;
       }
+    } else if (!want) {
+      this->amp_lead_since_ = 0;
+      if (this->amplifier_->state)
+        this->amplifier_->turn_off();
     }
   }
 #endif
