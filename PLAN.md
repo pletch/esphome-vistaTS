@@ -40,7 +40,7 @@ bus alone. Concretely:
 | LEDs | J7 header: **GPIO2 green (Ready), GPIO3 red (Armed)**; 8 spare GPIOs remain on J7 (4, 5, 49–54) |
 | Avoid | I2C header (shared with touch), 5V-IN connector UART (GPIO33/34, level-shifted) |
 | Bus interface | Same level-shift / pull-down circuit as the panel-side ESP32 |
-| Power | Separate 12 V keypad supply (DRC-60A or MDR-60-12 on the UPS) → Pololu D36V28F5 buck in the case → XH2.54 +5V_IN set ~5.2 V. Common ground with the panel; only green/yellow/black go to the bus |
+| Power | Separate 12 V keypad supply (DRC-60A or MDR-60-12 on the UPS) → Pololu D36V28F5 buck (5 V) mounted on the level-shifter board (Dec 2026; `hardware/level-shifter/`) → J3 → XH2.54 +5V_IN. Common ground with the panel; only green/yellow/black go to the bus |
 | Power limits in firmware | Backlight PWM capped (~70%), dim when idle / blank at night, one speaker, alarm volume capped so the board stays ≲0.6 A @12 V |
 | C6 radio | Flash ESPHome's esp-hosted image once via test pads P21/P25/P31 (+P36 IO9, P37 EN, K1 on V2.0); later updates via `update: esp32_hosted` over SDIO |
 | Alarm sounding | Driven from the bus (F7 beep code), never from Wi-Fi/HA. Silencing follows the panel, not screen taps. A reboot mid-alarm resumes the tone on the next F7 frame. The panel's bell output stays the real siren |

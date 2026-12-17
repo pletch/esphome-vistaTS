@@ -6,7 +6,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e6e8ee);--mute:light-dark(#5a6070,#9aa1b0);--line:light-dark(#d9dce3,#2a303b);
---yel:light-dark(#c99400,#f2c230);--grn:light-dark(#178a35,#4cc96b);--red:light-dark(#c1121f,#ff5a63);--v3:light-dark(#d06a00,#ff9d3a);--sig:light-dark(#0b4f8a,#6aaee8);--fill:light-dark(#f6f7f9,#161a21);
+--yel:light-dark(#c99400,#f2c230);--grn:light-dark(#178a35,#4cc96b);--red:light-dark(#c1121f,#ff5a63);--v3:light-dark(#d06a00,#ff9d3a);--sig:light-dark(#0b4f8a,#6aaee8);--v5:light-dark(#8a1a8a,#e07ae0);--fill:light-dark(#f6f7f9,#161a21);
 --pcb:light-dark(#e9d9a6,#3a3320);--cu:light-dark(#c8973b,#a87d32)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -41,6 +41,8 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 .to92{fill:light-dark(#9aa0aa,#4a505a);stroke:currentColor;stroke-width:1.2}
 .blk{fill:light-dark(#2f8a4c,#22663a);stroke:currentColor}
 .hdr{fill:light-dark(#222,#555)}
+.buck{fill:light-dark(#1f6b3a,#1a5530);fill-opacity:.28;stroke:currentColor;stroke-dasharray:5 3}
+.pg{fill:none;stroke:var(--mute);stroke-dasharray:2 2}
 .pl{font-size:12px}.pm{font-size:10.5px;fill:var(--mute)}.pw{font-size:11px;fill:#fff;font-weight:600}
 .sw{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .rs{fill:var(--bg);stroke:currentColor;stroke-width:1.6}
@@ -51,14 +53,14 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <main>
-<h1>vistaTS level shifter: three transistors on a 2 × 0.9 in perf board</h1>
-<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and GPIO47 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black.</p>
+<h1>vistaTS level shifter: three transistors and the 5 V buck on a 3.1 × 0.9 in perf board</h1>
+<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and GPIO47 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black. The same +12 V feeds U1, a Pololu D36V28F5 buck mounted on the board, whose 5 V powers the CrowPanel through its 5V_IN connector, so no separate buck is needed.</p>
 
 <div class="key"><b>Set <code>invert_rx: false</code></b> under <code>vista_touchscreen:</code> when this board goes in. Q4 inverts Yellow, so the UART mustn't invert it again. The option takes upstream's meaning: <code>true</code>, the default, suits the 33k/10k divider. With <code>false</code>, the sync-pulse code also reads the raw pin through the same setting. TX needs no setting: Q3 and Q1 together don't invert, and the UART inverts TX as before. Making RX non-inverting would cost a fourth transistor. Inverting TX to match would cost one too, and it would drive Green high whenever the CrowPanel is booting or off.</div>
 
 <div class="two">
 <figure>
-<div class="scroll"><svg viewBox="0 0 860 600" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → GPIO48 (inverting: invert_rx: false)</text>
+<div class="scroll"><svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a D36V28F5 buck, whose 5 V goes out on J3 to the CrowPanel."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → GPIO48 (inverting: invert_rx: false)</text>
 <circle class="term" cx="150" cy="170" r="6"/>
 <text class="st" x="138" y="174" text-anchor="end">Yellow  J1</text>
 <polyline class="sw" points="150,170 330,170"/>
@@ -151,19 +153,39 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <text class="sl" x="138" y="529" text-anchor="start">D3 SA15A</text>
 <path class="sw" d="M120 560v6M110 566h20M114 571h12M118 576h4"/>
 <circle class="term" cx="100" cy="490" r="6"/>
-<text class="st" x="88" y="494" text-anchor="end">Green  J1</text></svg></div>
+<text class="st" x="88" y="494" text-anchor="end">Green  J1</text>
+<text class="sh" x="30" y="614" text-anchor="start">Power: +12 V → U1 → CrowPanel 5V_IN</text>
+<circle class="term" cx="140" cy="660" r="6"/>
+<text class="st" x="128" y="664" text-anchor="end">+12 V  J1</text>
+<polyline class="sw" points="140,660 330,660"/>
+<rect class="rs" x="330" y="630" width="170" height="80" rx="4"/>
+<text class="sl" x="415" y="652" text-anchor="middle">U1 D36V28F5</text>
+<text class="sl" x="345" y="664" text-anchor="start">VIN</text>
+<text class="sl" x="485" y="664" text-anchor="end">VOUT</text>
+<text class="sl" x="345" y="694" text-anchor="start">EN</text>
+<text class="sl" x="415" y="694" text-anchor="middle">GND</text>
+<polyline class="sw" points="300,660 300,690 330,690"/>
+<circle class="dot" cx="300" cy="660" r="3.5"/>
+<polyline class="sw" points="415,710 415,730"/>
+<path class="sw" d="M415 730v6M405 736h20M409 741h12M413 746h4"/>
+<polyline class="sw" points="500,660 640,660"/>
+<circle class="term" cx="640" cy="660" r="6"/>
+<text class="st" x="652" y="664" text-anchor="start">J3 +5 V → CrowPanel 5V_IN</text></svg></div>
 <figcaption>Schematic. Values are the Rev 3 bus-side values, rechecked for 3.3 V logic (below). The pull-up R8 goes to the CrowPanel's 3V3 instead of the isolator's 5 V.</figcaption>
 </figure>
 <figure>
-<div class="scroll"><svg viewBox="0 0 750 370" role="img" aria-label="Perf board layout, 20 by 9 holes, component side view, with the bare underside wires shown in net colours.">
-<rect class="pcb" x="95.0" y="55.0" width="600" height="270" rx="6"/>
+<div class="scroll"><svg viewBox="0 0 1120 370" role="img" aria-label="Perf board layout, 31 by 9 holes, component side view, with the bare underside wires shown in net colours.">
+<rect class="pcb" x="95.0" y="55.0" width="930" height="270" rx="6"/>
 <text class="pm" x="110" y="341" text-anchor="middle">0</text>
 <text class="pm" x="260" y="341" text-anchor="middle">5</text>
 <text class="pm" x="410" y="341" text-anchor="middle">10</text>
 <text class="pm" x="560" y="341" text-anchor="middle">15</text>
-<text class="pm" x="765" y="74" text-anchor="middle">0</text>
-<text class="pm" x="765" y="194" text-anchor="middle">4</text>
-<text class="pm" x="765" y="314" text-anchor="middle">8</text>
+<text class="pm" x="710" y="341" text-anchor="middle">20</text>
+<text class="pm" x="860" y="341" text-anchor="middle">25</text>
+<text class="pm" x="1010" y="341" text-anchor="middle">30</text>
+<text class="pm" x="1097" y="74" text-anchor="middle">0</text>
+<text class="pm" x="1097" y="194" text-anchor="middle">4</text>
+<text class="pm" x="1097" y="314" text-anchor="middle">8</text>
 <circle class="hole" cx="110" cy="70" r="7"/>
 <circle class="hole" cx="110" cy="100" r="7"/>
 <circle class="hole" cx="110" cy="130" r="7"/>
@@ -344,17 +366,119 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <circle class="hole" cx="680" cy="250" r="7"/>
 <circle class="hole" cx="680" cy="280" r="7"/>
 <circle class="hole" cx="680" cy="310" r="7"/>
+<circle class="hole" cx="710" cy="70" r="7"/>
+<circle class="hole" cx="710" cy="100" r="7"/>
+<circle class="hole" cx="710" cy="130" r="7"/>
+<circle class="hole" cx="710" cy="160" r="7"/>
+<circle class="hole" cx="710" cy="190" r="7"/>
+<circle class="hole" cx="710" cy="220" r="7"/>
+<circle class="hole" cx="710" cy="250" r="7"/>
+<circle class="hole" cx="710" cy="280" r="7"/>
+<circle class="hole" cx="710" cy="310" r="7"/>
+<circle class="hole" cx="740" cy="70" r="7"/>
+<circle class="hole" cx="740" cy="100" r="7"/>
+<circle class="hole" cx="740" cy="130" r="7"/>
+<circle class="hole" cx="740" cy="160" r="7"/>
+<circle class="hole" cx="740" cy="190" r="7"/>
+<circle class="hole" cx="740" cy="220" r="7"/>
+<circle class="hole" cx="740" cy="250" r="7"/>
+<circle class="hole" cx="740" cy="280" r="7"/>
+<circle class="hole" cx="740" cy="310" r="7"/>
+<circle class="hole" cx="770" cy="70" r="7"/>
+<circle class="hole" cx="770" cy="100" r="7"/>
+<circle class="hole" cx="770" cy="130" r="7"/>
+<circle class="hole" cx="770" cy="160" r="7"/>
+<circle class="hole" cx="770" cy="190" r="7"/>
+<circle class="hole" cx="770" cy="220" r="7"/>
+<circle class="hole" cx="770" cy="250" r="7"/>
+<circle class="hole" cx="770" cy="280" r="7"/>
+<circle class="hole" cx="770" cy="310" r="7"/>
+<circle class="hole" cx="800" cy="70" r="7"/>
+<circle class="hole" cx="800" cy="100" r="7"/>
+<circle class="hole" cx="800" cy="130" r="7"/>
+<circle class="hole" cx="800" cy="160" r="7"/>
+<circle class="hole" cx="800" cy="190" r="7"/>
+<circle class="hole" cx="800" cy="220" r="7"/>
+<circle class="hole" cx="800" cy="250" r="7"/>
+<circle class="hole" cx="800" cy="280" r="7"/>
+<circle class="hole" cx="800" cy="310" r="7"/>
+<circle class="hole" cx="830" cy="70" r="7"/>
+<circle class="hole" cx="830" cy="100" r="7"/>
+<circle class="hole" cx="830" cy="130" r="7"/>
+<circle class="hole" cx="830" cy="160" r="7"/>
+<circle class="hole" cx="830" cy="190" r="7"/>
+<circle class="hole" cx="830" cy="220" r="7"/>
+<circle class="hole" cx="830" cy="250" r="7"/>
+<circle class="hole" cx="830" cy="280" r="7"/>
+<circle class="hole" cx="830" cy="310" r="7"/>
+<circle class="hole" cx="860" cy="70" r="7"/>
+<circle class="hole" cx="860" cy="100" r="7"/>
+<circle class="hole" cx="860" cy="130" r="7"/>
+<circle class="hole" cx="860" cy="160" r="7"/>
+<circle class="hole" cx="860" cy="190" r="7"/>
+<circle class="hole" cx="860" cy="220" r="7"/>
+<circle class="hole" cx="860" cy="250" r="7"/>
+<circle class="hole" cx="860" cy="280" r="7"/>
+<circle class="hole" cx="860" cy="310" r="7"/>
+<circle class="hole" cx="890" cy="70" r="7"/>
+<circle class="hole" cx="890" cy="100" r="7"/>
+<circle class="hole" cx="890" cy="130" r="7"/>
+<circle class="hole" cx="890" cy="160" r="7"/>
+<circle class="hole" cx="890" cy="190" r="7"/>
+<circle class="hole" cx="890" cy="220" r="7"/>
+<circle class="hole" cx="890" cy="250" r="7"/>
+<circle class="hole" cx="890" cy="280" r="7"/>
+<circle class="hole" cx="890" cy="310" r="7"/>
+<circle class="hole" cx="920" cy="70" r="7"/>
+<circle class="hole" cx="920" cy="100" r="7"/>
+<circle class="hole" cx="920" cy="130" r="7"/>
+<circle class="hole" cx="920" cy="160" r="7"/>
+<circle class="hole" cx="920" cy="190" r="7"/>
+<circle class="hole" cx="920" cy="220" r="7"/>
+<circle class="hole" cx="920" cy="250" r="7"/>
+<circle class="hole" cx="920" cy="280" r="7"/>
+<circle class="hole" cx="920" cy="310" r="7"/>
+<circle class="hole" cx="950" cy="70" r="7"/>
+<circle class="hole" cx="950" cy="100" r="7"/>
+<circle class="hole" cx="950" cy="130" r="7"/>
+<circle class="hole" cx="950" cy="160" r="7"/>
+<circle class="hole" cx="950" cy="190" r="7"/>
+<circle class="hole" cx="950" cy="220" r="7"/>
+<circle class="hole" cx="950" cy="250" r="7"/>
+<circle class="hole" cx="950" cy="280" r="7"/>
+<circle class="hole" cx="950" cy="310" r="7"/>
+<circle class="hole" cx="980" cy="70" r="7"/>
+<circle class="hole" cx="980" cy="100" r="7"/>
+<circle class="hole" cx="980" cy="130" r="7"/>
+<circle class="hole" cx="980" cy="160" r="7"/>
+<circle class="hole" cx="980" cy="190" r="7"/>
+<circle class="hole" cx="980" cy="220" r="7"/>
+<circle class="hole" cx="980" cy="250" r="7"/>
+<circle class="hole" cx="980" cy="280" r="7"/>
+<circle class="hole" cx="980" cy="310" r="7"/>
+<circle class="hole" cx="1010" cy="70" r="7"/>
+<circle class="hole" cx="1010" cy="100" r="7"/>
+<circle class="hole" cx="1010" cy="130" r="7"/>
+<circle class="hole" cx="1010" cy="160" r="7"/>
+<circle class="hole" cx="1010" cy="190" r="7"/>
+<circle class="hole" cx="1010" cy="220" r="7"/>
+<circle class="hole" cx="1010" cy="250" r="7"/>
+<circle class="hole" cx="1010" cy="280" r="7"/>
+<circle class="hole" cx="1010" cy="310" r="7"/>
 <polyline class="wire" style="stroke:var(--yel)" points="110,100 200,100"/>
 <polyline class="wire" style="stroke:var(--ink)" points="110,160 680,160"/>
 <polyline class="wire" style="stroke:var(--ink)" points="380,130 380,160"/>
 <polyline class="wire" style="stroke:var(--ink)" points="560,190 560,160"/>
 <polyline class="wire" style="stroke:var(--ink)" points="530,190 530,160"/>
+<polyline class="wire" style="stroke:var(--ink)" points="680,160 1010,160 1010,190"/>
+<polyline class="wire" style="stroke:var(--ink)" points="830,160 830,310 860,310"/>
 <polyline class="wire" style="stroke:var(--mute)" points="320,100 380,100"/>
 <polyline class="wire" style="stroke:var(--sig)" points="380,70 410,70 410,130 680,130"/>
 <polyline class="wire" style="stroke:var(--v3)" points="530,70 650,70 650,100 680,100"/>
 <polyline class="wire" style="stroke:var(--grn)" points="110,220 170,220"/>
 <polyline class="wire" style="stroke:var(--mute)" points="320,220 350,220"/>
-<polyline class="wire" style="stroke:var(--red)" points="110,280 380,280"/>
+<polyline class="wire" style="stroke:var(--red)" points="110,280 380,280 380,310 800,310"/>
+<polyline class="wire" style="stroke:var(--v5)" points="890,310 980,310 980,250 1010,250"/>
 <polyline class="wire" style="stroke:var(--mute)" points="350,250 410,250"/>
 <polyline class="wire" style="stroke:var(--mute)" points="530,250 560,250"/>
 <polyline class="wire" style="stroke:var(--mute)" points="530,220 590,220"/>
@@ -460,8 +584,30 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <text class="pl" x="635" y="234" text-anchor="start">R13 10k</text>
 <circle class="pad" cx="620" cy="190" r="4.2"/>
 <circle class="pad" cx="620" cy="160" r="4.2"/>
+<rect class="buck" x="755.0" y="85.0" width="210" height="240" rx="3"/>
+<text class="pl" x="860" y="118" text-anchor="middle">U1 Pololu D36V28F5</text>
+<text class="pm" x="860" y="212" text-anchor="middle">component side up</text>
+<text class="pm" x="860" y="242" text-anchor="middle">check pins on its silkscreen</text>
+<text class="pm" x="770" y="297" text-anchor="middle">EN</text>
+<text class="pm" x="800" y="297" text-anchor="middle">IN</text>
+<text class="pm" x="830" y="297" text-anchor="middle">G</text>
+<text class="pm" x="860" y="297" text-anchor="middle">G</text>
+<text class="pm" x="890" y="297" text-anchor="middle">OUT</text>
+<circle class="pg" cx="770" cy="280" r="6"/>
+<text class="pm" x="780" y="284" text-anchor="start">PG, not fitted</text>
+<circle class="pad" cx="770" cy="310" r="4.2"/>
+<circle class="pad" cx="800" cy="310" r="4.2"/>
+<circle class="pad" cx="830" cy="310" r="4.2"/>
+<circle class="pad" cx="860" cy="310" r="4.2"/>
+<circle class="pad" cx="890" cy="310" r="4.2"/>
+<rect class="blk" x="996.5" y="163.0" width="73.5" height="114.0" rx="3"/>
+<text class="pw" x="1046" y="194" text-anchor="middle">GND</text>
+<text class="pw" x="1046" y="254" text-anchor="middle">+5V</text>
+<text class="pl" x="1032" y="148" text-anchor="middle">J3</text>
+<circle class="pad" cx="1010" cy="190" r="4.2"/>
+<circle class="pad" cx="1010" cy="250" r="4.2"/>
 </svg></div>
-<figcaption>Component side, 20 × 9 holes (about 51 × 23 mm, pad-per-hole board). The coloured lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 12 nets are joined, there are no shorts, and no hole is used twice.</figcaption>
+<figcaption>Component side, 31 × 9 holes (about 79 × 23 mm, pad-per-hole board). The coloured lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 sits above columns 22–28 on its header pins: the wires drawn under it are on the underside, and nothing else is fitted there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 13 nets are joined, there are no shorts, and no hole is used twice.</figcaption>
 </figure>
 </div>
 
@@ -475,6 +621,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>R8 pull-up to 5V_B</td><td>R8 10k to 3V3</td><td>The output swings from 0.1 V to 3.3 V, straight into GPIO48.</td></tr>
 <tr><td>R13 TX pull-down on the ESP side</td><td>Kept, on the board</td><td>It holds Q3 and Q1 off while the P4 boots, so nothing is driven onto Green.</td></tr>
 <tr><td>CC1101, T-ETH, USB-C, TMR converter, J7</td><td>Removed</td><td>Not part of the touchscreen.</td></tr>
+<tr><td>Separate buck in the case (PLAN.md)</td><td>U1 D36V28F5 on the board, J3 5 V out</td><td>The same regulator, one board less to mount and wire. EN is tied to VIN, so it is always on; PG isn't used.</td></tr>
 </tbody></table>
 
 <h2>Parts</h2>
@@ -493,8 +640,10 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>D1, D3</td><td>SA15A</td><td>Upright, with the band (cathode) on the signal.</td></tr>
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
 <tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel's UART0_OUT, with jumpers in whatever order that header uses.</td></tr>
+<tr><td>U1</td><td>Pololu D36V28F5 (item 3782), 5 V 3.2 A step-down</td><td>Solder five pins of its 6×1 straight header (the short ends into the module, PG left empty), then mount it component side up over columns 22–28, with its pins in row 8. <b>Before soldering, read the pin names on its silkscreen</b>: from above, with the pins nearest you, EN, VIN, GND, GND, VOUT left to right. VIN and VOUT the wrong way round would put 12 V into the CrowPanel. Input 5.3–50 V, so 13.8–14.5 V while the supply charges its battery is fine.</td></tr>
+<tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's 5V_IN (XH2.54): a short lead with an XH plug, in 22 AWG or heavier, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
 </tbody></table>
-<p>All of these are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes.</p>
+<p>All of these except U1 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1 and J3.</p>
 
 <h2>Checks at 3.3 V logic</h2>
 <ul>
@@ -505,13 +654,15 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <li><b>Q1's drive doesn't depend on the logic level.</b> It is set by +12 V through R1, about 1.1 mA, just as in Rev 6A.</li>
 <li><b>Idle and boot are safe.</b> R13, R11 and R10 hold everything off, so Green isn't driven. When the UART is idle, its inverted TX output is low, so Green stays low.</li>
 <li><b>Timing:</b> each edge is delayed by under 5 µs, which is less than 3 % of a 208 µs bit.</li>
+<li><b>Power:</b> the CrowPanel's budget is about 7 W (PLAN.md, about 1.4 A at 5 V at its peak). At over 90 % efficiency U1 takes about 0.6 A from the 12 V supply and loses well under 1 W, so it needs no heatsink. The 0.6 A comes in on J1's +12 V and Black terminals, and the row 3 ground and row 8 +12 V runs carry it: make those two runs, and the 5 V run to J3, in 22 AWG or heavier.</li>
 </ul>
 
 <h2>Bring-up</h2>
 <ol>
 <li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4 and columns 14/15 have runs 0.1 in apart.</li>
 <li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V.</li>
-<li>Connect +12 V and Black only. Then 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
+<li>Connect +12 V and Black only, with nothing on J3. J3 should read 5.0 V (±4 %). Only then connect J3 to the CrowPanel's 5V_IN. Until its schematic shows that USB-C and 5V_IN are kept apart, don't plug in USB-C while J3 powers it.</li>
+<li>Still on +12 V and Black only: 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
 <li>Set <code>invert_rx: false</code> and keep <code>transmit: false</code>. Connect Yellow and confirm F7 frames decode.</li>
 <li>Scope Green while the board transmits, and power-cycle the CrowPanel on the bus to confirm it doesn't put junk on the bus at boot.</li>
 </ol>
