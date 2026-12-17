@@ -13,7 +13,8 @@
 // The volume setting covers beeps, key clicks and speech; alarm tones play at a fixed level.
 //
 // Speech (Settings > Sounds > Spoken announcements): a fixed list of recorded phrases (ui/voice,
-// made by tools/make_voice.py), never zone names. A phrase pauses the delay beeps while it plays.
+// made by tools/make_voice.py), never zone names. The arm phrase plays as arming is accepted and
+// again when the exit delay runs out, as the 6270 does. A phrase pauses the delay beeps while it plays.
 // In an alarm it waits for the end of a tone cycle, pauses the tone, and repeats every 8 s or so;
 // the tone never stops for long. Silencing or clearing the alarm cuts it off. A panic is never
 // announced, for the same reason it isn't sounded.

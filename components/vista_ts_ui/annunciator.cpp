@@ -171,17 +171,18 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
         const bool arming_now = p.state == PartitionState::EXIT_DELAY || p.state == PartitionState::ARMED;
         const bool armed_before = was == PartitionState::EXIT_DELAY || was == PartitionState::ARMED ||
                                   was == PartitionState::ENTRY_DELAY || was == PartitionState::ALARM;
+        const Phrase armed = p.mode == ArmMode::AWAY    ? (p.instant ? Phrase::ARMED_MAX : Phrase::ARMED_AWAY)
+                             : p.mode == ArmMode::NIGHT ? Phrase::ARMED_NIGHT
+                             : p.instant                ? Phrase::ARMED_INSTANT
+                                                        : Phrase::ARMED_STAY;
         if (arming_now && !armed_before) {
-          if (p.mode == ArmMode::AWAY) {
-            this->queue_(p.instant ? Phrase::ARMED_MAX : Phrase::ARMED_AWAY);
-            if (p.state == PartitionState::EXIT_DELAY)
-              this->queue_(Phrase::EXIT_NOW);
-          } else if (p.mode == ArmMode::NIGHT) {
-            this->queue_(Phrase::ARMED_NIGHT);
-          } else {
-            this->queue_(p.instant ? Phrase::ARMED_INSTANT : Phrase::ARMED_STAY);
-          }
+          this->queue_(armed);
+          if (p.mode == ArmMode::AWAY && p.state == PartitionState::EXIT_DELAY)
+            this->queue_(Phrase::EXIT_NOW);
         }
+        // Once more when the exit delay runs out, as the 6270 does.
+        if (was == PartitionState::EXIT_DELAY && p.state == PartitionState::ARMED)
+          this->queue_(armed);
         if (p.cancels != this->prev_cancels_[i])
           this->queue_(Phrase::CANCELLED);
         else if (p.state == PartitionState::DISARMED && armed_before)

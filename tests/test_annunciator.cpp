@@ -182,6 +182,12 @@ static void t_voice() {
   level(a, 300);
   CHECK(a.said_count() == 2 && a.last_said() == Phrase::EXIT_NOW);
   level(a, 300);
+  // The exit delay runs out: "Armed away" once more.
+  p.state = PartitionState::ARMED;
+  a.update(m, prefs, 800);
+  level(a, 50);
+  CHECK(a.said_count() == 3 && a.last_said() == Phrase::ARMED_AWAY);
+  level(a, 300);
   // Disarm.
   p.state = PartitionState::DISARMED;
   a.update(m, prefs, 1000);
