@@ -456,6 +456,20 @@ static void t_troubles() {
   r.wait(11 * 60 * 1000);
   CHECK(!r.model.comm_failure && !r.model.low_battery);
 
+  // As a Vista-20P sends it (captured 18 Dec 2026): the number byte is 08, which is not a zone.
+  static const uint8_t SYS_LOBAT[] = {0xF7, 0x60, 0x00, 0x31, 0x10, 0x08, 0x00, 0x5C, 0x08, 0x02, 0x00, 0x00};
+  std::vector<uint8_t> raw(45, ' ');
+  memcpy(raw.data(), SYS_LOBAT, sizeof(SYS_LOBAT));
+  memcpy(&raw[12], "SYSTEM LO BAT", 13);
+  F7Flags sys;
+  CHECK(PanelDecoder::decode(raw.data(), static_cast<int>(raw.size()), sys));
+  r.dec.on_f7(sys, r.now);
+  CHECK(r.model.low_battery);
+  CHECK(r.model.zone(8) == nullptr);
+  CHECK(r.p1().ready && r.p1().state == PartitionState::DISARMED);
+  r.wait(11 * 60 * 1000);
+  CHECK(!r.model.low_battery);
+
   Frame lb;  // a transmitter's battery
   lb.zone_bcd = 0x13;
   lb.lowbat = true;

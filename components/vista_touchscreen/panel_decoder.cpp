@@ -246,7 +246,9 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
     p->beep_frames++;
   }
   std::string text = upper(f.line1 + " " + f.line2);
-  if (f.low_battery && (f.system_flag || f.check) && f.zone == 0) {
+  // The panel's own battery. "SYSTEM LO BAT" has the system flag and a number that isn't a zone
+  // (08, captured Dec 2026); "LOBAT 13", a transmitter's, has no system flag.
+  if (f.low_battery && (f.system_flag || (f.check && f.zone == 0))) {
     this->model_.low_battery = true;
     this->battery_seen_ms_ = now;
   }
