@@ -33,7 +33,7 @@ static constexpr uint32_t I_SHIELD_CHECK = 0xF0565, I_SHIELD_ALERT = 0xF0ECC, I_
                           I_KEYBOARD = 0xF030C, I_CHECK = 0xF012C, I_ALERT = 0xF0028, I_ZONES = 0xF0FE6;
 // Added for the Menu, Events, Alerts, Settings, Tools and Home Assistant pages.
 static constexpr uint32_t I_COG = 0xF0493, I_WRENCH = 0xF05B7, I_HISTORY = 0xF02DA, I_BELL = 0xF009A,
-                          I_PLUG_OFF = 0xF06A6, I_PHONE = 0xF03F2, I_BATTERY_ALERT = 0xF0083, I_BULB = 0xF0335,
+                          I_PLUG_OFF = 0xF06A6, I_PHONE = 0xF03F2, I_BATTERY_EMPTY = 0xF008E, I_BULB = 0xF0335,
                           I_STAR_OUTLINE = 0xF04D2, I_SPARKLES = 0xF0674, I_CCTV = 0xF07AE, I_VOLUME = 0xF057E,
                           I_VOLUME_OFF = 0xF0581, I_MONITOR = 0xF0379, I_WIFI = 0xF05A9, I_CLOCK = 0xF0150,
                           I_INFO = 0xF02FD, I_RESTART = 0xF0709, I_BROOM = 0xF00E2, I_TAP = 0xF0741, I_PULSE = 0xF0430,

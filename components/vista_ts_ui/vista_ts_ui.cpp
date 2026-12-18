@@ -712,7 +712,7 @@ void VistaTsUi::build_footer_() {
   // The trouble count opens Alerts.
   lv_obj_t *ab = this->box(f.bar, W - 16 - 170, 10, 170, 40, C_FOOT, 20);
   f.alerts = this->text(ab, FontRole::R14M, C_MUTED, "");
-  f.battery = this->icon(ab, FontRole::ICON20, C_ORANGE_FG, I_BATTERY_ALERT);
+  f.battery = this->icon(ab, FontRole::ICON20, C_ORANGE_FG, I_BATTERY_EMPTY);
   show(f.battery, false);
   this->on_click(ab, [this]() { this->go_(Page::ALERTS); });
 }

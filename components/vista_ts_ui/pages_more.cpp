@@ -551,7 +551,7 @@ static std::vector<AlertItem> collect_alerts(const AlarmModel &m, const Partitio
                    "the next report fails too.",
                    true});
   if (m.low_battery)
-    out.push_back({"batt", I_BATTERY_ALERT, C_ORANGE, "Panel battery low", "The standby battery needs attention",
+    out.push_back({"batt", I_BATTERY_EMPTY, C_ORANGE, "Panel battery low", "The standby battery needs attention",
                    "The panel's standby battery is weak, so the system would not last long in a power cut.",
                    "Have the battery replaced; panel batteries usually last 3 to 5 years.", false});
   for (auto *z : zones) {

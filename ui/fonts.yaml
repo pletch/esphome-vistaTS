@@ -54,7 +54,7 @@ font:
       - "\U000F030C" # keyboard
       - "\U000F012C" # check
       - "\U000F0028" # alert-circle
-      - "\U000F0083" # battery-alert
+      - "\U000F008E" # battery-outline
       - "\U000F0FE6" # texture-box
       - "\U000F0493" # cog
       - "\U000F05B7" # wrench
