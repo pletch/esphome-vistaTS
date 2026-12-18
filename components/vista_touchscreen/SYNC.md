@@ -28,7 +28,7 @@ Previously `500392a` and `3a14779`.
 
 ## This repo's own files
 
-`vista_touchscreen.{h,cpp}`, `panel_decoder.{h,cpp}`, `aui_client.{h,cpp}`,
+`vista_touchscreen.{h,cpp}`, `raw_dump.{h,cpp}`, `panel_decoder.{h,cpp}`, `aui_client.{h,cpp}`,
 `event_text.{h,cpp}` and `__init__.py` are not copies. `aui_client` uses the
 request framing and sequence bytes of vistaECP-idf's `aui_manager.cpp`. `panel_decoder` follows the F7 rules of vistaECP-idf's
 `packet_dispatcher.cpp` (frame layout, 3-digit zones from the text) and

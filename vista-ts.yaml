@@ -92,9 +92,9 @@ wifi:
 
 vista_touchscreen:
   id: vista_ts
-  # CrowPanel "UART0_OUT" header: 3.3 V, no level shifter, no boot output.
-  tx_pin: 47  # green wire, through the interface circuit
-  rx_pin: 48  # yellow wire, through the interface circuit
+  # J7, the 2x12 female block: IO49 and IO50 (3.3 V).  The RX1/TX1 plug is GPIO48/47.
+  tx_pin: 50  # green wire, through the interface circuit
+  rx_pin: 49  # yellow wire, through the interface circuit
   # true for the 33k/10k divider; false for the BJT level shifter
   # (hardware/level-shifter), whose Q4 inverts Yellow.
   invert_rx: true
@@ -104,6 +104,8 @@ vista_touchscreen:
   # screen overrides it (saved until a factory reset).
   address: 2
   debug_log: false
+  # Wiring check: log the raw bytes on rx_pin and do nothing else.
+  raw_dump: false
   # Phase 3: send keys (arm, disarm, Console).  Leave off until address 2 is
   # enabled in *189.
   transmit: false
@@ -209,8 +211,8 @@ lvgl:
 
 # ---- Screens ----
 
-# Bring-up only: a pretend panel so the screens and touch can be checked on day one.
-# Phase 2 (bus wired): set `backend: vista_ts` below for the real panel.
+# A pretend panel for checking the screens and touch with no bus wired.
+# To use it, set `backend: demo_panel` below; `vista_ts` is the real panel.
 vista_ts_sim:
   id: demo_panel
   demo: true
@@ -228,7 +230,7 @@ vista_ts_ui:
   speaker: board_speaker
   voice: ui/voice
   amplifier: amp_enable
-  backend: demo_panel
+  backend: vista_ts
   ha_backend: ha_tiles
   # Only what is listed here is shown (see sim/common.yaml for a full example).
   # home_assistant:

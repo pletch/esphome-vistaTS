@@ -17,6 +17,7 @@
 
 #include "aui_client.h"
 #include "panel_decoder.h"
+#include "raw_dump.h"
 #include "vista_bus.h"
 
 namespace esphome::vista_touchscreen {
@@ -46,6 +47,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void set_invert_rx(bool invert) { invert_rx_ = invert; }
   void set_address(uint8_t address) { address_ = address; }
   void set_transmit(bool on) { transmit_ = on; }
+  void set_raw_dump(bool on) { raw_dump_ = on; }
   void add_partition(uint8_t number, uint8_t keypad_address) { decoder_.add_partition(number, keypad_address); }
   void add_zone(uint16_t number, uint8_t partition, const std::string &name, uint8_t type) {
     decoder_.add_zone(number, partition, name, static_cast<vista_ts_ui::ZoneType>(type));
@@ -102,6 +104,8 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void rebuild_events_();
 
   VistaBus bus_;
+  RawDump raw_;
+  bool raw_dump_{false};  // raw_ has the UART; bus_ is never started
   int rx_pin_{-1};
   bool invert_rx_{true};
   int tx_pin_{-1};

@@ -60,9 +60,13 @@ struct VistaTouchscreen::OTAGuard : public ota::OTAGlobalStateListener {
 };
 
 void VistaTouchscreen::setup() {
-  ota_guard_ = new OTAGuard();
-  ota_guard_->owner = this;
-  ota::get_global_ota_callback()->add_global_state_listener(ota_guard_);
+  // Not in raw_dump mode: there are no bus tasks, and suspending a null handle would suspend
+  // the OTA's own task.
+  if (!raw_dump_) {
+    ota_guard_ = new OTAGuard();
+    ota_guard_->owner = this;
+    ota::get_global_ota_callback()->add_global_state_listener(ota_guard_);
+  }
 
   // F7 keypad frames and F2 AUI frames, receive task -> loop().
   frames_ = xQueueCreate(16, sizeof(RawFrame));
@@ -84,6 +88,12 @@ void VistaTouchscreen::setup() {
   // the address in the low 5 bits, bit 5 set, then +0x40 per write. Whether Console keys at an
   // AUI address use the same counter is checked in Phase 3 (the panel echoes it, or doesn't).
   sequence_ = 0x20 | address_;
+
+  if (raw_dump_) {
+    raw_.begin(uart_num_, rx_pin_, invert_rx_);
+    last_summary_ms_ = millis();
+    return;
+  }
 
   // Consumer before producer, as in vista_alarm_panel.
   xTaskCreate(receive_task_start_, "vista_ts_rx", K_PROCESS_RX_TASK_STACK_SIZE, static_cast<void *>(this), 10,
@@ -108,6 +118,10 @@ bool VistaTouchscreen::set_aui_address(uint8_t address) {
 }
 
 void VistaTouchscreen::loop() {
+  if (raw_dump_) {
+    raw_.loop();
+    return;
+  }
   const uint32_t now = millis();
   // Move to an address chosen in Tools once nothing is on its way: no keys sent in the last 3 s
   // (the bus sends within a poll cycle, retries included), no AUI answer awaited, no code check
@@ -190,6 +204,8 @@ void VistaTouchscreen::dump_config() {
 #else
   ESP_LOGCONFIG(TAG, "  Protocol: Vista SE (legacy)");
 #endif
+  if (raw_dump_)
+    ESP_LOGCONFIG(TAG, "  RAW DUMP: bytes are logged, the panel is not followed");
   ESP_LOGCONFIG(TAG, "  Transmit: %s", transmit_ ? "on (keys at this address)" : "off (listen only)");
   for (const auto &p : model_.partitions)
     ESP_LOGCONFIG(TAG, "  Partition %u", p.number);

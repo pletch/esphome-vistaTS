@@ -30,6 +30,7 @@ CONF_UART_NUM = "uart_num"
 CONF_INVERT_RX = "invert_rx"
 CONF_ADDRESS = "address"
 CONF_DEBUG_LOG = "debug_log"
+CONF_RAW_DUMP = "raw_dump"
 CONF_TRANSMIT = "transmit"
 CONF_PARTITIONS = "partitions"
 CONF_PARTITION = "partition"
@@ -85,6 +86,8 @@ def _validate(config):
     for z in config[CONF_ZONES]:
         if z[CONF_PARTITION] not in numbers:
             raise cv.Invalid(f"zones: zone {z[CONF_ZONE]} is on partition {z[CONF_PARTITION]}, which isn't listed.")
+    if config[CONF_RAW_DUMP] and config[CONF_TRANSMIT]:
+        raise cv.Invalid("raw_dump only listens: set transmit: false.")
     return config
 
 
@@ -125,6 +128,9 @@ CONFIG_SCHEMA = cv.All(
             # Must match an entry enabled in the panel's *189 field.
             cv.Required(CONF_ADDRESS): cv.one_of(*AUI_ADDRESSES, int=True),
             cv.Optional(CONF_DEBUG_LOG, default=False): cv.boolean,
+            # Wiring check: log the raw bytes on rx_pin instead of running the bus code.  Nothing
+            # is decoded or sent.  The only mode that could log key presses, so bench use only.
+            cv.Optional(CONF_RAW_DUMP, default=False): cv.boolean,
             # Phase 3: send keys.  Off until the address is enabled in *189.
             cv.Optional(CONF_TRANSMIT, default=False): cv.boolean,
             cv.Optional(
@@ -176,6 +182,7 @@ async def to_code(config):
     cg.add(var.set_pins(config[CONF_RX_PIN], config[CONF_TX_PIN], config[CONF_UART_NUM]))
     cg.add(var.set_invert_rx(config[CONF_INVERT_RX]))
     cg.add(var.set_address(config[CONF_ADDRESS]))
+    cg.add(var.set_raw_dump(config[CONF_RAW_DUMP]))
     cg.add(var.set_transmit(config[CONF_TRANSMIT]))
     for p in config[CONF_PARTITIONS]:
         cg.add(var.add_partition(p[CONF_PARTITION], p[CONF_KEYPAD_ADDRESS]))
