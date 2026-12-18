@@ -407,7 +407,7 @@ class VistaTsUi : public Component {
     lv_obj_t *panel_dot, *panel_text, *ha_dot, *ha_text, *clock;
   } hdr_{};
   struct {
-    lv_obj_t *bar, *line, *alerts;
+    lv_obj_t *bar, *line, *alerts, *battery;
     std::array<lv_obj_t *, 5> tabs;
     lv_obj_t *emergency;
   } ftr_{};

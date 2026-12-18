@@ -126,6 +126,8 @@ void VistaTsSim::set_scenario(const std::string &name) {
     zone(13).trouble = "Low battery";
     p1.memory_zone = 3;
   }
+  if (name == "low_battery")
+    this->model_.low_battery = true;
   if (name == "exit") {
     p1.state = PartitionState::EXIT_DELAY;
     p1.mode = ArmMode::AWAY;

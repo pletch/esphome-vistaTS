@@ -712,6 +712,8 @@ void VistaTsUi::build_footer_() {
   // The trouble count opens Alerts.
   lv_obj_t *ab = this->box(f.bar, W - 16 - 170, 10, 170, 40, C_FOOT, 20);
   f.alerts = this->text(ab, FontRole::R14M, C_MUTED, "");
+  f.battery = this->icon(ab, FontRole::ICON20, C_ORANGE_FG, I_BATTERY_ALERT);
+  show(f.battery, false);
   this->on_click(ab, [this]() { this->go_(Page::ALERTS); });
 }
 
@@ -743,7 +745,14 @@ void VistaTsUi::refresh_footer_() {
   set_fg(f.alerts, troubles == 0 ? C_MUTED : C_ORANGE_FG);
   lv_obj_t *ab = lv_obj_get_parent(f.alerts);
   set_bg(ab, pg == Page::ALERTS ? 0x403c2d : (alarm ? A_FOOT : C_FOOT));
-  center_in(f.alerts);
+  // The panel's own battery gets an icon before the count, the pair centered together.
+  show(f.battery, m.low_battery);
+  if (m.low_battery) {
+    lv_obj_align(f.alerts, LV_ALIGN_CENTER, 13, 0);
+    lv_obj_align_to(f.battery, f.alerts, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+  } else {
+    center_in(f.alerts);
+  }
 }
 
 // ======================================================================================

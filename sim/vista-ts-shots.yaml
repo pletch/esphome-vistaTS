@@ -250,4 +250,8 @@ script:
       - lambda: id(ui).type_code("1234");
       - script.execute: { id: snap, name: "50-alarm-cancelled" }
       - script.wait: snap
+      # The panel's battery: an icon beside the trouble count.
+      - lambda: id(sim).set_scenario("low_battery"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "56-battery-low" }
+      - script.wait: snap
       - lambda: exit(0);
