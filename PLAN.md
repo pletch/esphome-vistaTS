@@ -230,7 +230,8 @@ Mock-up approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehcys1Qiwnki
 All on one canvas: https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW (one artboard per page, each
 interactive). Rules the later mock-ups assume, proposed and not yet confirmed by Tim unless noted:
 - **Menu** is a full page of tiles (Security / Home / This touchscreen), not a side drawer.
-- **Settings** and **Tools** need a **master** code, **Events** any code for the partition; the panel
+- **Settings** needs any user code (Tim, Dec 2026), its Security section and **Tools** the **master**
+  code, **Events** any code for the partition; the panel
   validates it (Phase 4 capture). Unlocked for 5 minutes or until the page is left; three refusals
   lock the pad for a few seconds. Items set in the YAML show a padlock and can't be changed on screen.
 - **Entry delay** takes over every page, wakes the screen at full brightness and counts down with the
@@ -426,7 +427,9 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
     = refused. **Implemented** (`AuiClient::start_code_check`, `check_code()`): the touchscreen sends
     the code being checked in both places; the code is wiped once the request is built and never
     retried; `can_check_codes()` follows `transmit`. To confirm on the board: the panel accepts that,
-    and what a user code's reply looks like (anything but the master reply and `???` counts as user).
+    and what a user code's reply looks like (the master reply's shape with other values counts as user;
+    `???`, an `FD` error and anything else as refused). 18 Dec 2026, address 2: disarm and the code
+    check, the two messages with a code in them, both got `FD "100"`; Arm Stay, with none, worked.
     The event log needs no code here.
   - Fire alarm screen: a **Silence** button in the middle, only while a fire alarm sounds, sends key
     `1` with no code, as the 6270's does; the pad then says "Enter code to clear".

@@ -205,6 +205,9 @@ static void t_code_check() {
   CHECK(r.c.take_code_result() == AuiCodeResult::NO_ANSWER);
   CHECK(after.find("EC=") != std::string::npos || after == "(none)");  // back to reads, not the code
   CHECK(!r.c.start_code_check("12a4"));
+  // The panel's error to this screen at address 2 (18 Dec 2026): not an accepted code.
+  CHECK(AuiClient::code_reply("\xFD"
+                              "100") == AuiCodeResult::REFUSED);
   CHECK(AuiClient::code_reply(std::string("002\0"
                                           "2\0",
                                           6)) == AuiCodeResult::USER);

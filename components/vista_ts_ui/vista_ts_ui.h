@@ -276,8 +276,9 @@ class VistaTsUi : public Component {
   void scene_arm_(const std::string &id, const char *code, bool bypass);
   void security_shortcut_(int mode);  // Favorites' Security tile: mode = ArmMode, -1 = disarm
   // Opens `page`, first asking for a code the panel accepts if the page is protected.
-  void open_protected_(Page page);
-  bool page_unlocked_(Page page) const;
+  void open_protected_(Page page, bool master);
+  void open_protected_(Page page) { this->open_protected_(page, page == Page::TOOLS); }
+  bool page_unlocked_(Page page, bool master) const;
   Page back_target_() const;
   std::string clock_text_() const;
   bool panel_lost_() const;

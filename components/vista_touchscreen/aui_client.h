@@ -82,8 +82,8 @@ class AuiClient {
     r.swap(this->command_result_);
     return r;
   }
-  // What a code-check reply means: "???" refused; the reply the master code got (Dec 2026) master;
-  // anything else a code the panel knows, taken as a user code.
+  // What a code-check reply means: the reply the master code got (Dec 2026) master; the same
+  // shape with other values, a user code (not seen yet); "???", an FD error or anything else refused.
   static AuiCodeResult code_reply(const std::string &data);
   // Look for new events soon (after an arm, disarm or alarm), instead of at the next minute.
   void check_events_soon(uint32_t now_ms) { this->next_event_check_ms_ = now_ms + 3000; }

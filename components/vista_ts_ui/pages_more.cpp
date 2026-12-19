@@ -181,28 +181,32 @@ void VistaTsUi::refresh_overlay_pad_() {
     lv_obj_move_foreground(this->opad_.layer);
 }
 
-bool VistaTsUi::page_unlocked_(Page page) const {
+bool VistaTsUi::page_unlocked_(Page page, bool master) const {
   if (page == Page::EVENTS)
     return !this->settings_.events_need_code || this->unlocked_any_;
   if (page == Page::SETTINGS || page == Page::TOOLS)
-    return !this->settings_.settings_need_code || this->unlocked_master_;
+    return !this->settings_.settings_need_code || (master ? this->unlocked_master_ : this->unlocked_any_);
   return true;
 }
 
 // The panel decides whether a code is good and whose it is; this screen only remembers the answer
-// (master or user) for 5 minutes, never the code.
-void VistaTsUi::open_protected_(Page page) {
-  if (this->page_unlocked_(page)) {
+// (master or user) for 5 minutes, never the code. Tools and Settings > Security need the master code.
+void VistaTsUi::open_protected_(Page page, bool master) {
+  if (this->page_unlocked_(page, master)) {
+    if (page == Page::SETTINGS)
+      this->rebuild_settings_pane_();  // its Security section depends on whose code it was
     this->go_(page);
     return;
   }
-  bool master = page != Page::EVENTS;
-  const char *what = page == Page::EVENTS ? "Events" : page == Page::SETTINGS ? "Settings" : "Tools";
+  const char *what = page == Page::EVENTS     ? "Events"
+                     : page == Page::TOOLS ? "Tools"
+                     : master              ? "Security settings"
+                                           : "Settings";
   uint32_t now = millis();
   if (static_cast<int32_t>(this->gate_locked_until_ - now) > 0) {
     uint32_t secs = (this->gate_locked_until_ - now + 999) / 1000;
     this->ask_code_("Locked", "Three codes were refused. Try again in " + std::to_string(secs) + " s.",
-                    [this, page](const char *) { this->open_protected_(page); });
+                    [this, page, master](const char *) { this->open_protected_(page, master); });
     return;
   }
   if (!this->backend_->can_check_codes()) {
@@ -213,29 +217,29 @@ void VistaTsUi::open_protected_(Page page) {
     return;
   }
   std::string sub = master ? std::string(what) + " need the master code. The panel checks it."
-                           : "Events need a user code. The panel checks it.";
+                           : std::string(what) + " need a user code. The panel checks it.";
   this->ask_code_(std::string("Enter code for ") + what, sub, [this, page, master](const char *code) {
     this->backend_->check_code(this->partition_, code, [this, page, master](CodeCheck r) {
       switch (r) {
         case CodeCheck::MASTER:
         case CodeCheck::USER:
           if (master && r == CodeCheck::USER) {
-            this->open_protected_(page);
-            set_text(this->opad_.sub, "That's a user code. Settings and Tools need the master code.");
+            this->open_protected_(page, master);
+            set_text(this->opad_.sub, "That's a user code. This needs the master code.");
             return;
           }
           this->unlocked_any_ = true;
           this->unlocked_master_ |= r == CodeCheck::MASTER;
           this->unlocked_at_ = millis();
           this->gate_refusals_ = 0;
-          this->go_(page);
+          this->open_protected_(page, master);
           return;
         case CodeCheck::REFUSED:
           if (++this->gate_refusals_ >= 3) {
             this->gate_refusals_ = 0;
             this->gate_locked_until_ = millis() + 60000;
           }
-          this->open_protected_(page);
+          this->open_protected_(page, master);
           set_text(this->opad_.sub, static_cast<int32_t>(this->gate_locked_until_ - millis()) > 0
                                         ? "Three codes were refused. Try again in 60 s."
                                         : "The panel didn't accept that code. " +
@@ -243,7 +247,7 @@ void VistaTsUi::open_protected_(Page page) {
           return;
         case CodeCheck::NO_ANSWER:
         default:
-          this->open_protected_(page);
+          this->open_protected_(page, master);
           set_text(this->opad_.sub, "The panel didn't answer. Check the Panel light at the top, then try again.");
           return;
       }
@@ -352,7 +356,7 @@ void VistaTsUi::refresh_menu_() {
         break;
     }
     set_text(mn.tile_subs[i], sub);
-    show(lv_obj_get_child(mn.tiles[i], 3), !this->page_unlocked_(pg));
+    show(lv_obj_get_child(mn.tiles[i], 3), !this->page_unlocked_(pg, pg == Page::TOOLS));
     if (pg == Page::ALERTS)
       set_fg(mn.tile_subs[i], troubles == 0 ? C_MUTED : C_ORANGE_FG);
   }
@@ -979,6 +983,18 @@ void VistaTsUi::rebuild_settings_pane_() {
       action(row("Test the sound", ""), "Play", [this]() { this->play_test_("Chime"); });
       break;
     case 2: {
+      auto lock_row = [&]() {
+        action(row("Lock now", "Otherwise locks 5 minutes after the code"), "Lock", [this]() {
+          this->unlocked_any_ = this->unlocked_master_ = false;
+          this->go_(Page::MENU);
+        });
+      };
+      if (!this->page_unlocked_(Page::SETTINGS, true)) {
+        action(row("Security settings need the master code", "The panel checks it"), "Enter code",
+               [this]() { this->open_protected_(Page::SETTINGS, true); });
+        lock_row();
+        break;
+      }
       static const uint8_t HOME[] = {1, 2, 5};
       int hs = 1;
       for (int i = 0; i < 3; i++)
@@ -992,12 +1008,9 @@ void VistaTsUi::rebuild_settings_pane_() {
              [&st]() { st.arm_without_code = !st.arm_without_code; });
       toggle(row("Events need a code", "Any user code the panel accepts"), st.events_need_code,
              [&st]() { st.events_need_code = !st.events_need_code; });
-      toggle(row("Settings and Tools need the master code", "The panel checks it"), st.settings_need_code,
+      toggle(row("Settings and Tools need a code", "Master code for Tools and this section"), st.settings_need_code,
              [&st]() { st.settings_need_code = !st.settings_need_code; });
-      action(row("Lock now", "Otherwise locks 5 minutes after the code"), "Lock", [this]() {
-        this->unlocked_any_ = this->unlocked_master_ = false;
-        this->go_(Page::MENU);
-      });
+      lock_row();
       break;
     }
     case 3:

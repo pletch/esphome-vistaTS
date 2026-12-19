@@ -59,6 +59,9 @@ AuiCodeResult AuiClient::code_reply(const std::string &d) {
     return AuiCodeResult::REFUSED;
   if (d.size() >= 5 && d.compare(0, 4, std::string("000\0", 4)) == 0 && d[4] == '1')
     return AuiCodeResult::MASTER;
+  // Anything else, an error (FD "100", Dec 2026) included, is not an accepted code.
+  if (d.size() < 4 || d[0] < '0' || d[0] > '9' || d[1] < '0' || d[1] > '9' || d[2] < '0' || d[2] > '9' || d[3] != 0)
+    return AuiCodeResult::REFUSED;
   return AuiCodeResult::USER;
 }
 
