@@ -701,6 +701,39 @@ goes offline cleanly when the hub reboots or the router is down.
 
 ---
 
+## 5a. To investigate: glitches on Yellow while we send (Tim, Dec 2026)
+
+Tim finds this concerning; the cause is not known. `dispatch_f6()` works around it and doesn't remove it.
+
+**Seen (18 Dec 2026, temporary non-isolated 4N35 board, 33k/10k divider on IO49, 180 ohm and 4N35 on
+IO50, USB power):** while the screen drives Green, IO49 picks up about two events per byte sent, read as
+stray 00, 80, FE or C0 bytes. The last one ends up to 2 ms after the send; the panel's echo follows at
+about 6.4 ms. Receiving while not sending was clean: no checksum failures in 90 s.
+
+**Open question that matters most:** are the glitches only at IO49, or on the bus's Yellow wire too,
+where other keypads and the 6270s would see them?
+
+**Possible causes, none tested:**
+- Coupling from Green to Yellow: wires side by side, IO49 and IO50 adjacent on J7, and a divider with
+  about 7.7k source impedance and no capacitor, so IO49 is easy to disturb.
+- Ground shift: the 4N35 drive, the bus current and USB power share a thin or long ground wire.
+- The panel itself: Yellow moves when Green is driven. Then every device would see it.
+- Yellow idles at the UART's break level, so even a very short pulse reads as a byte. This would explain
+  why small glitches show up at all, not where they come from.
+
+**Checks, in order:**
+1. `raw_dump` (receive only) while a 6270 sends: stray bytes then mean the bus or the panel, not our
+   transmitter.
+2. Scope on Yellow at the panel terminal and on IO49 together, triggered by IO50, while the screen sends.
+   Note width, height and whether they line up with Green's edges. Also the ground at the board against
+   the panel's.
+3. One change at a time, counting strays per byte sent (a counter in `dispatch_f6()` would show it):
+   Green and Yellow wires apart; a shorter, heavier ground; 1 nF from IO49 to ground (about 8 us with the
+   divider, against 208 us per bit at 4800 baud).
+4. The same count on the final BJT level shifter, before it goes into service.
+
+**Done when** the cause is known, or the final board shows none. Keep the software fix either way.
+
 ## 6. Open questions for Tim
 
 1. ~~Address~~ Decided: develop on address 2; at the swap, choose between keeping 2 or moving to 5/6.
