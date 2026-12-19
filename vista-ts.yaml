@@ -106,9 +106,14 @@ vista_touchscreen:
   debug_log: false
   # Wiring check: log the raw bytes on rx_pin and do nothing else.
   raw_dump: false
-  # Phase 3: send keys (arm, disarm, Console).  Leave off until address 2 is
+  # Send keys (arm, disarm, Console) and AUI queries.  Needs the address above
   # enabled in *189.
-  transmit: false
+  transmit: true
+  # The panel is monitored: the Emergency buttons stay off while sending is being
+  # tested.  Remove this block for the 6270's own fire and police keys.
+  panic_keys:
+    fire: none
+    police: none
   # Followed through keypad 16's display (partition 1's keypad).
   partitions:
     - partition: 1

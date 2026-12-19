@@ -93,7 +93,8 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void count_(const char *payload, int len, int type, int source);
   void log_summary_();
   // Code + keys as one keypad reply. Returns false (and logs why) when nothing was sent.
-  bool send_(const char *code, const char *keys);
+  // hide: keys typed one at a time on the Console, which may be a code; digits are logged as dots.
+  bool send_(const char *code, const char *keys, bool hide = false);
   void note_(const std::string &line);
   void update_clock_();
   // AUI: zone names and the event log into the model; the zone table cached in flash.

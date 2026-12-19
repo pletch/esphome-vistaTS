@@ -300,7 +300,7 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
 // with no entry delay), 4 Maximum (Away with no entry delay), 6 + zone(s) Bypass, 9 Chime,
 // 5 Test. All go out as one keypad reply at this device's address.
 
-bool VistaTouchscreen::send_(const char *code, const char *keys) {
+bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
   if (!transmit_) {
     ESP_LOGW(TAG, "Not sent: transmit is off (Phase 2, listen only)");
     note_("Not sent: transmit is off");
@@ -335,7 +335,13 @@ bool VistaTouchscreen::send_(const char *code, const char *keys) {
   if (ok)
     sequence_ += 0x40;
   // The code is never logged: four dots stand in for it.
-  const std::string shown = std::string(code != nullptr ? "\u2022\u2022\u2022\u2022 " : "") + keys;
+  std::string shown = code != nullptr ? "\u2022\u2022\u2022\u2022 " : "";
+  for (const char *c = keys; *c != 0; c++) {
+    if (hide && *c >= '0' && *c <= '9')
+      shown += "\u2022";
+    else
+      shown += *c;
+  }
   ESP_LOGI(TAG, "%s keys %s", ok ? "Sent" : "Send queue full, dropped", shown.c_str());
   note_(std::string(ok ? "Sent: " : "Dropped: ") + shown);
   return ok;
@@ -382,7 +388,7 @@ void VistaTouchscreen::bypass(uint8_t partition, const std::vector<uint16_t> &zo
 
 void VistaTouchscreen::console_key(uint8_t partition, char key) {
   const char keys[2] = {key, 0};
-  send_(nullptr, keys);
+  send_(nullptr, keys, true);
 }
 
 void VistaTouchscreen::panic(uint8_t partition, vista_ts_ui::PanicType type) {
