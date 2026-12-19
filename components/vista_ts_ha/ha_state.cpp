@@ -17,7 +17,7 @@ using vista_ts_ui::HaHvac;
 std::vector<const char *> watched(HaKind kind) {
   switch (kind) {
     case HaKind::LIGHT:
-      return {"", "brightness"};
+      return {"", "supported_color_modes", "brightness"};
     case HaKind::COVER:
       return {"", "current_position"};
     case HaKind::CLIMATE:
@@ -127,6 +127,14 @@ bool apply(HaEntity &e, const std::string &attribute, const std::string &value, 
         break;
     }
     return changed;
+  }
+  if (attribute == "supported_color_modes") {
+    // A list as text, "['onoff']" or "['color_temp', 'hs']" (or with enum names around the values).
+    // Every mode but onoff and unknown can be dimmed.
+    bool dims = false;
+    for (const char *m : {"brightness", "color_temp", "'hs'", "'xy'", "rgb", "white"})
+      dims |= value.find(m) != std::string::npos;
+    return set(e.dimmable, dims);
   }
   if (attribute == "brightness") {
     // 0-255 to a percentage; a light that is off has no brightness ("None").

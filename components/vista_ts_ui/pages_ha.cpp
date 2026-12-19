@@ -46,7 +46,7 @@ static lv_obj_t *dots_label(VistaTsUi *ui, lv_obj_t *parent, FontRole role, uint
 }
 
 static bool is_tall(const HaEntity &e) {
-  return e.kind == HaKind::LIGHT || e.kind == HaKind::LOCK || e.kind == HaKind::COVER || e.kind == HaKind::CLIMATE;
+  return (e.kind == HaKind::LIGHT && e.dimmable) || e.kind == HaKind::LOCK || e.kind == HaKind::COVER || e.kind == HaKind::CLIMATE;
 }
 
 // ======================================================================================
@@ -123,7 +123,7 @@ Look look_of(const HaEntity &e, bool up) {
       l.tinted = e.on;
       l.color = e.on ? C_AMBER : C_MUTED;
       l.icon = e.icon ? e.icon : I_BULB;
-      l.state = e.on ? "On · " + std::to_string(e.level) + " %" : "Off";
+      l.state = !e.on ? "Off" : e.dimmable ? "On · " + std::to_string(e.level) + " %" : "On";
       break;
     case HaKind::SWITCH:
     case HaKind::FAN:
@@ -237,6 +237,12 @@ lv_obj_t *VistaTsUi::ha_tile_(lv_obj_t *parent, const HaEntity &e, int32_t x, in
   int32_t cy = h - 14 - 36;  // controls row
   switch (e.kind) {
     case HaKind::LIGHT: {
+      if (!e.dimmable) {
+        // On and off only: the whole tile is the switch.
+        lv_obj_set_style_bg_color(t, lv_color_hex(0x252932), LV_STATE_PRESSED);
+        this->on_click(t, [ha, id]() { ha->command(id, HaCommand::TOGGLE); });
+        break;
+      }
       this->on_click(badge, [ha, id]() { ha->command(id, HaCommand::TOGGLE); });
       int32_t sw = w - 28;
       lv_obj_t *track = this->box(t, 14, h - 14 - 30, sw, 30, 0x3a3f4a, 15);

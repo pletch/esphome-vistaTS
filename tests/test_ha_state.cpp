@@ -36,6 +36,13 @@ static void t_light() {
   CHECK(!e.available);
   CHECK(apply(e, "", "on"));
   CHECK(e.available && e.on);
+  CHECK(!e.dimmable);  // until Home Assistant says it can be dimmed
+  CHECK(!apply(e, "supported_color_modes", "[<ColorMode.ONOFF: 'onoff'>]") && !e.dimmable);
+  CHECK(!apply(e, "supported_color_modes", "['onoff']") && !e.dimmable);
+  CHECK(!apply(e, "supported_color_modes", "None") && !e.dimmable);
+  CHECK(apply(e, "supported_color_modes", "['color_temp', 'hs']") && e.dimmable);
+  CHECK(!apply(e, "supported_color_modes", "[<ColorMode.BRIGHTNESS: 'brightness'>]") && e.dimmable);
+  CHECK(!apply(e, "supported_color_modes", "['hs']") && e.dimmable);
   CHECK(apply(e, "brightness", "128"));
   CHECK(e.level == 50);
   CHECK(!apply(e, "brightness", "128"));  // unchanged

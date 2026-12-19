@@ -500,6 +500,7 @@ void VistaTsSim::add_entity(const HaEntity &in) {
   };
   HaEntity e = in;
   e.available = true;
+  e.dimmable = e.kind == HaKind::LIGHT;
   for (auto &d : DEMO) {
     if (e.id == d.id) {
       e.on = d.on;

@@ -32,6 +32,7 @@ struct HaEntity {
   // State, from Home Assistant.
   bool available{false};
   bool on{false};    // light, switch, fan on; lock locked; cover open
+  bool dimmable{false};  // light: can be dimmed; on/off only until Home Assistant says so
   uint8_t level{0};  // light brightness %, cover position %
   HaHvac hvac{HaHvac::OFF};
   int16_t target{70};    // climate set point
