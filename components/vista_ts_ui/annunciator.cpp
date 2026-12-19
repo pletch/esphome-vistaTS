@@ -16,6 +16,8 @@ constexpr float LEVELS[3] = {0.12f, 0.3f, 0.55f};
 // Speech by volume; alarm phrases always at full level. The clips peak at -1 dBFS.
 constexpr float VOICE_GAIN[3] = {0.35f, 0.65f, 1.0f};
 constexpr uint32_t ALARM_SAY_EVERY_MS = 8000;
+// From the panel's last beep (and its 120 ms tail) to a phrase.
+constexpr uint32_t BEEP_TO_VOICE_MS = 400;
 constexpr uint32_t FADE = Annunciator::RATE / 400;  // 2.5 ms in and out, so tones don't click
 constexpr float TWO_PI = 6.283185307f;
 
@@ -83,6 +85,10 @@ void Annunciator::next_phrase_() {
       this->hold_at_wrap_ = true;
       return;
     }
+    // The panel's beeps finish first, then a short pause, as on the 6270 (Tim, Dec 2026). Not while an
+    // alarm sounds, nor without a clip: the simulator plays nothing, so nothing would end the wait.
+    if (this->beep_gap_ > 0 && !this->alarm_pattern_() && this->clips_[static_cast<size_t>(p)].pcm != nullptr)
+      return;
     for (uint8_t k = 1; k < this->queued_; k++)
       this->queue_buf_[k - 1] = this->queue_buf_[k];
     this->queued_--;
@@ -161,8 +167,10 @@ void Annunciator::update(const AlarmModel &m, const Prefs &prefs, uint32_t now_m
     // Beep codes 1-3: once per frame that carries one. Not on the first look, which would replay
     // whatever the counters held before.
     if (i < sizeof(this->beeps_seen_) / sizeof(this->beeps_seen_[0])) {
-      if (!this->first_update_ && p.beep_frames != this->beeps_seen_[i] && p.beep_shot >= 1 && p.beep_shot <= 3)
+      if (!this->first_update_ && p.beep_frames != this->beeps_seen_[i] && p.beep_shot >= 1 && p.beep_shot <= 3) {
         start_(this->oneshot_, BEEPS3, static_cast<uint8_t>(p.beep_shot * 2), false, this->level_());
+        this->beep_gap_ = RATE * BEEP_TO_VOICE_MS / 1000;
+      }
       this->beeps_seen_[i] = p.beep_frames;
 
       // Speech on changes (not on the first look: the screen may restart mid-anything).
@@ -301,7 +309,10 @@ void Annunciator::test(Test t, uint32_t now_ms) {
     this->test_until_ms_ = 1;
 }
 
-bool Annunciator::active() const { return !this->cont_.done() || !this->oneshot_.done() || this->voice_playing_(); }
+bool Annunciator::active() const {
+  return !this->cont_.done() || !this->oneshot_.done() || this->voice_playing_() ||
+         (this->beep_gap_ > 0 && this->queued_ > 0);
+}
 
 void Annunciator::mix_(Seq &s, int32_t *acc, size_t n, float &phase) {
   for (size_t i = 0; i < n && !s.done();) {
@@ -361,6 +372,9 @@ void Annunciator::fill(int16_t *out, size_t n) {
       this->mix_(this->cont_, acc, chunk, this->cont_phase_);
     }
     this->mix_(this->oneshot_, acc, chunk, this->shot_phase_);
+    // The pause after the beeps runs once they are done, and only if a phrase is waiting.
+    if (this->oneshot_.done())
+      this->beep_gap_ -= this->queued_ == 0 || this->beep_gap_ < chunk ? this->beep_gap_ : chunk;
     for (size_t i = 0; i < chunk; i++)
       out[i] = static_cast<int16_t>(acc[i] > 32767 ? 32767 : acc[i] < -32768 ? -32768 : acc[i]);
     out += chunk;

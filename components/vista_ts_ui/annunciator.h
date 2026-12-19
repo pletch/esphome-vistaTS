@@ -14,7 +14,8 @@
 //
 // Speech (Settings > Sounds > Spoken announcements): a fixed list of recorded phrases (ui/voice,
 // made by tools/make_voice.py), never zone names. The arm phrase plays as arming is accepted and
-// again when the exit delay runs out, as the 6270 does. A phrase pauses the delay beeps while it plays.
+// again when the exit delay runs out, as the 6270 does. A phrase pauses the delay beeps while it plays,
+// and waits for the panel's 1-3 beeps and a short pause after them.
 // In an alarm it waits for the end of a tone cycle, pauses the tone, and repeats every 8 s or so;
 // the tone never stops for long. Silencing or clearing the alarm cuts it off. A panic is never
 // announced, for the same reason it isn't sounded.
@@ -145,6 +146,7 @@ class Annunciator {
   float cont_phase_{0}, shot_phase_{0};
   uint32_t test_until_ms_{0};
   Pattern test_pattern_{Pattern::NONE};
+  size_t beep_gap_{0};  // samples of pause still due between the panel's beeps and a phrase
   // Beep codes 1-3 already played, per partition.
   uint16_t beeps_seen_[8]{};
   bool first_update_{true};

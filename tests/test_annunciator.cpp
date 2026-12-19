@@ -240,6 +240,41 @@ static void t_voice() {
   CHECK(a.said_count() == quiet);
 }
 
+// Arm Stay: three beeps, a pause, then "Armed stay", never over each other.
+static void t_beeps_then_voice() {
+  using Phrase = Annunciator::Phrase;
+  static const std::vector<uint8_t> clip = fake_clip();
+  Annunciator a;
+  for (int i = 0; i < static_cast<int>(Phrase::COUNT); i++)
+    a.set_clip(static_cast<Phrase>(i), clip.data(), clip.size());
+  Annunciator::Prefs prefs;
+  AlarmModel m = one_partition();
+  Partition &p = m.partitions[0];
+  a.update(m, prefs, 0);
+  p.state = PartitionState::EXIT_DELAY;
+  p.mode = ArmMode::STAY;
+  p.beep_shot = 3;
+  p.beep_frames++;
+  a.update(m, prefs, 100);
+  level(a, 720);  // the beeps
+  CHECK(a.said_count() == 0);
+  CHECK(level(a, 350) < 0.001);  // the pause
+  CHECK(a.said_count() == 0 && a.active());
+  a.update(m, prefs, 1200);
+  CHECK(level(a, 150) > 0.01);
+  CHECK(a.said_count() == 1 && a.last_said() == Phrase::ARMED_STAY);
+  level(a, 400);
+  CHECK(!a.active());
+
+  // An alarm's phrase doesn't wait for a beep's pause.
+  p.beep_frames++;
+  p.state = PartitionState::ALARM;
+  p.alarm_kind = AlarmKind::BURGLARY;
+  a.update(m, prefs, 3000);
+  level(a, 560);
+  CHECK(a.last_said() == Phrase::BURGLARY);
+}
+
 int main() {
   struct {
     const char *name;
@@ -250,6 +285,7 @@ int main() {
       {"one-shots and volume", t_one_shots_and_volume},
       {"test sounds", t_test_sounds},
       {"voice", t_voice},
+      {"beeps then voice", t_beeps_then_voice},
   };
   for (auto &t : tests) {
     int before = failures;
