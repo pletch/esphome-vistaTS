@@ -710,6 +710,12 @@ IO50, USB power):** while the screen drives Green, IO49 picks up about two event
 stray 00, 80, FE or C0 bytes. The last one ends up to 2 ms after the send; the panel's echo follows at
 about 6.4 ms. Receiving while not sending was clean: no checksum failures in 90 s.
 
+**vistaECP doesn't see them (18 Dec 2026, Tim's observation, then a 7-minute log):** it takes the first byte
+on Yellow after a touchscreen's reply, and that was the panel's echo all 7 times address 2 sent (and 64 of 64
+for each 6270), with no unknown bytes or checksum failures. So they are most likely local to this screen: the
+temporary board, its wiring or ground, or IO49. Not proof: a small sample, and vistaECP's input may pass
+over very short pulses. Check 2 would settle it.
+
 **Open question that matters most:** are the glitches only at IO49, or on the bus's Yellow wire too,
 where other keypads and the 6270s would see them?
 
