@@ -219,6 +219,11 @@ script:
       - lambda: id(ui).tap(260, 180);
       - script.execute: { id: snap, name: "43-camera-front-door" }
       - script.wait: snap
+      # A press Home Assistant didn't act on.
+      - lambda: id(sim).set_ha_no_response("light.kitchen"); id(ui).show_page("devices");
+      - script.execute: { id: snap, name: "60-devices-no-response" }
+      - script.wait: snap
+      - lambda: id(sim).set_ha_no_response("");
       # Home Assistant away: tiles go grey, the Security tile still works.
       - lambda: id(sim).set_ha_connected(false); id(ui).show_page("devices");
       - script.execute: { id: snap, name: "44-devices-ha-down" }

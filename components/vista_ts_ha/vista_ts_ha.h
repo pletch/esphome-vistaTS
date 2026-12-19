@@ -17,6 +17,8 @@
 #include "esphome/components/vista_ts_ui/ha_model.h"
 #include "esphome/core/component.h"
 
+#include "ha_state.h"
+
 namespace esphome::vista_ts_ha {
 
 using vista_ts_ui::HaCamera;
@@ -45,6 +47,7 @@ class VistaTsHa : public Component, public vista_ts_ui::HaBackend {
   void set_last_run_(HaEntity &e, time_t when);
 
   std::vector<HaEntity> entities_;
+  std::vector<Unconfirmed> unconfirmed_;  // one per entity
   std::vector<HaCamera> cameras_;
   bool subscribed_{false};
   bool connected_{false};

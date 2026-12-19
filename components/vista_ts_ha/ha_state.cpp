@@ -258,4 +258,45 @@ void optimistic(HaEntity &e, HaCommand cmd, int value) {
   }
 }
 
+static bool same_shown(const HaEntity &a, const HaEntity &b) {
+  return a.on == b.on && a.level == b.level && a.hvac == b.hvac && a.target == b.target;
+}
+
+void Unconfirmed::sent(const HaEntity &before, HaEntity &e, uint32_t now) {
+  e.no_response = false;
+  if (!this->waiting_)
+    this->before_ = before;  // else keep the last state Home Assistant reported
+  this->at_ = now;
+  // Nothing to wait for when nothing changed on screen, such as a lock (shown only once reported),
+  // or the same brightness again, which Home Assistant wouldn't report.
+  this->waiting_ = !same_shown(this->before_, e);
+}
+
+bool Unconfirmed::heard(HaEntity &e, const std::string &attribute) {
+  if (attribute == "current_temperature" || attribute == "supported_color_modes")
+    return false;  // not an answer to a press
+  this->waiting_ = false;
+  const bool was = e.no_response;
+  e.no_response = false;
+  return was;
+}
+
+bool Unconfirmed::tick(HaEntity &e, uint32_t now) {
+  if (this->waiting_ && now - this->at_ > TIMEOUT_MS) {
+    this->waiting_ = false;
+    e.on = this->before_.on;
+    e.level = this->before_.level;
+    e.hvac = this->before_.hvac;
+    e.target = this->before_.target;
+    e.no_response = true;
+    this->at_ = now;
+    return true;
+  }
+  if (e.no_response && now - this->at_ > NOTICE_MS) {
+    e.no_response = false;
+    return true;
+  }
+  return false;
+}
+
 }  // namespace esphome::vista_ts_ha

@@ -31,6 +31,7 @@ struct HaEntity {
 
   // State, from Home Assistant.
   bool available{false};
+  bool no_response{false};  // the last press got no answer; its change was taken back
   bool on{false};    // light, switch, fan on; lock locked; cover open
   bool dimmable{false};  // light: can be dimmed; on/off only until Home Assistant says so
   uint8_t level{0};  // light brightness %, cover position %

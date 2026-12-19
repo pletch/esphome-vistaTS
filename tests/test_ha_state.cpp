@@ -62,6 +62,54 @@ static void t_light() {
   CHECK(e.on && e.level == 100);
 }
 
+static void t_unconfirmed() {
+  HaEntity e = make("light.office", HaKind::LIGHT);
+  apply(e, "", "off");
+  Unconfirmed u;
+  auto press = [&](HaCommand c, int v, uint32_t now) {
+    HaEntity before = e;
+    optimistic(e, c, v);
+    u.sent(before, e, now);
+  };
+  // No report: shown on, then taken back with a notice, which goes after a while.
+  press(HaCommand::TOGGLE, 0, 1000);
+  CHECK(e.on && !u.tick(e, 5900) && e.on);
+  CHECK(u.tick(e, 6100) && !e.on && e.level == 0 && e.no_response);
+  CHECK(!u.tick(e, 15000) && e.no_response);
+  CHECK(u.tick(e, 16200) && !e.no_response);
+  // Reported in time: stays.
+  press(HaCommand::TOGGLE, 0, 20000);
+  CHECK(!u.heard(e, ""));
+  apply(e, "", "on");
+  CHECK(!u.tick(e, 40000) && e.on && !e.no_response);
+  // A late report still wins and clears the notice.
+  press(HaCommand::TOGGLE, 0, 50000);
+  CHECK(u.tick(e, 56000) && e.on && e.no_response);
+  CHECK(u.heard(e, ""));
+  apply(e, "", "off");
+  CHECK(!e.on && !e.no_response && !u.tick(e, 90000));
+  // Two presses, neither reported: back to the last state reported, not the one in between.
+  press(HaCommand::SET_LEVEL, 40, 100000);
+  press(HaCommand::SET_LEVEL, 80, 102000);
+  CHECK(!u.tick(e, 106000) && e.level == 80);
+  CHECK(u.tick(e, 107100) && !e.on && e.level == 0);
+  // The same brightness again: nothing would be reported, so nothing is waited for.
+  apply(e, "", "on");
+  apply(e, "brightness", "102");
+  press(HaCommand::SET_LEVEL, 40, 200000);
+  CHECK(!u.tick(e, 210000) && e.level == 40 && !e.no_response);
+  // A thermostat's indoor temperature isn't an answer.
+  HaEntity c = make("climate.house", HaKind::CLIMATE);
+  apply(c, "", "heat");
+  apply(c, "temperature", "68");
+  Unconfirmed uc;
+  HaEntity before = c;
+  optimistic(c, HaCommand::SET_TARGET, 70);
+  uc.sent(before, c, 0);
+  uc.heard(c, "current_temperature");
+  CHECK(uc.tick(c, 6000) && c.target == 68);
+}
+
 static void t_switch_and_input_boolean() {
   HaEntity e = make("input_boolean.guest_mode", HaKind::SWITCH);
   apply(e, "", "on");
@@ -159,6 +207,7 @@ int main() {
     void (*fn)();
   } tests[] = {
       {"light", t_light},
+      {"unconfirmed presses", t_unconfirmed},
       {"switch, input_boolean", t_switch_and_input_boolean},
       {"lock", t_lock},
       {"cover", t_cover},

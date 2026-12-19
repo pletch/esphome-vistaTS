@@ -170,6 +170,8 @@ Look look_of(const HaEntity &e, bool up) {
       l.state = e.last_run.empty() ? e.note : "Ran at " + e.last_run;
       break;
   }
+  if (e.no_response)
+    l.state = "No response";
   if (!up) {
     l.color = C_OFF;
     l.tinted = false;
@@ -213,7 +215,8 @@ lv_obj_t *VistaTsUi::ha_tile_(lv_obj_t *parent, const HaEntity &e, int32_t x, in
   dots_label(this, t, FontRole::R16M, up ? C_TEXT : C_MUTED, e.name, tx, ty, tw);
   lv_obj_t *state =
       dots_label(this, t, FontRole::R14,
-                 up && lk.tinted && e.kind != HaKind::SENSOR && e.kind != HaKind::SCENE ? lk.color : C_MUTED, lk.state,
+                 up && e.no_response ? C_RED_FG
+                 : up && lk.tinted && e.kind != HaKind::SENSOR && e.kind != HaKind::SCENE ? lk.color : C_MUTED, lk.state,
                  tx, ty + 24, tw);
 
   std::string id = e.id;

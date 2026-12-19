@@ -28,6 +28,12 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
     this->ha_version_++;
     this->model_.version++;
   }
+  // As if Home Assistant hadn't acted on the last press of this entity.
+  void set_ha_no_response(const std::string &id) {
+    for (auto &e : this->ha_entities_)
+      e.no_response = e.id == id;
+    this->ha_version_++;
+  }
   void set_initial_scenario(const std::string &s) { this->initial_scenario_ = s; }
   void set_demo(bool v) { this->model_.demo = v; }
   // Sunday, December 13, 9:41 PM, always: for repeatable screenshots.

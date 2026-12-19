@@ -568,8 +568,9 @@ vista_touchscreen:
   climate set point and indoor temperature, sensor unit) and sends Home Assistant actions (toggle,
   `light.turn_on` with `brightness_pct`, `cover.set_cover_position`, lock/unlock, open/close,
   `climate.set_hvac_mode`/`set_temperature`, `scene`/`script.turn_on`). Lights, switches and climate
-  change on screen at once; locks and covers only when HA reports the new state, so a jammed lock
-  never looks locked. A scene's last run comes from its state (a timestamp). "Connected" means HA
+  change on screen at once, and go back with "No response" if HA reports nothing within 5 s (as when
+  "Allow the device to perform Home Assistant actions" is off); locks and covers change only when HA
+  reports the new state, so a jammed lock never looks locked. A scene's last run comes from its state (a timestamp). "Connected" means HA
   itself is subscribed, not any API client. Parsing is in `ha_state.{h,cpp}` and tested by
   `tests/run.sh`. Camera pictures are not fetched yet: a camera tile says "No picture yet" (the
   stand-in pictures are the simulator's only).

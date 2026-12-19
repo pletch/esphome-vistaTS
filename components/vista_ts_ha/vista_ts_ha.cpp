@@ -20,6 +20,7 @@ void VistaTsHa::setup() {}
 // On the first loop, once vista_ts_ui has listed every entity (its setup may run after this one's).
 void VistaTsHa::subscribe_() {
   this->subscribed_ = true;
+  this->unconfirmed_.resize(this->entities_.size());
   auto *api = api::global_api_server;
   if (api == nullptr) {
     ESP_LOGE(TAG, "No API server: Home Assistant tiles stay unavailable");
@@ -38,7 +39,8 @@ void VistaTsHa::subscribe_() {
 void VistaTsHa::on_value_(size_t index, const std::string &attribute, const std::string &value) {
   HaEntity &e = this->entities_[index];
   time_t run = 0;
-  bool changed = apply(e, attribute, value, &run);
+  bool changed = this->unconfirmed_[index].heard(e, attribute);
+  changed |= apply(e, attribute, value, &run);
   if (run != 0)
     this->set_last_run_(e, run);
   if (changed)
@@ -75,13 +77,23 @@ void VistaTsHa::loop() {
     this->version_++;
     ESP_LOGI(TAG, "Home Assistant %s", now ? "connected" : "not connected");
   }
+  for (size_t i = 0; i < this->unconfirmed_.size(); i++) {
+    HaEntity &e = this->entities_[i];
+    if (!this->unconfirmed_[i].tick(e, millis()))
+      continue;
+    this->version_++;
+    if (e.no_response)
+      ESP_LOGW(TAG, "%s: Home Assistant didn't report a change. Is the device allowed to perform actions?",
+               e.id.c_str());
+  }
 }
 
 void VistaTsHa::command(const std::string &entity, HaCommand cmd, int value) {
   auto *api = api::global_api_server;
   if (api == nullptr || !this->connected_)
     return;
-  for (auto &e : this->entities_) {
+  for (size_t i = 0; i < this->unconfirmed_.size(); i++) {
+    HaEntity &e = this->entities_[i];
     if (e.id != entity)
       continue;
     Action a;
@@ -99,7 +111,10 @@ void VistaTsHa::command(const std::string &entity, HaCommand cmd, int value) {
     }
     api->send_homeassistant_action(req);
     ESP_LOGD(TAG, "%s on %s", a.service.c_str(), e.id.c_str());
+    const HaEntity before = e;
     optimistic(e, cmd, value);
+    if (e.kind != HaKind::COVER)  // a cover can take longer than the wait to report
+      this->unconfirmed_[i].sent(before, e, millis());
     this->version_++;
     return;
   }

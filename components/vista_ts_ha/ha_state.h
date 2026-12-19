@@ -41,6 +41,25 @@ bool action_for(const HaEntity &e, HaCommand cmd, int value, Action &out);
 void optimistic(HaEntity &e, HaCommand cmd, int value);
 
 // "2026-12-13T12:02:00.123456+00:00" -> seconds since 1970, UTC. False when it isn't a timestamp.
+// A change shown before Home Assistant confirmed it. With no report of the new state in time it is
+// taken back: the action may be switched off in Home Assistant, or the device out of reach.
+class Unconfirmed {
+ public:
+  static constexpr uint32_t TIMEOUT_MS = 5000;
+  static constexpr uint32_t NOTICE_MS = 10000;
+  // After a press: `before` is the entity as it was, `e` as it is shown now.
+  void sent(const HaEntity &before, HaEntity &e, uint32_t now);
+  // A value arrived for `attribute` (empty = the state). True if it clears the notice.
+  bool heard(HaEntity &e, const std::string &attribute);
+  // True when the tile changed: the press taken back, or the notice over.
+  bool tick(HaEntity &e, uint32_t now);
+
+ protected:
+  bool waiting_{false};
+  uint32_t at_{0};
+  HaEntity before_;
+};
+
 bool parse_iso(const std::string &s, time_t &out);
 
 }  // namespace esphome::vista_ts_ha
