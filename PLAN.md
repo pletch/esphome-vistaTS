@@ -716,6 +716,16 @@ for each 6270), with no unknown bytes or checksum failures. So they are most lik
 temporary board, its wiring or ground, or IO49. Not proof: a small sample, and vistaECP's input may pass
 over very short pulses. Check 2 would settle it.
 
+**Not old buffered traffic (checked against the 18 Dec trace):** events received during a send followed its
+length (33 for 20 bytes, 43 mostly for 25, 45 mostly for 26). After the driver's buffer and event queue
+were both emptied, another stray still came 0.3-1.9 ms later in 17 of 23 sends, then the echo at 6.4 ms.
+The last stray tends to repeat with the bytes sent. Not recorded: how many events were already queued
+before each send. A plain upside-down copy of our own transmission doesn't predict the values
+(simulated), so the mechanism is still open.
+
+**Bench test, no panel:** Green and Yellow off the panel, send a fixed pattern on IO50 and record IO49. Strays
+then can only come from the board, its wiring or the ESP32.
+
 **Open question that matters most:** are the glitches only at IO49, or on the bus's Yellow wire too,
 where other keypads and the 6270s would see them?
 
