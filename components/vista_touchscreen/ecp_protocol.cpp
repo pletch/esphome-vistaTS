@@ -495,6 +495,13 @@ void VistaECP::dispatch_f6(const SendPacket &pkt_to_send) {
     constexpr uint32_t k_write_tx_done_wait_ms = 80;
     uart_wait_tx_done(vistabus_.uart_num, pdMS_TO_TICKS(k_write_tx_done_wait_ms));
 
+    // vistaTS: driving Green can glitch Yellow, which reads as stray bytes (CrowPanel, Dec 2026:
+    // about two events per byte sent, ahead of the echo).  The panel says nothing while a device
+    // replies, so drop them all.  Queue first: a byte landing in between then leaves an event
+    // with no data, which the loop below passes over, not a byte with no event.
+    xQueueReset(vistabus_.uartevtQueue);
+    uart_flush_input(vistabus_.uart_num);
+
     // Now wait for the panel to echo our sequence number as confirmation.
     //
     // Measured from the end of our transmission rather than the start of it,
@@ -505,8 +512,19 @@ void VistaECP::dispatch_f6(const SendPacket &pkt_to_send) {
     // UART event queue, so the total still wants to stay inside what that
     // queue can absorb -- see K_UART_EVENT_QUEUE_DEPTH.
     constexpr uint32_t k_sequence_echo_wait_ms = 30;
-    rx_bytes = this->get_packet_event(&received_packet, data, 0, 1, vistabus_.uart_num,
-                                      pdMS_TO_TICKS(k_sequence_echo_wait_ms), vistabus_.uartevtQueue, sizeof(data));
+    // vistaTS: the last stray byte ends up to 2 ms after the flush and the echo comes at 6.4 ms, so
+    // read on until the echo or the end of the wait.  The panel's next frame is about 60 ms away.
+    const int64_t echo_deadline = esp_timer_get_time() + k_sequence_echo_wait_ms * 1000;
+    int seen = 0;
+    do {
+      const int left_ms = static_cast<int>((echo_deadline - esp_timer_get_time()) / 1000);
+      data[0] = 0;
+      rx_bytes = left_ms <= 0 ? 0
+                              : this->get_packet_event(&received_packet, data, 0, 1, vistabus_.uart_num,
+                                                       pdMS_TO_TICKS(left_ms), vistabus_.uartevtQueue, sizeof(data));
+      seen += rx_bytes;
+    } while (rx_bytes && data[0] != pkt_to_send.sequence);
+    rx_bytes = seen;  // none at all, or some with no echo among them: told apart below
     if (rx_bytes) {
       if (data[0] == pkt_to_send.sequence) {
         // Panel echoed the correct sequence number — send acknowledged.

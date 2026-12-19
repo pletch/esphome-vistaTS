@@ -17,7 +17,8 @@ Previously `500392a` and `3a14779`.
 | File | Local changes |
 |---|---|
 | `vista_bus.h` / `vista_bus.cpp` | none |
-| `ecp_protocol.h` / `ecp_protocol.cpp` | none |
+| `ecp_protocol.h` | none |
+| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
 | `protocol_base.h` | none |
 | `ecp_prot_vista20P.h` | none |
 | `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
