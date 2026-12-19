@@ -233,6 +233,7 @@ void CodePad::show_dots_() {
 
 static constexpr uint32_t SETTINGS_KEY = 0x76547303;   // "vTs" + layout 3 of ScreenSettings (+quick arm)
 static constexpr uint32_t FAVORITES_KEY = 0x76547401;  // layout 1 of SavedFavorites
+static constexpr uint32_t PAD_TIMEOUT_MS = 30000;      // a code pad left open closes
 static constexpr uint32_t SAVE_AFTER_MS = 5000;        // a run of changes is written once
 
 // Favorites by entity id hash, in order. Ids no longer listed in the YAML are dropped on load.
@@ -397,6 +398,20 @@ void VistaTsUi::loop() {
   // The emergency sheet closes itself after 15 seconds untouched.
   if (this->emergency_open_ && idle > 15000)
     this->open_emergency_(false);
+  // So does a code pad left open, after 30; the alarm's pad stays, and the entry delay has its own.
+  if (idle > PAD_TIMEOUT_MS && !this->alarm_active_()) {
+    this->close_overlay_pad_();
+    if (this->pad_action_ != PadAction::NONE) {
+      this->sec_pad_.begin("", true);  // wipes any digits typed
+      this->zone_pad_.begin("", true);
+      this->cancel_pad_();
+    }
+  }
+  // The refused-code pop-up closes after 10 s, or at once for an alarm or an entry delay.
+  if (this->refused_open_ && (now - this->refused_at_ > 10000 || this->alarm_active_() || this->entry_active_())) {
+    this->refused_open_ = false;
+    show(this->locked_.layer, false);
+  }
   // Protected pages lock again 5 minutes after the code was accepted.
   if (this->unlocked_any_ && now - this->unlocked_at_ > 300000)
     this->unlocked_any_ = this->unlocked_master_ = false;
@@ -458,7 +473,7 @@ void VistaTsUi::loop() {
   // A refused code: whichever pad sent it says so.
   if (m.code_refusals != this->seen_refusals_) {
     this->seen_refusals_ = m.code_refusals;
-    this->ask_again_();
+    this->show_refused_();
     this->dirty_();
   }
   if (this->ha_ != nullptr &&
@@ -1149,9 +1164,6 @@ void VistaTsUi::finish_pad_(const char *code) {
   uint8_t part = this->partition_;
   PadAction action = this->pad_action_;
   this->pad_action_ = PadAction::NONE;
-  this->sent_action_ = action;
-  this->sent_instant_ = this->pad_instant_;
-  this->sent_at_ = millis();
   switch (action) {
     case PadAction::ARM:
       this->backend_->arm(part, this->pad_mode_, this->pad_instant_, code);
@@ -1182,23 +1194,22 @@ void VistaTsUi::finish_pad_(const char *code) {
   this->dirty_();
 }
 
-// The panel refused the code just sent from the Security pad: the pad comes back and says so.
-void VistaTsUi::ask_again_() {
-  const PadAction action = this->sent_action_;
-  this->sent_action_ = PadAction::NONE;
-  const Partition *p = this->active_partition_();
-  if (action == PadAction::NONE || millis() - this->sent_at_ > 10000 || p == nullptr ||
-      this->page_ != Page::SECURITY || this->opad_open_)
-    return;
-  const bool disarmed = p->state == PartitionState::DISARMED;
-  if (action == PadAction::ARM || action == PadAction::BYPASS_OPEN ? !disarmed : disarmed)
-    return;  // it worked after all, or someone else did it
-  if (this->pad_action_ == PadAction::NONE && action != PadAction::SILENCE) {
-    this->start_pad_(action);
-    this->pad_instant_ = this->sent_instant_;
-  }
-  if (this->pad_action_ == action)
+// The panel refused a code: a pop-up says so, and the action has to be started again. The alarm and
+// entry-delay pads stay up and say it themselves, and a scene and the Settings
+// pad have their own message.
+void VistaTsUi::show_refused_() {
+  if (this->alarm_active_()) {
     this->sec_pad_.set_title("Code not accepted. Try again");
+    return;
+  }
+  if (this->entry_active_() || !this->scene_pending_.empty() || this->opad_open_)
+    return;
+  set_text(this->locked_.title, "Code not accepted");
+  set_text(this->locked_.body, "Nothing was changed. To try again, start over and enter your code.");
+  this->refused_open_ = true;
+  this->refused_at_ = millis();
+  show(this->locked_.layer, true);
+  lv_obj_move_foreground(this->locked_.layer);
 }
 
 void VistaTsUi::cancel_pad_() {
@@ -1721,6 +1732,7 @@ void VistaTsUi::go_(Page page) {
   this->emergency_open_ = false;
   this->cancel_open_ = false;
   show(this->locked_.layer, false);
+  this->refused_open_ = false;
   this->close_overlay_pad_();
   this->dirty_();
 }

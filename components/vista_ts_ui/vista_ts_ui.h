@@ -258,7 +258,7 @@ class VistaTsUi : public Component {
   void start_pad_(PadAction action);
   void finish_pad_(const char *code);
   void cancel_pad_();
-  void ask_again_();  // after a refused code
+  void show_refused_();  // the panel refused a code
   void select_partition_(uint8_t number);
   void open_emergency_(bool open);
   // A code pad over the page for one-off actions (code checks, other partitions, clear troubles).
@@ -307,10 +307,6 @@ class VistaTsUi : public Component {
   PadAction pad_action_{PadAction::NONE};
   ArmMode pad_mode_{ArmMode::AWAY};
   bool pad_instant_{false};
-  // The last code sent from the Security pad, to ask again if the panel refuses it (never the code).
-  PadAction sent_action_{PadAction::NONE};
-  bool sent_instant_{false};
-  uint32_t sent_at_{0};
   std::set<uint16_t> selected_;
   uint8_t zone_filter_{0};  // 0 All, 1 Open, 2 Bypassed, 3 Trouble, 4 Fire & CO
   std::string console_sent_;
@@ -459,8 +455,10 @@ class VistaTsUi : public Component {
   uint32_t cancel_shown_ms_{0};
   bool cancel_open_{false};
   struct {
-    lv_obj_t *layer, *title;
+    lv_obj_t *layer, *title, *body;
   } locked_{};
+  uint32_t refused_at_{0};
+  bool refused_open_{false};  // that pop-up shows a refused code: closes by itself
   bool silenced_seen_{false};  // the silence pad's title follows the first/second code + Off
   struct {
     lv_obj_t *page, *note, *add, *edit, *grid;

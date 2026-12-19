@@ -212,6 +212,9 @@ void VistaTsUi::open_protected_(Page page, bool master) {
   if (!this->backend_->can_check_codes()) {
     // No pad: a code typed here would go nowhere.
     set_text(this->locked_.title, std::string(what) + " aren't available yet");
+    set_text(this->locked_.body, "They open with a code the panel checks, and this touchscreen can't ask the "
+                                 "panel to check a code yet.");
+    this->refused_open_ = false;
     show(this->locked_.layer, true);
     lv_obj_move_foreground(this->locked_.layer);
     return;
@@ -1612,7 +1615,8 @@ void VistaTsUi::build_cancelled_() {
   show(c.layer, false);
 }
 
-// Shown instead of the code pad while the backend can't have the panel check a code.
+// A pop-up: shown instead of the code pad while the backend can't have the panel check a code, and when
+// the panel refuses one.
 void VistaTsUi::build_locked_() {
   auto &l = this->locked_;
   l.layer = this->box(this->root_, 0, HEAD_H, W, H - HEAD_H, 0x000000);
@@ -1626,9 +1630,7 @@ void VistaTsUi::build_locked_() {
   center_in(this->icon(badge, FontRole::ICON40, C_SOFT, I_LOCK));
   l.title = this->text(card, FontRole::R22M, C_TEXT, "");
   lv_obj_align(l.title, LV_ALIGN_TOP_MID, 0, 116);
-  lv_obj_t *body = this->text(card, FontRole::R16, C_SOFT,
-                              "They open with a code the panel checks, and this touchscreen can't ask the "
-                              "panel to check a code yet.");
+  lv_obj_t *body = l.body = this->text(card, FontRole::R16, C_SOFT, "");
   lv_obj_set_width(body, cw - 64);
   lv_label_set_long_mode(body, LV_LABEL_LONG_MODE_WRAP);
   lv_obj_set_style_text_align(body, LV_TEXT_ALIGN_CENTER, 0);
@@ -1636,7 +1638,10 @@ void VistaTsUi::build_locked_() {
   lv_obj_t *ok = this->box(card, (cw - 200) / 2, ch - 28 - 52, 200, 52, C_SEL_BG, 26);
   lv_obj_set_style_bg_color(ok, lv_color_hex(C_CTRL), LV_STATE_PRESSED);
   center_in(this->text(ok, FontRole::R18M, C_SEL_FG, "OK"));
-  this->on_click(ok, [this]() { show(this->locked_.layer, false); });
+  this->on_click(ok, [this]() {
+    this->refused_open_ = false;
+    show(this->locked_.layer, false);
+  });
   show(l.layer, false);
 }
 
