@@ -254,4 +254,8 @@ script:
       - lambda: id(sim).set_scenario("low_battery"); id(ui).show_page("security");
       - script.execute: { id: snap, name: "56-battery-low" }
       - script.wait: snap
+      # Panel troubles and a zone trouble on the status card.
+      - lambda: id(sim).set_scenario("alerts"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "57-security-troubles" }
+      - script.wait: snap
       - lambda: exit(0);

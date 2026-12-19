@@ -991,6 +991,7 @@ void VistaTsUi::refresh_security_() {
     uint32_t dot, color;
   };
   std::vector<Row> rows;
+  size_t panel_end = 0;  // one past the last panel trouble's row; 0 when there is none
   show(s.silence, alarm && p->alarm_kind == AlarmKind::FIRE && !p->silenced);
   if (alarm) {
     const bool fire = p->alarm_kind == AlarmKind::FIRE, co = p->alarm_kind == AlarmKind::CO;
@@ -1013,6 +1014,24 @@ void VistaTsUi::refresh_security_() {
   } else {
     if (p->memory_zone)
       rows.push_back({"Alarm memory", zone_name(p->memory_zone), C_RED, C_RED_TITLE});
+    // The panel's own troubles, as counted in the footer and explained in Alerts.
+    const auto &m = this->backend_->model();
+    std::vector<Row> panel;
+    if (!m.ac_power)
+      panel.push_back({"AC power", "Lost", C_ORANGE, C_ORANGE_FG});
+    if (m.comm_failure)
+      panel.push_back({"Central station", "Not reached", C_ORANGE, C_ORANGE_FG});
+    if (m.low_battery)
+      panel.push_back({"Panel battery", "Low", C_ORANGE, C_ORANGE_FG});
+    const bool zones_quiet = open.empty() && bypassed.empty() && trouble.empty();
+    if (zones_quiet) {
+      rows.push_back({"All " + std::to_string(zones.size()) + " zones", "Closed", C_GREEN, C_MUTED});
+      if (rows.size() + panel.size() < 4)
+        rows.push_back({"Bypassed", "None", C_DIM, C_MUTED});
+    }
+    rows.insert(rows.end(), panel.begin(), panel.end());
+    if (!panel.empty())
+      panel_end = rows.size();
     for (auto *z : open)
       rows.push_back({z->name, "Open", C_ORANGE, C_ORANGE_FG});
     for (auto *z : bypassed)
@@ -1020,10 +1039,9 @@ void VistaTsUi::refresh_security_() {
     for (auto *z : trouble)
       rows.push_back({z->name, z->trouble.empty() ? "Trouble" : z->trouble, 0xffd54f, 0xffe082});
     size_t closed = zones.size() - open.size() - bypassed.size() - trouble.size();
-    if (open.empty() && bypassed.empty() && trouble.empty()) {
-      rows.push_back({"All " + std::to_string(zones.size()) + " zones", "Closed", C_GREEN, C_MUTED});
-      rows.push_back({"Bypassed", "None", C_DIM, C_MUTED});
-      rows.push_back({"Troubles", "None", C_DIM, C_MUTED});
+    if (zones_quiet) {
+      if (panel.empty())
+        rows.push_back({"Troubles", "None", C_DIM, C_MUTED});
     } else if (closed > 0) {
       rows.push_back({"Other " + std::to_string(closed) + " zones", "Closed", C_GREEN, C_MUTED});
     }
@@ -1031,7 +1049,7 @@ void VistaTsUi::refresh_security_() {
   if (rows.size() > 4) {
     size_t extra = rows.size() - 3;
     rows.resize(3);
-    rows.push_back({"And " + std::to_string(extra) + " more", "See Zones", C_DIM, C_MUTED});
+    rows.push_back({"And " + std::to_string(extra) + " more", panel_end > 3 ? "See Alerts" : "See Zones", C_DIM, C_MUTED});
   }
   for (size_t i = 0; i < 4; i++) {
     bool on = i < rows.size();
