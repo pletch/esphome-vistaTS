@@ -210,6 +210,31 @@ static void t_code_check() {
                                           6)) == AuiCodeResult::USER);
 }
 
+static void t_commands() {
+  Rig r;
+  r.next();
+  r.reply(COUNTER_13);
+  // Arm Stay and disarm, byte for byte as the 6270's Security screen sent them (14 Dec 2026).
+  r.c.start_arm_stay();
+  r.next();
+  auto want = hex("62 03 45 6C F5 EC 01 02 01 01 01 01");
+  CHECK(r.req.size() == want.size() + 2 && std::equal(want.begin(), want.end(), r.req.begin() + 2));
+  CHECK(r.c.take_command_result().empty());
+  r.reply("F2 0C 20 00 00 00 00 52 FE EC 01 00 01 A4");
+  CHECK(r.c.take_command_result() == "accepted");
+  CHECK(r.c.take_command_result().empty());  // once
+  CHECK(r.c.start_disarm("1234"));
+  CHECK(r.c.busy());
+  r.next();
+  want = hex("62 03 88 EC 31 32 33 34 FB 45 6C F5 EC 01 01 01");
+  CHECK(r.req.size() == want.size() + 2 && std::equal(want.begin(), want.end(), r.req.begin() + 2));
+  // No answer: reported, and not sent again.
+  r.next();
+  CHECK(r.req[2] != 0x62 || r.req[3] != 0x03);
+  CHECK(r.c.take_command_result() == "no answer");
+  CHECK(!r.c.start_disarm("12a4"));
+}
+
 static void t_event_text() {
   auto names = [](uint16_t z) { return z == 13 ? std::string("Kitchen window") : std::string(); };
   AuiEvent a;
@@ -287,6 +312,7 @@ int main(int argc, char **argv) {
       {"cache and timeouts", t_cache_and_timeouts},
       {"event text", t_event_text},
       {"code check", t_code_check},
+      {"commands", t_commands},
   };
   for (auto &t : tests) {
     int before = failures;

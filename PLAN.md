@@ -446,8 +446,10 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
     bit until cleared, never the in-alarm bit; silenced = fire bit off. Panic 99: in-alarm drops
     after ~8 s, "ALARM 99" stays until code + Off. Code + 5 asks "1=Dial, 0=Walk" (the touchscreen
     answers 0), then "Test In Progress". Bypass then arm: accepted 1.3 s after the bypass.
-- **To confirm in Phase 3:** the sequence byte for keys at an AUI address (the AUIManager scheme,
-  0x20|addr then +0x40, is used); which keypad's F7 bits to follow; the in-alarm bit during alarm
+- **First byte at an AUI address (Dec 2026):** queries are 0x20|addr, then +0x40 per write; keys
+  are the same count with bit 5 clear (6270 captures). With bit 5 set the panel echoes the keys and
+  ignores them.
+- **To confirm in Phase 3:** which keypad's F7 bits to follow; the in-alarm bit during alarm
   memory. `check_code` still answers NO_ANSWER, so Events/Settings/Tools stay closed on the real
   backend until the Phase 4 code-check capture.
 

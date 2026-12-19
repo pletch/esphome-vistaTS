@@ -20,7 +20,7 @@ static constexpr uint32_t REPLY_TIMEOUT_MS = 3000;
 static constexpr uint8_t MAX_TRIES = 3;
 static constexpr uint32_t EVENT_CHECK_MS = 60000;
 
-static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C;
+static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C, SUB_ARM = 0x03;
 static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B;
 
 bool AuiClient::start_code_check(const char *code) {
@@ -32,6 +32,23 @@ bool AuiClient::start_code_check(const char *code) {
   memcpy(this->code_, code, 4);
   this->code_waiting_ = true;
   this->code_result_ = AuiCodeResult::NONE;
+  return true;
+}
+
+void AuiClient::start_arm_stay() {
+  std::fill(this->command_.begin(), this->command_.end(), 0);  // it may hold a disarm's code
+  // El=<EC> 01 02 01 01 01 01
+  this->command_ = {0x45, 0x6C, 0xF5, 0xEC, 0x01, 0x02, 0x01, 0x01, 0x01, 0x01};
+}
+
+bool AuiClient::start_disarm(const char *code) {
+  for (int i = 0; i < 4; i++)
+    if (code[i] < '0' || code[i] > '9')
+      return false;
+  // <88><EC> code ; El=<EC> 01 01 01
+  this->command_ = {0x88, 0xEC, 0, 0, 0, 0, 0xFB, 0x45, 0x6C, 0xF5, 0xEC, 0x01, 0x01, 0x01};
+  for (int i = 0; i < 4; i++)
+    this->command_[2 + i] = static_cast<uint8_t>(code[i]);
   return true;
 }
 
@@ -163,6 +180,12 @@ void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
       memset(this->code_, 0, sizeof(this->code_));
       this->code_waiting_ = false;
       break;
+    case Step::COMMAND:
+      out = {0x00, this->seq_, CMD_ZONES, SUB_ARM};
+      out.insert(out.end(), this->command_.begin(), this->command_.end());
+      std::fill(this->command_.begin(), this->command_.end(), 0);
+      this->command_.clear();
+      break;
     case Step::NONE:
       return;
   }
@@ -181,6 +204,11 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
       // The code is gone: no second try. The screen says the panel didn't answer.
       this->step_ = Step::NONE;
       this->code_result_ = AuiCodeResult::NO_ANSWER;
+      return false;
+    }
+    if (this->step_ == Step::COMMAND) {
+      this->step_ = Step::NONE;
+      this->command_result_ = "no answer";
       return false;
     }
     // No answer: ask again, then give up on this item.
@@ -204,7 +232,11 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
     return false;
   }
   this->tries_ = 0;
-  // A code check goes first: someone is waiting at the screen.
+  // Commands and code checks go first: someone is waiting at the screen.
+  if (!this->command_.empty()) {
+    this->request_(Step::COMMAND, now, out);
+    return true;
+  }
   if (this->code_waiting_) {
     this->request_(Step::CODE_CHECK, now, out);
     return true;
@@ -336,6 +368,21 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
     }
     case Step::CODE_CHECK:
       this->code_result_ = code_reply(data);
+      break;
+    case Step::COMMAND:
+      // 01 00 01 is the reply to both commands when they worked (Dec 2026 capture).
+      if (data == std::string("\x01\x00\x01", 3)) {
+        this->command_result_ = "accepted";
+      } else if (data.compare(0, 3, "???") == 0) {
+        this->command_result_ = "refused";
+      } else {
+        this->command_result_ = "reply";
+        for (char c : data) {
+          char hex[4];
+          snprintf(hex, sizeof(hex), " %02X", static_cast<uint8_t>(c));
+          this->command_result_ += hex;
+        }
+      }
       break;
     case Step::NONE:
       break;

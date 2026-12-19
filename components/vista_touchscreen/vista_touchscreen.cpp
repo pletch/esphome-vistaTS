@@ -85,8 +85,7 @@ void VistaTouchscreen::setup() {
   }
   load_zone_cache_();
   // Each touchscreen address has its own sequence byte, as vistaECP's AUIManager keeps it:
-  // the address in the low 5 bits, bit 5 set, then +0x40 per write. Whether Console keys at an
-  // AUI address use the same counter is checked in Phase 3 (the panel echoes it, or doesn't).
+  // the address in the low 5 bits, bit 5 set, then +0x40 per write. Keys clear bit 5: see send_().
   sequence_ = 0x20 | address_;
 
   if (raw_dump_) {
@@ -300,7 +299,7 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
 // with no entry delay), 4 Maximum (Away with no entry delay), 6 + zone(s) Bypass, 9 Chime,
 // 5 Test. All go out as one keypad reply at this device's address.
 
-bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
+bool VistaTouchscreen::can_send_() {
   if (!transmit_) {
     ESP_LOGW(TAG, "Not sent: transmit is off (Phase 2, listen only)");
     note_("Not sent: transmit is off");
@@ -310,6 +309,12 @@ bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
     ESP_LOGW(TAG, "Not sent: no panel data");
     return false;
   }
+  return true;
+}
+
+bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
+  if (!can_send_())
+    return false;
   char buf[sizeof(SendPacket::payload)];
   size_t n = 0;
   if (code != nullptr) {
@@ -329,7 +334,9 @@ bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
   }
   memcpy(buf + n, keys, k);
   n += k;
-  const bool ok = bus_.write(buf, static_cast<int>(n), address_, sequence_);
+  // Keys have bit 5 of the first byte clear; AUI queries have it set (6270 captures: keys go out
+  // as 05, 45, 85 or C5 at address 5, queries as 25..E5).  The count in the top bits is shared.
+  const bool ok = bus_.write(buf, static_cast<int>(n), address_, sequence_ & ~0x20);
   last_send_ms_ = millis();
   memset(buf, 0, sizeof(buf));
   if (ok)
@@ -349,6 +356,17 @@ bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
 
 void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool instant, const char *code) {
   using vista_ts_ui::ArmMode;
+  // Stay goes as the 6270's Security screen sends it: without a code, so one typed here isn't
+  // checked. This panel ignored code + 3 at address 2 (Dec 2026). The other modes haven't been
+  // captured and still go as keys.
+  if (partition == 1 && mode == ArmMode::STAY && !instant && !program_mode_) {
+    if (can_send_()) {
+      aui_.start_arm_stay();
+      ESP_LOGI(TAG, "Arm stay command queued");
+      note_("Arm stay");
+    }
+    return;
+  }
   const char *keys = "2";
   if (mode == ArmMode::AWAY)
     keys = instant ? "4" : "2";
@@ -365,7 +383,16 @@ void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool in
   send_(code, keys);
 }
 
-void VistaTouchscreen::disarm(uint8_t partition, const char *code) { send_(code, "1"); }
+void VistaTouchscreen::disarm(uint8_t partition, const char *code) {
+  if (partition == 1 && code != nullptr && !program_mode_) {
+    if (can_send_() && aui_.start_disarm(code)) {
+      ESP_LOGI(TAG, "Disarm command queued");
+      note_("Disarm: \u2022\u2022\u2022\u2022");
+    }
+    return;
+  }
+  send_(code, "1");
+}
 
 void VistaTouchscreen::bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) {
   // Code + 6 + each zone as 2 digits (3 above 99). One reply holds 24 keys, so a long list is sent
@@ -480,6 +507,12 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
       sequence_ += 0x40;
     last_send_ms_ = now;
     std::fill(req.begin(), req.end(), 0);  // a code check carries a code
+  }
+
+  const std::string result = aui_.take_command_result();
+  if (!result.empty()) {
+    ESP_LOGI(TAG, "Arm/disarm command: %s", result.c_str());
+    note_("Panel: " + result);
   }
 
   // A code check's answer.

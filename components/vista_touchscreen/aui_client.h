@@ -8,8 +8,8 @@
 #pragma once
 
 // Reads the zone table and the event log from the panel over the AUI, as a 6270 does, at this
-// device's address. Read-only: it sends only the queries a 6270 was seen sending (Ca = how many,
-// Cl = one entry), never a command. No ESP-IDF here; tests/test_aui_client.cpp runs it on the desktop.
+// device's address: only the queries a 6270 was seen sending (Ca = how many, Cl = one entry). Also the
+// two commands captured from its Security screen, Arm Stay and disarm, and nothing else. No ESP-IDF here; tests/test_aui_client.cpp runs it on the desktop.
 //
 // Formats (from the 2026-12 captures, see PLAN.md):
 //   request  00 <seq> <cmd> <sub> <text, '=' as F5, ';' as FB>
@@ -53,7 +53,7 @@ class AuiClient {
   explicit AuiClient(uint8_t address = 0) : address_(address) {}
   void set_address(uint8_t address) { this->address_ = address; }
   // A request is waiting for its answer, or a code check is about to go.
-  bool busy() const { return this->step_ != Step::NONE || this->code_waiting_; }
+  bool busy() const { return this->step_ != Step::NONE || this->code_waiting_ || !this->command_.empty(); }
   void set_partitions(const std::vector<uint8_t> &p) { this->partitions_ = p; }
   // Zones read before (flash), valid while the panel's config counter still says `counter`.
   void set_cached_zones(int counter, const std::vector<AuiZone> &zones);
@@ -69,6 +69,17 @@ class AuiClient {
   AuiCodeResult take_code_result() {
     AuiCodeResult r = this->code_result_;
     this->code_result_ = AuiCodeResult::NONE;
+    return r;
+  }
+  // Arm Stay (no code) and disarm, as the 6270's Security screen sends them (b 03). Sent next, once:
+  // never repeated, and a code is wiped when the request is built. False if the code isn't 4 digits.
+  void start_arm_stay();
+  bool start_disarm(const char *code);
+  // How the last command went, once: empty until known, then "accepted", "refused", "no answer" or
+  // the reply's bytes.
+  std::string take_command_result() {
+    std::string r;
+    r.swap(this->command_result_);
     return r;
   }
   // What a code-check reply means: "???" refused; the reply the master code got (Dec 2026) master;
@@ -90,7 +101,7 @@ class AuiClient {
   static bool parse_event(const std::string &data, AuiEvent &e);
 
  protected:
-  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK };
+  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
   void answer_(const std::string &data, uint32_t now_ms);
@@ -100,6 +111,8 @@ class AuiClient {
   bool code_waiting_{false};
   char code_[4]{};
   AuiCodeResult code_result_{AuiCodeResult::NONE};
+  std::vector<uint8_t> command_;  // waiting to go: what follows 62 03
+  std::string command_result_;
   std::vector<uint8_t> partitions_{1};
   uint8_t seq_{0x6F};
 
