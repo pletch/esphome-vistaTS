@@ -65,7 +65,11 @@ class Vista20P : public ProtocolBase<Vista20P> {
         // every time, which is reason enough to be explicit.
         SendPacket next_pkt;
         xQueuePeek(this->vistabus_.sendQueue, &next_pkt, pdMS_TO_TICKS(0));
-        if (pkt.type != 2 && next_pkt.type != 2 && next_pkt.keypadaddress == pkt.keypadaddress &&
+        //
+        // vistaTS: only keys (type 1) merge, and only with keys.  Here keys and AUI queries (type 0)
+        // share one address: a key appended to a query spoils it, and a query appended to a key would
+        // be translated as if typed ('C' becomes a function key).  Two queries don't merge either.
+        if (pkt.type == 1 && next_pkt.type == 1 && next_pkt.keypadaddress == pkt.keypadaddress &&
             (next_pkt.size + pkt.size) <= 24) {
           xQueueReceive(this->vistabus_.sendQueue, &next_pkt, 0);
           memcpy(pkt.payload + pkt.size, next_pkt.payload, next_pkt.size);

@@ -20,7 +20,7 @@ Previously `500392a` and `3a14779`.
 | `ecp_protocol.h` | none |
 | `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
 | `protocol_base.h` | none |
-| `ecp_prot_vista20P.h` | none |
+| `ecp_prot_vista20P.h` | `check_send_q_impl()`: only keys merge with keys, never an AUI query with keys or another query (`// vistaTS:`). Safe for vistaECP-idf too, and needed there if it sends keys from its AUI address; not applied there. |
 | `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
 | `helper_structs.h`, `helper_enums.h` | none |
 | `helper_funcs.h` / `helper_funcs.cpp` | none |
