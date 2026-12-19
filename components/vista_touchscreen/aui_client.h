@@ -121,6 +121,7 @@ class AuiClient {
 
   uint8_t address_;
   bool need_sign_on_{true};
+  uint8_t home_tries_{0};
   char home_{0};  // the partition the panel gave, while it is being selected
   std::string sign_on_result_;
   bool code_waiting_{false};

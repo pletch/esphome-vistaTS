@@ -258,4 +258,10 @@ script:
       - lambda: id(sim).set_scenario("alerts"); id(ui).show_page("security");
       - script.execute: { id: snap, name: "57-security-troubles" }
       - script.wait: snap
+      # A wrong code for Arm Stay: the pad comes back and says so.
+      - lambda: id(sim).set_scenario("ready"); id(ui).show_page("security");
+      - lambda: id(ui).tap(888, 180);
+      - lambda: id(ui).type_code("0000");
+      - script.execute: { id: snap, name: "58-security-code-refused" }
+      - script.wait: snap
       - lambda: exit(0);

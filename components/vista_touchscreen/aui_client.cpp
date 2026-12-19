@@ -395,7 +395,11 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
     case Step::HOME:
       if (data.size() == 1 && data[0] >= '1' && data[0] <= '8') {
         this->home_ = data[0];
+        this->home_tries_ = 0;
+      } else if ((data.empty() || static_cast<uint8_t>(data[0]) != 0xFD) && ++this->home_tries_ < MAX_TRIES) {
+        this->need_sign_on_ = true;  // the answer to a query from before a restart: ask again
       } else {
+        this->home_tries_ = 0;
         this->sign_on_result_ = "no home partition given";
       }
       break;
@@ -408,7 +412,7 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
       // 01 00 01 is the reply to both commands when they worked (Dec 2026 capture).
       if (data == std::string("\x01\x00\x01", 3)) {
         this->command_result_ = "accepted";
-      } else if (data.compare(0, 3, "???") == 0) {
+      } else if (data.compare(0, 3, "???") == 0 || (!data.empty() && static_cast<uint8_t>(data[0]) == 0xFD)) {
         this->command_result_ = "refused";
       } else {
         this->command_result_ = "reply";

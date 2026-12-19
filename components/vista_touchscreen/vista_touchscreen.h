@@ -154,6 +154,9 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint32_t aui_events_seen_{0};
   bool program_mode_{false};
   uint32_t walk_asked_ms_{0};
+  // A code + arm key was sent: when, and where. The panel says nothing when it refuses one.
+  uint32_t arm_asked_ms_{0};
+  uint8_t arm_asked_part_{1};
   // Address set in Tools: saved at once, used once nothing is on its way (see loop()).
   uint8_t yaml_address_{0};
   uint8_t pending_address_{0};

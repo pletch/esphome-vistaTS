@@ -382,7 +382,10 @@ void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool in
     send_(nullptr, quick.c_str());
     return;
   }
-  send_(code, keys);
+  if (send_(code, keys)) {
+    arm_asked_ms_ = millis();
+    arm_asked_part_ = partition;
+  }
 }
 
 void VistaTouchscreen::disarm(uint8_t partition, const char *code) {
@@ -518,6 +521,25 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
   if (!result.empty()) {
     ESP_LOGI(TAG, "Arm/disarm command: %s", result.c_str());
     note_("Panel: " + result);
+    if (result == "refused") {
+      model_.code_refusals++;
+      model_.version++;
+    }
+  }
+  // The panel arms within 2 s of a good code (Dec 2026) and shows nothing for a wrong one. Still
+  // disarmed and ready after 4 s: refused. Not ready is shown as such already.
+  if (arm_asked_ms_ != 0) {
+    const auto *p = model_.partition(arm_asked_part_);
+    if (p == nullptr || p->state != vista_ts_ui::PartitionState::DISARMED || !bus_.connected()) {
+      arm_asked_ms_ = 0;
+    } else if (now - arm_asked_ms_ > 4000) {
+      arm_asked_ms_ = 0;
+      if (p->ready) {
+        ESP_LOGI(TAG, "Not armed 4 s after a code: taken as refused");
+        model_.code_refusals++;
+        model_.version++;
+      }
+    }
   }
 
   // A code check's answer.

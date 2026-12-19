@@ -458,6 +458,7 @@ void VistaTsUi::loop() {
   // A refused code: whichever pad sent it says so.
   if (m.code_refusals != this->seen_refusals_) {
     this->seen_refusals_ = m.code_refusals;
+    this->ask_again_();
     this->dirty_();
   }
   if (this->ha_ != nullptr &&
@@ -1148,6 +1149,9 @@ void VistaTsUi::finish_pad_(const char *code) {
   uint8_t part = this->partition_;
   PadAction action = this->pad_action_;
   this->pad_action_ = PadAction::NONE;
+  this->sent_action_ = action;
+  this->sent_instant_ = this->pad_instant_;
+  this->sent_at_ = millis();
   switch (action) {
     case PadAction::ARM:
       this->backend_->arm(part, this->pad_mode_, this->pad_instant_, code);
@@ -1176,6 +1180,25 @@ void VistaTsUi::finish_pad_(const char *code) {
   }
   this->pad_instant_ = false;
   this->dirty_();
+}
+
+// The panel refused the code just sent from the Security pad: the pad comes back and says so.
+void VistaTsUi::ask_again_() {
+  const PadAction action = this->sent_action_;
+  this->sent_action_ = PadAction::NONE;
+  const Partition *p = this->active_partition_();
+  if (action == PadAction::NONE || millis() - this->sent_at_ > 10000 || p == nullptr ||
+      this->page_ != Page::SECURITY || this->opad_open_)
+    return;
+  const bool disarmed = p->state == PartitionState::DISARMED;
+  if (action == PadAction::ARM || action == PadAction::BYPASS_OPEN ? !disarmed : disarmed)
+    return;  // it worked after all, or someone else did it
+  if (this->pad_action_ == PadAction::NONE && action != PadAction::SILENCE) {
+    this->start_pad_(action);
+    this->pad_instant_ = this->sent_instant_;
+  }
+  if (this->pad_action_ == action)
+    this->sec_pad_.set_title("Code not accepted. Try again");
 }
 
 void VistaTsUi::cancel_pad_() {

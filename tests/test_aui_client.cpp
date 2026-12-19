@@ -237,6 +237,12 @@ static void t_sign_on() {
   CHECK(r.c.take_sign_on_result() == "partition 1 selected");
   r.next();
   CHECK(r.req[2] == 0x62 && r.req[3] == 0x03);
+  // A late answer to something else: asked again.
+  Rig l(false);
+  l.next();
+  l.reply(EV_R383);
+  l.next();
+  CHECK(l.req[2] == 0x6B && l.req[3] == 0x0D);
   // An error instead of a partition: nothing is selected, and the rest carries on.
   Rig e(false);
   e.next();
@@ -268,6 +274,12 @@ static void t_commands() {
   CHECK(r.req[2] != 0x62 || r.req[3] != 0x03);
   CHECK(r.c.take_command_result() == "no answer");
   CHECK(!r.c.start_disarm("12a4"));
+  // The panel's error (18 Dec 2026) counts as a refusal.
+  CHECK(r.c.start_disarm("1234"));
+  for (int i = 0; i < 5 && !(r.req[2] == 0x62 && r.req[3] == 0x03); i++)
+    r.next();  // a read in flight runs out of tries first
+  r.reply("F2 0B 20 00 00 00 00 52 FD 31 30 30 03");
+  CHECK(r.c.take_command_result() == "refused");
 }
 
 static void t_event_text() {
