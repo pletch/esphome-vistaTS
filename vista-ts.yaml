@@ -238,11 +238,12 @@ vista_ts_ui:
   backend: vista_ts
   ha_backend: ha_tiles
   # Only what is listed here is shown (see sim/common.yaml for a full example).
-  # home_assistant:
-  #   entities:
-  #     - { entity_id: light.kitchen, name: Kitchen lights, area: Kitchen }
-  #     - { entity_id: scene.good_night, name: Good night, arm: stay }
-  #   favorites: [light.kitchen]
+  home_assistant:
+    entities:
+      - { entity_id: light.table_overhead_light, name: Kitchen Table Overhead Light, area: Kitchen }
+      - { entity_id: light.office_lights, name: Office Light, area: Office }
+      # A scene can arm first: { entity_id: scene.good_night, name: Good night, arm: stay }
+    favorites: [light.table_overhead_light, light.office_lights]
   partitions:
     - number: 1
       name: House
