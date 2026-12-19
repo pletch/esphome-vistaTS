@@ -12,7 +12,7 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-COLS, ROWS = 31, 9  # holes: 3.1 x 0.9 in
+COLS, ROWS = 30, 9  # holes: 3.0 x 0.9 in
 
 # ---- Parts: ref -> (kind, value, [(col, row, net, pin label)]) ---------------
 PARTS = {
@@ -34,26 +34,30 @@ PARTS = {
     "Q3": ("to92", "2N3904", [(15, 4, "GND", "E"), (15, 5, "Q3B", "B"), (15, 6, "Q3C", "C")]),
     "R3": ("resv", "10k", [(16, 5, "Q3B", ""), (16, 4, "TX", "")]),
     "R13": ("resv", "10k", [(17, 4, "TX", ""), (17, 3, "GND", "")]),
-    # Pololu D36V28F5, component side up on its header pins. Seen from above with the pins along
-    # the bottom, they read EN, VIN, GND, GND, VOUT (Pololu's drawing; PG, one hole above EN, is
-    # left unfitted). The body covers columns 21.5-28.5, rows 0.5-8.5. EN goes to VIN: enabled.
-    "U1": ("buck", "D36V28F5", [(22, 8, "V12", "EN"), (23, 8, "V12", "VIN"), (24, 8, "GND", "GND1"),
-                                (25, 8, "GND", "GND2"), (26, 8, "V5", "VOUT")]),
-    "J3": ("block2", "5 V out", [(30, 4, "GND", "GND"), (30, 6, "V5", "+5V")]),
+    # Traco TSR 2-2450 (5 V, 2 A), upright with its marked face towards row 8: pins 1-3 then read
+    # +Vin, GND, +Vout left to right (datasheet, Oct 2026). Body 14.0 x 7.5 mm, pin 1 4.4 mm from
+    # its left end, so it covers columns 22.3-27.8, rows 4.5-7.5. The datasheet asks for no traces
+    # under it: only the three pins' own ways out are.
+    "U1": ("sip3", "TSR 2-2450", [(24, 6, "V12", "VIN"), (25, 6, "GND", "GND"), (26, 6, "V5", "VOUT")]),
+    # C1 as the datasheet recommends where the 12 V is switched by a contact or plug; C2 is optional.
+    "C1": ("cap", "22 µF", [(20, 7, "V12", "+"), (20, 6, "GND", "-")]),
+    "C2": ("cap", "47 µF", [(26, 1, "V5", "+"), (25, 1, "GND", "-")]),
+    "J3": ("block2", "5 V out", [(29, 4, "GND", "GND"), (29, 6, "V5", "+5V")]),
 }
 
 # ---- Bare tinned wires on the underside: net -> list of polylines ------------
 WIRES = {
     "YEL": [[(0, 1), (3, 1)]],
     "GND": [[(0, 3), (19, 3)], [(9, 2), (9, 3)], [(15, 4), (15, 3)], [(14, 4), (14, 3)],
-            [(19, 3), (30, 3), (30, 4)], [(24, 3), (24, 8), (25, 8)]],
+            [(19, 3), (25, 3), (25, 6)], [(20, 3), (20, 6)],
+            [(25, 3), (25, 0), (29, 0), (29, 4)]],
     "Q4B": [[(7, 1), (9, 1)]],
     "RX": [[(9, 0), (10, 0), (10, 2), (19, 2)]],
     "V33": [[(14, 0), (18, 0), (18, 1), (19, 1)]],
     "GRN": [[(0, 5), (2, 5)]],
     "Q1C": [[(7, 5), (8, 5)]],
-    "V12": [[(0, 7), (9, 7), (9, 8), (23, 8)]],
-    "V5": [[(26, 8), (29, 8), (29, 6), (30, 6)]],
+    "V12": [[(0, 7), (9, 7), (9, 8), (24, 8), (24, 6)], [(20, 7), (20, 8)]],
+    "V5": [[(26, 6), (26, 1)], [(26, 3), (28, 3), (28, 6), (29, 6)]],
     "Q1B": [[(8, 6), (10, 6)]],
     "Q3C": [[(14, 6), (15, 6)]],
     "Q3B": [[(14, 5), (16, 5)]],
@@ -65,9 +69,9 @@ NETLIST = {
     "YEL": {"J1.YEL", "D1.K", "R4.1"},
     "GRN": {"J1.GRN", "D3.K", "R12.1"},
     "GND": {"J1.BLK", "J2.GND", "D1.A", "D3.A", "R6.2", "Q4.E", "R11.2", "Q3.E", "R13.2",
-            "U1.GND1", "U1.GND2", "J3.GND"},
-    "V12": {"J1.+12V", "Q1.E", "R10.2", "U1.EN", "U1.VIN"},
-    "V5": {"U1.VOUT", "J3.+5V"},
+            "U1.GND", "C1.-", "C2.-", "J3.GND"},
+    "V12": {"J1.+12V", "Q1.E", "R10.2", "U1.VIN", "C1.+"},
+    "V5": {"U1.VOUT", "C2.+", "J3.+5V"},
     "V33": {"J2.3V3", "R8.2"},
     "RX": {"J2.RX", "Q4.C", "R8.1"},
     "TX": {"J2.TX", "R3.2", "R13.1"},
@@ -84,7 +88,7 @@ LABEL = {
     "R12": (4.5, 4.55, "middle"), "Q4": (9.2, -0.75, "middle"), "Q1": (8, 8.15, "middle"),
     "Q3": (15.2, 7.15, "middle"), "D1": (2.4, 2.15, "start"), "D3": (1.4, 4.15, "start"),
     "R6": (7.6, 2.15, "end"), "R10": (9.5, 8.15, "start"), "R11": (13.6, 4.65, "end"),
-    "R3": (16, 6.45, "middle"), "R13": (17.5, 5.45, "start"),
+    "R3": (16, 6.45, "middle"), "R13": (17.5, 5.1, "start"), "C1": (18.6, 7.4, "end"), "C2": (27.35, 1.15, "start"),
 }
 
 COLOR = {"YEL": "var(--yel)", "GRN": "var(--grn)", "GND": "var(--ink)", "V12": "var(--red)",
@@ -201,20 +205,25 @@ def perfboard():
                 o.append(t(X(19.6), Y(r) + 4, lab, "pl", "start"))
             o.append(t(X(19.6), Y(-0.05), "J2", "pl", "start"))
         elif kind == "block2":
-            o.append(f'<rect class="blk" x="{X(29.55)}" y="{Y(3.1)}" width="{X(32.0) - X(29.55)}" height="{Y(6.9) - Y(3.1)}" rx="3"/>')
+            o.append(f'<rect class="blk" x="{X(28.55)}" y="{Y(3.1)}" width="{X(31.0) - X(28.55)}" height="{Y(6.9) - Y(3.1)}" rx="3"/>')
             for c, r, net, lab in pads:
-                o.append(t(X(31.2), Y(r) + 4, lab, "pw"))
-            o.append(t(X(30.75), Y(2.6), "J3", "pl"))
-        elif kind == "buck":
+                o.append(t(X(30.2), Y(r) + 4, lab, "pw"))
+            o.append(t(X(30.2), Y(2.6), "J3", "pl"))
+        elif kind == "sip3":
             # Drawn over the wires and holes it covers (translucent), as it sits above them.
-            o.append(f'<rect class="buck" x="{X(21.5)}" y="{Y(0.5)}" width="{7 * P}" height="{8 * P}" rx="3"/>')
-            o.append(t(X(25), Y(1.6), "U1 Pololu D36V28F5", "pl"))
-            o.append(t(X(25), Y(4.6) + 4, "component side up", "pm"))
-            o.append(t(X(25), Y(5.6) + 4, "check pins on its silkscreen", "pm"))
-            for c, r, net, lab in pads:
-                o.append(t(X(c), Y(r) - 13, {"GND1": "G", "GND2": "G", "VOUT": "OUT", "VIN": "IN"}.get(lab, lab), "pm"))
-            o.append(f'<circle class="pg" cx="{X(22)}" cy="{Y(7)}" r="6"/>')
-            o.append(t(X(22) + 10, Y(7) + 4, "PG, not fitted", "pm", "start"))
+            x0 = X(pads[0][0]) - 4.42 / 2.54 * P
+            o.append(f'<rect class="buck" x="{x0:.1f}" y="{Y(4.5)}" width="{14 / 2.54 * P:.1f}" height="{3 * P}" rx="3"/>')
+            o.append(t(X(25), Y(4.9) + 4, "U1 " + val, "pl"))
+            for (c, r, net, lab), n in zip(pads, ("1 IN", "2 G", "3 OUT")):
+                o.append(t(X(c), Y(r) - 10, n, "pm"))
+            o.append(t(X(25), Y(7.1) + 4, "marked face this side", "pm"))
+        elif kind == "cap":
+            cx, cy = sum(xs) / 2, sum(ys) / 2
+            o.append(f'<circle class="cap" cx="{cx}" cy="{cy}" r="{3.15 / 2.54 * P:.1f}"/>')
+            (c0, r0, *_), (c1, r1, *_) = pads
+            dx, dy = c0 - c1, r0 - r1  # towards the + lead
+            o.append(t(X(c0) + 12 * dx + 14 * abs(dy), Y(r0) + 5, "+", "pl"))
+
         elif kind in ("res", "res1w"):
             h = 14 if kind == "res1w" else 11
             x0, x1 = min(xs), max(xs)
@@ -357,17 +366,26 @@ def schematic():
     y = 660
     term(140, y, "+12 V  J1")
     wire((140, y), (330, y))
+    def cap(x, lab, left=False):  # electrolytic, + at the top
+        dot(x, y)
+        wire((x, y), (x, y + 32))
+        A(f'<path class="sw" d="M{x - 12} {y + 32}h24M{x - 12} {y + 44}q12 -8 24 0"/>')
+        wire((x, y + 40), (x, y + 70)); gnd(x, y + 70)
+        A(t(x - 10, y + 24, "+", "sl"))
+        A(t(x + (-18 if left else 18), y + 42, lab, "sl", "end" if left else "start"))
+
+    cap(250, "C1 22 µF", left=True)
     A(f'<rect class="rs" x="330" y="{y - 30}" width="170" height="80" rx="4"/>')
-    A(t(415, y - 8, "U1 D36V28F5", "sl"))
-    A(t(345, y + 4, "VIN", "sl", "start")); A(t(485, y + 4, "VOUT", "sl", "end"))
-    A(t(345, y + 34, "EN", "sl", "start")); A(t(415, y + 34, "GND", "sl"))
-    wire((300, y), (300, y + 30), (330, y + 30)); dot(300, y)
+    A(t(415, y - 14, "U1 TSR 2-2450", "sl"))
+    A(t(345, y + 4, "1 +Vin", "sl", "start")); A(t(485, y + 4, "3 +Vout", "sl", "end"))
+    A(t(415, y + 34, "2 GND", "sl"))
     wire((415, y + 50), (415, y + 70)); gnd(415, y + 70)
     wire((500, y), (640, y))
+    cap(570, "C2 47 µF")
     term(640, y, "J3 +5 V → CrowPanel 5V_IN", right=True)
     return ('<svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into '
             'Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 '
-            'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a D36V28F5 buck, whose 5 V goes '
+            'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator with C1 at its input and C2 at its output, whose 5 V goes '
             'out on J3 to the CrowPanel.">' + "\n".join(s) + "</svg>")
 
 

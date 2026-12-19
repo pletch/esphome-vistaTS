@@ -41,6 +41,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 .to92{fill:light-dark(#9aa0aa,#4a505a);stroke:currentColor;stroke-width:1.2}
 .blk{fill:light-dark(#2f8a4c,#22663a);stroke:currentColor}
 .hdr{fill:light-dark(#222,#555)}
+.cap{fill:light-dark(#3b4a6b,#8fa3cf);fill-opacity:.35;stroke:currentColor}
 .buck{fill:light-dark(#1f6b3a,#1a5530);fill-opacity:.28;stroke:currentColor;stroke-dasharray:5 3}
 .pg{fill:none;stroke:var(--mute);stroke-dasharray:2 2}
 .pl{font-size:12px}.pm{font-size:10.5px;fill:var(--mute)}.pw{font-size:11px;fill:#fff;font-weight:600}
@@ -53,8 +54,8 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <main>
-<h1>vistaTS level shifter: three transistors and the 5 V buck on a 3.1 × 0.9 in perf board</h1>
-<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and GPIO47 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black. The same +12 V feeds U1, a Pololu D36V28F5 buck mounted on the board, whose 5 V powers the CrowPanel through its 5V_IN connector, so no separate buck is needed.</p>
+<h1>vistaTS level shifter: three transistors and the 5 V regulator on a 3.0 × 0.9 in perf board</h1>
+<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and GPIO47 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black. The same +12 V feeds U1, a Traco TSR 2-2450 switching regulator mounted on the board, whose 5 V powers the CrowPanel through its 5V_IN connector, so no separate buck is needed.</p>
 
 <div class="key"><b>Set <code>invert_rx: false</code></b> under <code>vista_touchscreen:</code> when this board goes in. Q4 inverts Yellow, so the UART mustn't invert it again. The option takes upstream's meaning: <code>true</code>, the default, suits the 33k/10k divider. With <code>false</code>, the sync-pulse code also reads the raw pin through the same setting. TX needs no setting: Q3 and Q1 together don't invert, and the UART inverts TX as before. Making RX non-inverting would cost a fourth transistor. Inverting TX to match would cost one too, and it would drive Green high whenever the CrowPanel is booting or off.</div>
 
@@ -65,7 +66,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 </figure>
 <figure>
 <div class="scroll"><!--PERFBOARD--></div>
-<figcaption>Component side, 31 × 9 holes (about 79 × 23 mm, pad-per-hole board). The coloured lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 sits above columns 22–28 on its header pins: the wires drawn under it are on the underside, and nothing else is fitted there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 13 nets are joined, there are no shorts, and no hole is used twice.</figcaption>
+<figcaption>Component side, 30 × 9 holes (about 76 × 23 mm, pad-per-hole board). The coloured lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 stands on its three pins and covers columns 22–28, rows 5–7; its datasheet asks for no wires under it, so only its own pins’ runs are there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 13 nets are joined, there are no shorts, and no hole is used twice.</figcaption>
 </figure>
 </div>
 
@@ -79,7 +80,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>R8 pull-up to 5V_B</td><td>R8 10k to 3V3</td><td>The output swings from 0.1 V to 3.3 V, straight into GPIO48.</td></tr>
 <tr><td>R13 TX pull-down on the ESP side</td><td>Kept, on the board</td><td>It holds Q3 and Q1 off while the P4 boots, so nothing is driven onto Green.</td></tr>
 <tr><td>CC1101, T-ETH, USB-C, TMR converter, J7</td><td>Removed</td><td>Not part of the touchscreen.</td></tr>
-<tr><td>Separate buck in the case (PLAN.md)</td><td>U1 D36V28F5 on the board, J3 5 V out</td><td>The same regulator, one board less to mount and wire. EN is tied to VIN, so it is always on; PG isn't used.</td></tr>
+<tr><td>Separate buck in the case (PLAN.md)</td><td>U1 TSR 2-2450 on the board, J3 5 V out</td><td>One board less to mount and wire. It replaces the Pololu D36V28F5 drawn here before (delivery delay); that layout is in git at <code>a3056f9</code>.</td></tr>
 </tbody></table>
 
 <h2>Parts</h2>
@@ -98,10 +99,12 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>D1, D3</td><td>SA15A</td><td>Upright, with the band (cathode) on the signal.</td></tr>
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
 <tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel's UART0_OUT, with jumpers in whatever order that header uses.</td></tr>
-<tr><td>U1</td><td>Pololu D36V28F5 (item 3782), 5 V 3.2 A step-down</td><td>Solder five pins of its 6×1 straight header (the short ends into the module, PG left empty), then mount it component side up over columns 22–28, with its pins in row 8. <b>Before soldering, read the pin names on its silkscreen</b>: from above, with the pins nearest you, EN, VIN, GND, GND, VOUT left to right. VIN and VOUT the wrong way round would put 12 V into the CrowPanel. Input 5.3–50 V, so 13.8–14.5 V while the supply charges its battery is fine.</td></tr>
+<tr><td>U1</td><td>Traco TSR 2-2450, 5 V 2 A step-down, SIP-3</td><td>Pin 1 +Vin, pin 2 GND, pin 3 +Vout. Stand it with its marked face towards row 8 (the bottom edge in the drawing), so the pins read 1, 2, 3 from the left. <b>Check pin 1 against the marking on the case before soldering</b>: turned round, GND is still in the middle but +12 V and the 5 V output swap. Input 6.5–36 V, so 13.8–14.5 V while the supply charges its battery is fine. The datasheet lists no reverse-polarity protection.</td></tr>
+<tr><td>C1</td><td>22 µF 50 V electrolytic, up to 6.3 mm wide</td><td>U1's input. The datasheet recommends it where the 12 V is switched by a contact or plug. + to row 7, the striped side to row 6.</td></tr>
+<tr><td>C2</td><td>47 µF 25 V electrolytic, up to 6.3 mm wide</td><td>U1's output; optional (the datasheet needs none, and allows 600 µF in all, the CrowPanel's own included). + to column 26, the striped side to column 25.</td></tr>
 <tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's <b>UART_5V_IN</b> connector, J10, a <b>4-pin</b> XH2.54. On the V1.1 schematic, pin 3 is +5V_IN, pin 4 is GND, and pins 1 and 2 are a UART (TXD3, RXD3): use a 4-way XH housing with wires in positions 3 and 4 only, and find pin 1 by the board's marking before crimping. 22 AWG, the largest XH takes, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
 </tbody></table>
-<p>All of these except U1 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1 and J3.</p>
+<p>All of these except U1, C1, C2 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1, C1, C2 and J3.</p>
 
 <h2>Checks at 3.3 V logic</h2>
 <ul>
@@ -112,14 +115,14 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <li><b>Q1's drive doesn't depend on the logic level.</b> It is set by +12 V through R1, about 1.1 mA, just as in Rev 6A.</li>
 <li><b>Idle and boot are safe.</b> R13, R11 and R10 hold everything off, so Green isn't driven. When the UART is idle, its inverted TX output is low, so Green stays low.</li>
 <li><b>Timing:</b> each edge is delayed by under 5 µs, which is less than 3 % of a 208 µs bit.</li>
-<li><b>Power:</b> the CrowPanel's budget is about 7 W (PLAN.md, about 1.4 A at 5 V at its peak). At over 90 % efficiency U1 takes about 0.6 A from the 12 V supply and loses well under 1 W, so it needs no heatsink. The 0.6 A comes in on J1's +12 V and Black terminals, and the row 3 ground and row 8 +12 V runs carry it: make those two runs, and the 5 V run to J3, in 22 AWG or heavier.</li>
+<li><b>Power:</b> the CrowPanel's budget is about 7 W (PLAN.md, about 1.4 A at 5 V at its peak). U1 is rated 2 A. At about 94 % efficiency it takes about 0.6 A from the 12 V supply and loses about half a watt, so it needs no heatsink. The 0.6 A comes in on J1's +12 V and Black terminals: make the row 3 ground and row 8 +12 V runs, and the 5 V and ground runs to J3, in 22 AWG or heavier. The datasheet suggests a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't have one.</li>
 </ul>
 
 <h2>Bring-up</h2>
 <ol>
-<li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4 and columns 14/15 have runs 0.1 in apart.</li>
+<li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4, columns 14/15 and columns 24/25/26 have runs 0.1 in apart.</li>
 <li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V.</li>
-<li>Connect +12 V and Black only, with nothing on J3. J3 should read 5.0 V (±4 %). Only then connect J3 to the CrowPanel's J10 (pins 3 and 4), with its power switch SW1 on. USB-C can stay plugged in for logs: on the V1.1 schematic each 5 V input (J10 pin 3 and both USB-C ports) reaches the board through its own DSS34 Schottky diode, so neither can feed the other, and whichever is higher supplies the board. Those diodes drop about 0.4 V, so the board's own 5 V rail runs near 4.6 V; that is normal.</li>
+<li>Connect +12 V and Black only, with nothing on J3. First check the polarity at J1 with a meter: reversed, it can destroy U1. J3 should read 5.0 V (4.9–5.1 V). Only then connect J3 to the CrowPanel's J10 (pins 3 and 4), with its power switch SW1 on. USB-C can stay plugged in for logs: on the V1.1 schematic each 5 V input (J10 pin 3 and both USB-C ports) reaches the board through its own DSS34 Schottky diode, so neither can feed the other, and whichever is higher supplies the board. Those diodes drop about 0.4 V, so the board's own 5 V rail runs near 4.6 V; that is normal.</li>
 <li>Still on +12 V and Black only: 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
 <li>Set <code>invert_rx: false</code> and keep <code>transmit: false</code>. Connect Yellow and confirm F7 frames decode.</li>
 <li>Scope Green while the board transmits, and power-cycle the CrowPanel on the bus to confirm it doesn't put junk on the bus at boot.</li>
