@@ -21,7 +21,8 @@ static constexpr uint8_t MAX_TRIES = 3;
 static constexpr uint32_t EVENT_CHECK_MS = 60000;
 
 static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C, SUB_ARM = 0x03;
-static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B;
+static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B, SUB_HOME = 0x0D,
+                         SUB_SELECT = 0x0E;
 
 bool AuiClient::start_code_check(const char *code) {
   if (this->code_waiting_ || this->step_ == Step::CODE_CHECK)
@@ -183,6 +184,12 @@ void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
       memset(this->code_, 0, sizeof(this->code_));
       this->code_waiting_ = false;
       break;
+    case Step::HOME:
+      encode(out, this->seq_, CMD_LOG, SUB_HOME, "CC");
+      break;
+    case Step::SELECT:
+      encode(out, this->seq_, CMD_LOG, SUB_SELECT, std::string("EC=") + this->home_);
+      break;
     case Step::COMMAND:
       out = {0x00, this->seq_, CMD_ZONES, SUB_ARM};
       out.insert(out.end(), this->command_.begin(), this->command_.end());
@@ -230,12 +237,25 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
       this->finish_events_();
       this->next_event_check_ms_ = now + EVENT_CHECK_MS;
     }
+    if (lost == Step::HOME || lost == Step::SELECT) {
+      this->home_ = 0;
+      this->sign_on_result_ = "no answer";
+    }
     if (lost == Step::ZONE_COUNT)
       this->need_zones_ = false;  // try again when the counter is next read
     return false;
   }
   this->tries_ = 0;
-  // Commands and code checks go first: someone is waiting at the screen.
+  if (this->need_sign_on_) {
+    this->need_sign_on_ = false;
+    this->request_(Step::HOME, now, out);
+    return true;
+  }
+  if (this->home_ != 0) {
+    this->request_(Step::SELECT, now, out);
+    return true;
+  }
+  // Commands and code checks go next: someone is waiting at the screen.
   if (!this->command_.empty()) {
     this->request_(Step::COMMAND, now, out);
     return true;
@@ -371,6 +391,18 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
     }
     case Step::CODE_CHECK:
       this->code_result_ = code_reply(data);
+      break;
+    case Step::HOME:
+      if (data.size() == 1 && data[0] >= '1' && data[0] <= '8') {
+        this->home_ = data[0];
+      } else {
+        this->sign_on_result_ = "no home partition given";
+      }
+      break;
+    case Step::SELECT:
+      this->sign_on_result_ =
+          data.empty() ? std::string("partition ") + this->home_ + " selected" : std::string("not accepted");
+      this->home_ = 0;
       break;
     case Step::COMMAND:
       // 01 00 01 is the reply to both commands when they worked (Dec 2026 capture).

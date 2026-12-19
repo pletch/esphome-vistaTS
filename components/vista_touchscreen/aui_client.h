@@ -51,7 +51,19 @@ class AuiClient {
   static constexpr size_t MAX_EVENTS = 40;
 
   explicit AuiClient(uint8_t address = 0) : address_(address) {}
-  void set_address(uint8_t address) { this->address_ = address; }
+  void set_address(uint8_t address) {
+    this->address_ = address;
+    this->sign_on();
+  }
+  // Ask for this address's home partition and select it, as a 6270 does whenever it starts and when
+  // programming ends (k 0D, then k 0E EC=<partition>). Sent before anything else.
+  void sign_on() { this->need_sign_on_ = true; }
+  // How it went, once: empty until known.
+  std::string take_sign_on_result() {
+    std::string r;
+    r.swap(this->sign_on_result_);
+    return r;
+  }
   // A request is waiting for its answer, or a code check is about to go.
   bool busy() const { return this->step_ != Step::NONE || this->code_waiting_ || !this->command_.empty(); }
   void set_partitions(const std::vector<uint8_t> &p) { this->partitions_ = p; }
@@ -101,13 +113,16 @@ class AuiClient {
   static bool parse_event(const std::string &data, AuiEvent &e);
 
  protected:
-  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND };
+  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND, HOME, SELECT };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
   void answer_(const std::string &data, uint32_t now_ms);
   void finish_events_();
 
   uint8_t address_;
+  bool need_sign_on_{true};
+  char home_{0};  // the partition the panel gave, while it is being selected
+  std::string sign_on_result_;
   bool code_waiting_{false};
   char code_[4]{};
   AuiCodeResult code_result_{AuiCodeResult::NONE};

@@ -144,6 +144,8 @@ void VistaTouchscreen::loop() {
       continue;
     const std::string before1 = model_.lcd_line1, before2 = model_.lcd_line2;
     decoder_.on_f7(f, now);
+    if (program_mode_ && !f.program_mode)
+      aui_.sign_on();
     program_mode_ = f.program_mode;
     if (walk_asked_ms_ != 0 && now - walk_asked_ms_ < 10000 && f.line1.find("0=Walk") != std::string::npos) {
       walk_asked_ms_ = 0;
@@ -180,6 +182,7 @@ void VistaTouchscreen::loop() {
     last_connected_ = now_connected;
     if (now_connected) {
       ESP_LOGI(TAG, "Panel data received");
+      aui_.sign_on();  // the panel may have restarted
     } else {
       ESP_LOGW(TAG, "No panel data for 30 s: is the bus connected?");
     }
@@ -509,6 +512,9 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
     std::fill(req.begin(), req.end(), 0);  // a code check carries a code
   }
 
+  const std::string signed_on = aui_.take_sign_on_result();
+  if (!signed_on.empty())
+    ESP_LOGI(TAG, "Sign-on at address %u: %s", address_, signed_on.c_str());
   const std::string result = aui_.take_command_result();
   if (!result.empty()) {
     ESP_LOGI(TAG, "Arm/disarm command: %s", result.c_str());

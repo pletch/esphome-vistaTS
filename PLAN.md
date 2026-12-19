@@ -430,6 +430,10 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
     and what a user code's reply looks like (the master reply's shape with other values counts as user;
     `???`, an `FD` error and anything else as refused). 18 Dec 2026, address 2: disarm and the code
     check, the two messages with a code in them, both got `FD "100"`; Arm Stay, with none, worked.
+  - **Sign-on (18 Dec 2026):** when it starts, and when programming ends, a 6270 asks for its home
+    partition (`k 0D CC`, reply "1") and selects it (`k 0E EC=1`, empty reply). Until this screen did the
+    same, the panel left address 2 out of the F7 address mask (`60 00 31 10`); right after, it was in
+    (`64 00 31 10`). Sent at start, after lost contact and when programming ends.
     The event log needs no code here.
   - Fire alarm screen: a **Silence** button in the middle, only while a fire alarm sounds, sends key
     `1` with no code, as the 6270's does; the pad then says "Enter code to clear".

@@ -68,6 +68,15 @@ struct Rig {
   AuiClient c{5};
   uint32_t now{10000};
   std::vector<uint8_t> req;
+  // Signs on first, as a 6270 does when it starts, unless told not to.
+  explicit Rig(bool sign_on = true) {
+    if (!sign_on)
+      return;
+    next();
+    reply("F2 09 20 00 00 00 00 55 FE 31 61");
+    next();
+    reply("F2 08 20 00 00 00 00 56 FE 92");
+  }
   // Steps the clock until a request goes out; returns its query text.
   std::string next() {
     for (int i = 0; i < 2000; i++) {
@@ -111,7 +120,7 @@ static void t_requests_encoded_like_a_6270() {
   Rig r;
   r.next();
   // Same bytes as a 6270's "k EC=3;Cl" apart from the rolling second byte.
-  auto want = hex("00 68 6B 0B 45 43 F5 33 FB 43 6C");
+  auto want = hex("00 6A 6B 0B 45 43 F5 33 FB 43 6C");  // third, after the sign-on's two
   CHECK(r.req == want);
 }
 
@@ -211,6 +220,29 @@ static void t_code_check() {
   CHECK(AuiClient::code_reply(std::string("002\0"
                                           "2\0",
                                           6)) == AuiCodeResult::USER);
+}
+
+static void t_sign_on() {
+  Rig r(false);
+  r.c.start_arm_stay();  // waits for the sign-on
+  r.next();
+  // Byte for byte as a 6270 sends them at start, apart from the rolling second byte.
+  auto want = hex("6B 0D 43 43");
+  CHECK(r.req.size() == want.size() + 2 && std::equal(want.begin(), want.end(), r.req.begin() + 2));
+  r.reply("F2 09 20 00 00 00 00 55 FE 31 61");
+  r.next();
+  want = hex("6B 0E 45 43 F5 31");
+  CHECK(r.req.size() == want.size() + 2 && std::equal(want.begin(), want.end(), r.req.begin() + 2));
+  r.reply("F2 08 20 00 00 00 00 56 FE 92");
+  CHECK(r.c.take_sign_on_result() == "partition 1 selected");
+  r.next();
+  CHECK(r.req[2] == 0x62 && r.req[3] == 0x03);
+  // An error instead of a partition: nothing is selected, and the rest carries on.
+  Rig e(false);
+  e.next();
+  e.reply("F2 09 20 00 00 00 00 52 FD 32 64");
+  CHECK(e.next() == "EC=3;Cl");
+  CHECK(e.c.take_sign_on_result() == "no home partition given");
 }
 
 static void t_commands() {
@@ -315,6 +347,7 @@ int main(int argc, char **argv) {
       {"cache and timeouts", t_cache_and_timeouts},
       {"event text", t_event_text},
       {"code check", t_code_check},
+      {"sign-on", t_sign_on},
       {"commands", t_commands},
   };
   for (auto &t : tests) {
