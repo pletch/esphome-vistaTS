@@ -359,10 +359,9 @@ bool VistaTouchscreen::send_(const char *code, const char *keys, bool hide) {
 
 void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool instant, const char *code) {
   using vista_ts_ui::ArmMode;
-  // Stay goes as the 6270's Security screen sends it: without a code, so one typed here isn't
-  // checked. This panel ignored code + 3 at address 2 (Dec 2026). The other modes haven't been
-  // captured and still go as keys.
-  if (partition == 1 && mode == ArmMode::STAY && !instant && !program_mode_) {
+  // Stay without a code goes as the 6270's Security screen sends it. With one it goes as keys, code + 3,
+  // so the panel checks the code: that command has no place for it.
+  if (partition == 1 && mode == ArmMode::STAY && !instant && code == nullptr && !program_mode_) {
     if (can_send_()) {
       aui_.start_arm_stay();
       ESP_LOGI(TAG, "Arm stay command queued");

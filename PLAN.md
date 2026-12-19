@@ -434,6 +434,8 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
     partition (`k 0D CC`, reply "1") and selects it (`k 0E EC=1`, empty reply). Until this screen did the
     same, the panel left address 2 out of the F7 address mask (`60 00 31 10`); right after, it was in
     (`64 00 31 10`). Sent at start, after lost contact and when programming ends.
+    With it, disarm, the code check (user code) and keys (code + 9, chime) all work at address 2. Arm Stay
+    with a typed code goes as keys, code + 3, so the panel checks it; without one, as the 6270's command.
     The event log needs no code here.
   - Fire alarm screen: a **Silence** button in the middle, only while a fire alarm sounds, sends key
     `1` with no code, as the 6270's does; the pad then says "Enter code to clear".
