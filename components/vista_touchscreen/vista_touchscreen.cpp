@@ -382,13 +382,40 @@ void VistaTouchscreen::arm(uint8_t partition, vista_ts_ui::ArmMode mode, bool in
     send_(nullptr, quick.c_str());
     return;
   }
-  if (send_(code, keys)) {
-    arm_asked_ms_ = millis();
-    arm_asked_part_ = partition;
+  // The panel says nothing to a wrong code sent as keys, so it is asked to check the code first (as a
+  // 6270 does for its setup menu); then the keys go, and its event log shows who armed.
+  if (arm_checking_ || !can_send_())
+    return;
+  for (int i = 0; i < 4; i++) {
+    if (code[i] < '0' || code[i] > '9') {
+      ESP_LOGW(TAG, "Not sent: the code must be 4 digits");
+      return;
+    }
   }
+  arm_checking_ = true;
+  memcpy(arm_code_, code, 4);
+  arm_keys_ = keys;
+  arm_asked_part_ = partition;
+  check_code(partition, code, [this](vista_ts_ui::CodeCheck r) { arm_checked_(r); });
+}
+
+void VistaTouchscreen::arm_checked_(vista_ts_ui::CodeCheck r) {
+  if (!arm_checking_)
+    return;  // disarmed meanwhile
+  arm_checking_ = false;
+  if (r == vista_ts_ui::CodeCheck::REFUSED) {
+    model_.code_refusals++;
+    model_.version++;
+  } else if (send_(arm_code_, arm_keys_)) {
+    // Without an answer the keys go too: the panel checks the code again itself.
+    arm_asked_ms_ = millis();
+  }
+  memset(arm_code_, 0, sizeof(arm_code_));
 }
 
 void VistaTouchscreen::disarm(uint8_t partition, const char *code) {
+  arm_checking_ = false;  // an arm still waiting for its code check is dropped
+  memset(arm_code_, 0, sizeof(arm_code_));
   if (partition == 1 && code != nullptr && !program_mode_) {
     if (can_send_() && aui_.start_disarm(code)) {
       ESP_LOGI(TAG, "Disarm command queued");
@@ -526,8 +553,8 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
       model_.version++;
     }
   }
-  // The panel arms within 2 s of a good code (Dec 2026) and shows nothing for a wrong one. Still
-  // disarmed and ready after 4 s: refused. Not ready is shown as such already.
+  // The panel arms within 2 s of code + key (Dec 2026) and shows nothing when it won't. Still disarmed
+  // and ready after 4 s: the screen says so. Not ready is shown as such already.
   if (arm_asked_ms_ != 0) {
     const auto *p = model_.partition(arm_asked_part_);
     if (p == nullptr || p->state != vista_ts_ui::PartitionState::DISARMED || !bus_.connected()) {
@@ -535,8 +562,8 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
     } else if (now - arm_asked_ms_ > 4000) {
       arm_asked_ms_ = 0;
       if (p->ready) {
-        ESP_LOGI(TAG, "Not armed 4 s after a code: taken as refused");
-        model_.code_refusals++;
+        ESP_LOGW(TAG, "Not armed 4 s after code + arm key");
+        model_.arm_failures++;
         model_.version++;
       }
     }

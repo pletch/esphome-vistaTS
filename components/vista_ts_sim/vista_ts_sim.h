@@ -34,6 +34,11 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
       e.no_response = e.id == id;
     this->ha_version_++;
   }
+  // As if the panel had been told to arm and hadn't.
+  void fail_arm() {
+    this->model_.arm_failures++;
+    this->model_.version++;
+  }
   void set_initial_scenario(const std::string &s) { this->initial_scenario_ = s; }
   void set_demo(bool v) { this->model_.demo = v; }
   // Sunday, December 13, 9:41 PM, always: for repeatable screenshots.

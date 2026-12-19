@@ -258,7 +258,9 @@ class VistaTsUi : public Component {
   void start_pad_(PadAction action);
   void finish_pad_(const char *code);
   void cancel_pad_();
-  void show_refused_();  // the panel refused a code
+  void show_refused_();      // the panel refused a code
+  void show_arm_failed_();  // the panel was told to arm and didn't
+  void show_notice_(const std::string &title, const std::string &body);
   void select_partition_(uint8_t number);
   void open_emergency_(bool open);
   // A code pad over the page for one-off actions (code checks, other partitions, clear troubles).
@@ -331,6 +333,7 @@ class VistaTsUi : public Component {
   uint8_t gate_refusals_{0};
   uint32_t gate_locked_until_{0};
   uint32_t seen_refusals_{0};
+  uint32_t seen_arm_failures_{0};
   std::function<void(const char *)> opad_done_;
   bool opad_open_{false};
   bool ever_connected_{false};

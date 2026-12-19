@@ -476,6 +476,11 @@ void VistaTsUi::loop() {
     this->show_refused_();
     this->dirty_();
   }
+  if (m.arm_failures != this->seen_arm_failures_) {
+    this->seen_arm_failures_ = m.arm_failures;
+    this->show_arm_failed_();
+    this->dirty_();
+  }
   if (this->ha_ != nullptr &&
       (this->ha_->ha_version() != this->ha_version_seen_ || this->ha_->ha_connected() != this->ha_seen_up_)) {
     this->ha_version_seen_ = this->ha_->ha_version();
@@ -1202,10 +1207,19 @@ void VistaTsUi::show_refused_() {
     this->sec_pad_.set_title("Code not accepted. Try again");
     return;
   }
+  this->show_notice_("Code not accepted", "Nothing was changed. To try again, start over and enter your code.");
+}
+
+void VistaTsUi::show_arm_failed_() {
+  if (!this->alarm_active_())
+    this->show_notice_("The panel didn't arm", "It didn't say why. Check the zones and your code, then try again.");
+}
+
+void VistaTsUi::show_notice_(const std::string &title, const std::string &body) {
   if (this->entry_active_() || !this->scene_pending_.empty() || this->opad_open_)
     return;
-  set_text(this->locked_.title, "Code not accepted");
-  set_text(this->locked_.body, "Nothing was changed. To try again, start over and enter your code.");
+  set_text(this->locked_.title, title);
+  set_text(this->locked_.body, body);
   this->refused_open_ = true;
   this->refused_at_ = millis();
   show(this->locked_.layer, true);

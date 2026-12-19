@@ -118,6 +118,8 @@ struct AlarmModel {
   BusStats bus;
   // Bumped whenever the panel refuses a code (wrong code), so the pad can say so.
   uint32_t code_refusals{0};
+  // Bumped when the panel was told to arm and didn't.
+  uint32_t arm_failures{0};
 
   // Bumped by the backend on every change; the UI redraws when it moves.
   uint32_t version{0};

@@ -275,4 +275,8 @@ script:
       - delay: 32s
       - script.execute: { id: snap, name: "59-security-pad-timed-out" }
       - script.wait: snap
+      # The panel took the code but didn't arm.
+      - lambda: id(sim).fail_arm();
+      - script.execute: { id: snap, name: "61-security-did-not-arm" }
+      - script.wait: snap
       - lambda: exit(0);
