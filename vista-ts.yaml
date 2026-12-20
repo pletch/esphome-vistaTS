@@ -97,7 +97,7 @@ vista_touchscreen:
   rx_pin: 49  # yellow wire, through the interface circuit
   # true for the 33k/10k divider; false for the BJT level shifter
   # (hardware/level-shifter), whose Q4 inverts Yellow.
-  invert_rx: true
+  invert_rx: false
   uart_num: 1
   # Development address; must be enabled in *189 before anything is sent
   # (Phase 3).  Listening needs no address.  Tools > Panel address on the
