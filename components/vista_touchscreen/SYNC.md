@@ -16,9 +16,9 @@ Previously `500392a` and `3a14779`.
 
 | File | Local changes |
 |---|---|
-| `vista_bus.h` / `vista_bus.cpp` | none |
+| `vista_bus.h` / `vista_bus.cpp` | `vista_bus.h`: `SendStats`, counters filled by `dispatch_f6()` (`// vistaTS:`). Not needed in vistaECP-idf. |
 | `ecp_protocol.h` | none |
-| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
+| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
 | `protocol_base.h` | none |
 | `ecp_prot_vista20P.h` | `check_send_q_impl()`: only keys merge with keys, never an AUI query with keys or another query (`// vistaTS:`). Safe for vistaECP-idf too, and needed there if it sends keys from its AUI address; not applied there. |
 | `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |

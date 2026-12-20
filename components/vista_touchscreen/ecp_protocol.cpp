@@ -482,7 +482,12 @@ void VistaECP::dispatch_f6(const SendPacket &pkt_to_send) {
   {
     // The panel has granted us a transmit window — send the payload now.
     data[rx_bytes] = 0;
-    this->keypad_write(vistabus_.uart_num, pkt_to_send);
+    // vistaTS: counters for the stray bytes (see VistaBus::SendStats).
+    auto &stats = vistabus_.send_stats;
+    const uint32_t events_before = uxQueueMessagesWaiting(vistabus_.uartevtQueue);
+    size_t bytes_before = 0;
+    uart_get_buffered_data_len(vistabus_.uart_num, &bytes_before);
+    const int sent = this->keypad_write(vistabus_.uart_num, pkt_to_send);
 
     // uart_write_bytes() returns once the frame is queued, not once it is on
     // the wire.  The panel cannot echo anything until our transmission has
@@ -499,6 +504,14 @@ void VistaECP::dispatch_f6(const SendPacket &pkt_to_send) {
     // about two events per byte sent, ahead of the echo).  The panel says nothing while a device
     // replies, so drop them all.  Queue first: a byte landing in between then leaves an event
     // with no data, which the loop below passes over, not a byte with no event.
+    const uint32_t events_after = uxQueueMessagesWaiting(vistabus_.uartevtQueue);
+    size_t bytes_after = 0;
+    uart_get_buffered_data_len(vistabus_.uart_num, &bytes_after);
+    stats.sends++;
+    stats.bytes_sent += sent > 0 ? sent : 0;
+    stats.events_before += events_before;
+    stats.stray_events += events_after > events_before ? events_after - events_before : 0;
+    stats.stray_bytes += bytes_after > bytes_before ? bytes_after - bytes_before : 0;
     xQueueReset(vistabus_.uartevtQueue);
     uart_flush_input(vistabus_.uart_num);
 
@@ -524,6 +537,9 @@ void VistaECP::dispatch_f6(const SendPacket &pkt_to_send) {
                                                        pdMS_TO_TICKS(left_ms), vistabus_.uartevtQueue, sizeof(data));
       seen += rx_bytes;
     } while (rx_bytes && data[0] != pkt_to_send.sequence);
+    const bool echoed = rx_bytes && data[0] == pkt_to_send.sequence;
+    stats.late_bytes += echoed ? seen - 1 : seen;
+    stats.no_echo += echoed ? 0 : 1;
     rx_bytes = seen;  // none at all, or some with no echo among them: told apart below
     if (rx_bytes) {
       if (data[0] == pkt_to_send.sequence) {

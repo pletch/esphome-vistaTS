@@ -723,6 +723,15 @@ void VistaTouchscreen::log_summary_() {
            K_SUMMARY_INTERVAL_MS / 1000, n_f7_.exchange(0), n_f2_.exchange(0), n_f6_.exchange(0),
            n_f6_ours_.exchange(0), n_f8_.exchange(0), n_f9_.exchange(0), n_fa_fb_.exchange(0), n_chksum_.exchange(0),
            n_other_.exchange(0));
+  auto &s = bus_.send_stats;
+  const uint32_t sends = s.sends.exchange(0);
+  if (sends != 0) {
+    ESP_LOGD(TAG,
+             "Sends %" PRIu32 " (%" PRIu32 " bytes), no echo %" PRIu32 "; stray on Yellow: %" PRIu32 " events, %" PRIu32
+             " bytes during, %" PRIu32 " bytes after; %" PRIu32 " events queued before",
+             sends, s.bytes_sent.exchange(0), s.no_echo.exchange(0), s.stray_events.exchange(0),
+             s.stray_bytes.exchange(0), s.late_bytes.exchange(0), s.events_before.exchange(0));
+  }
 }
 
 }  // namespace esphome::vista_touchscreen

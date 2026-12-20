@@ -707,6 +707,12 @@ goes offline cleanly when the hub reboots or the router is down.
 
 Tim finds this concerning; the cause is not known. `dispatch_f6()` works around it and doesn't remove it.
 
+**Final BJT board (20 Dec 2026): none.** `dispatch_f6()` now counts them (`SendStats`, logged with the 30 s
+summary). 46 sends, 1119 bytes: 0 stray events or bytes during the sends, 0 bytes between the send and the
+echo, and the panel echoed every send. The temporary board gave about two events per byte. So they came with
+the temporary board or its wiring; which part of it was never isolated. One event is already queued before
+each send, so it isn't caused by sending. The software fix and the counter stay in.
+
 **Seen (18 Dec 2026, temporary non-isolated 4N35 board, 33k/10k divider on IO49, 180 ohm and 4N35 on
 IO50, USB power):** while the screen drives Green, IO49 picks up about two events per byte sent, read as
 stray 00, 80, FE or C0 bytes. The last one ends up to 2 ms after the send; the panel's echo follows at

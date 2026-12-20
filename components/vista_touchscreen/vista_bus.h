@@ -84,6 +84,19 @@ class VistaBus {
   gpio_int_type_t rx_bus_rising_edge() const { return invert_rx_ ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE; }
   gpio_int_type_t rx_bus_falling_edge() const { return invert_rx_ ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE; }
 
+  // vistaTS: what arrives on Yellow while we drive Green (PLAN.md 5a).  Counts only, never the
+  // bytes.  Written by rx_tx_task in dispatch_f6(), read and cleared by the owner's summary.
+  struct SendStats {
+    std::atomic<uint32_t> sends{0};
+    std::atomic<uint32_t> bytes_sent{0};
+    std::atomic<uint32_t> events_before{0};  // already queued before the send: not caused by it
+    std::atomic<uint32_t> stray_events{0};   // UART events (bytes and breaks) during the send
+    std::atomic<uint32_t> stray_bytes{0};    // bytes during the send
+    std::atomic<uint32_t> late_bytes{0};     // bytes after the send, ahead of the echo
+    std::atomic<uint32_t> no_echo{0};        // sends the panel didn't echo
+  };
+  SendStats send_stats;
+
   // Signal both tasks to shut down and wait for them to exit before deleting
   // the UART drivers.  Returns true when the shutdown is complete.
   bool stop();
