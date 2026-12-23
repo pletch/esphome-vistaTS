@@ -37,16 +37,93 @@ inline const char *arm_mode_name(ArmMode mode) {
   }
 }
 
+// The panel's zone type codes (Vista *56), by name, short enough for a zone tile; nullptr for 0 and
+// codes not in the table.
+// The numbering skips values. The list matches the Tuxedo Touch's own table (heidrickla/
+// tuxedo-touch-firmware, docs/TUXEDO-ZONE-PROGRAMMING.md); the wording is ours.
+inline const char *zone_type_name(uint8_t code) {
+  switch (code) {
+    case 1:
+      return "Entry/exit 1";
+    case 2:
+      return "Entry/exit 2";
+    case 3:
+      return "Perimeter";
+    case 4:
+      return "Interior";
+    case 5:
+      return "Day/night";
+    case 6:
+      return "24-hr silent";
+    case 7:
+      return "24-hr audible";
+    case 8:
+      return "24-hr aux";
+    case 9:
+      return "Fire";
+    case 10:
+      return "Int. w/ delay";
+    case 12:
+      return "Monitor";
+    case 14:
+      return "CO";
+    case 15:
+      return "Medical";
+    case 16:
+      return "Fire, verified";
+    case 19:
+      return "24-hr trouble";
+    case 20:
+      return "Arm stay";
+    case 21:
+      return "Arm away";
+    case 22:
+      return "Disarm";
+    case 23:
+      return "No response";
+    case 24:
+      return "Silent burg.";
+    case 31:
+      return "Chime only";
+    case 77:
+      return "Keyswitch";
+    case 81:
+      return "AAV monitor";
+    default:
+      return nullptr;
+  }
+}
+
 struct Zone {
   uint16_t number{0};
   uint8_t partition{1};
   std::string name;
-  ZoneType type{ZoneType::OTHER};
+  ZoneType type{ZoneType::OTHER};  // what the icon shows
+  uint8_t panel_type{0};           // the panel's zone type code (above); 0 until the zone table says
   ZoneState state{ZoneState::CLOSED};
   std::string trouble;  // text for ZoneState::TROUBLE, e.g. "Low battery"
 
-  // Fire and CO zones are 24-hour zones: the panel never lets them be bypassed.
-  bool bypassable() const { return this->type != ZoneType::SMOKE && this->type != ZoneType::CO; }
+  bool fire_or_co() const {
+    if (this->panel_type != 0)
+      return this->panel_type == 9 || this->panel_type == 16 || this->panel_type == 14;
+    return this->type == ZoneType::SMOKE || this->type == ZoneType::CO;
+  }
+  // Armed all the time, other than fire and CO: panic, auxiliary, medical and trouble zones.
+  bool twenty_four_hour() const {
+    switch (this->panel_type) {
+      case 6:
+      case 7:
+      case 8:
+      case 15:
+      case 19:
+        return true;
+      default:
+        return false;
+    }
+  }
+  // The panel never lets fire and CO zones be bypassed. Its own type decides once the zone table
+  // has been read; until then the icon does.
+  bool bypassable() const { return !this->fire_or_co(); }
 };
 
 struct Partition {
@@ -112,6 +189,7 @@ struct AlarmModel {
   bool ha_connected{false};
   std::string clock;  // "5:47 PM", from the panel
   uint8_t month{1}, day{1};
+  int8_t hour{-1};   // 0-23 with the clock above; -1 until it is known
   std::string date;  // "Sunday, December 13"
 
   std::vector<Event> events;  // newest first
@@ -155,8 +233,9 @@ class AlarmBackend {
   // backend can only bypass every faulted zone at once; it says so here and the UI adapts.
   virtual void bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) = 0;
   virtual bool can_bypass_individually() const = 0;
-  // One key from the Console keypad: '0'-'9', '*', '#', 'A'-'D'.
-  virtual void console_key(uint8_t partition, char key) = 0;
+  // One key from the Console keypad: '0'-'9', '*', '#', 'A'-'D'. False when it wasn't sent (the
+  // send queue was full, or nothing can be sent): the key flashes so a lost keystroke shows.
+  virtual bool console_key(uint8_t partition, char key) = 0;
   virtual void panic(uint8_t partition, PanicType type) = 0;
   // Whether this panel has the key for a panic type; the Emergency sheet greys out the others.
   virtual bool can_panic(PanicType type) const { return true; }

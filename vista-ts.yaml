@@ -3,7 +3,7 @@
 #
 # Phase 0/1: display, touch and backlight, plus the bus component listening only.
 # The screens run on a simulated panel ("Demo" in the header) until Phase 2 gives
-# vista_touchscreen the backend role.  Audio and the LEDs come later (PLAN.md).
+# vista_touchscreen the backend role.
 #
 # The alarm functions must keep working with Home Assistant or Wi-Fi down.
 # ESPHome's defaults reboot the device after 15 minutes without either
@@ -119,15 +119,18 @@ vista_touchscreen:
     - partition: 1
       keypad_address: 16
   # The panel's *34 exit and *35 entry delays, for the countdowns.
-  exit_delay: 60s
+  exit_delay: 45s
   entry_delay: 30s
-  # Zone names and types; zones not listed are named from the panel's display.
+  # Zones come from the panel's zone table. List a zone here only to override
+  # its name or type (door, window, motion...), or to name zones when transmit
+  # is off and the table can't be read.
   # zones:
   #   - {zone: 3, name: Back door, type: door}
 
-# The header clock until the panel's own clock is read over the AUI (Phase 5).
-# SNTP needs only Wi-Fi, not Home Assistant; with no network the clock stays blank
-# and nothing else is affected.
+# The header clock shows the panel's own clock, read over the AUI every 2 minutes.
+# SNTP is only the fallback until the first reading, or with transmit off. It needs
+# only Wi-Fi, not Home Assistant; with no network and no panel reading the clock
+# stays blank and nothing else is affected.
 time:
   - platform: sntp
     id: sntp_time
@@ -197,6 +200,13 @@ output:
     # Power budget (PLAN.md): cap the backlight at about 70% so the board stays
     # within what the 12 V supply should carry for it.
     max_power: 0.7
+  # Status LED on J7 (vista_ts_ui status_led).
+  - platform: gpio
+    id: led_green
+    pin: GPIO2
+  - platform: gpio
+    id: led_red
+    pin: GPIO3
 
 light:
   - platform: monochromatic
@@ -235,6 +245,10 @@ vista_ts_ui:
   speaker: board_speaker
   voice: ui/voice
   amplifier: amp_enable
+  # Red/green status LED on J7, common cathode: each color through its resistor, the middle lead to GND.
+  status_led:
+    green: led_green
+    red: led_red
   backend: vista_ts
   ha_backend: ha_tiles
   # Only what is listed here is shown (see sim/common.yaml for a full example).

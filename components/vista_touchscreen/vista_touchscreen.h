@@ -63,7 +63,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void disarm(uint8_t partition, const char *code) override;
   void bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) override;
   bool can_bypass_individually() const override { return true; }
-  void console_key(uint8_t partition, char key) override;
+  bool console_key(uint8_t partition, char key) override;
   void panic(uint8_t partition, vista_ts_ui::PanicType type) override;
   bool can_panic(vista_ts_ui::PanicType type) const override { return panic_keys_[static_cast<int>(type)] != 0; }
   void chime(uint8_t partition, const char *code) override;
@@ -148,6 +148,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint8_t sequence_{0};
   uint32_t last_hit_star_ms_{0};
   uint32_t last_clock_ms_{0};
+  bool clock_logged_{false};  // the panel clock's first reading, logged once
 
   AuiClient aui_;
   uint32_t aui_zones_seen_{0};

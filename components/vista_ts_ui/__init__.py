@@ -10,7 +10,7 @@ import os
 import wave
 
 import esphome.codegen as cg
-from esphome.components import font, light, speaker, switch
+from esphome.components import font, light, output, speaker, switch
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
 from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
@@ -31,6 +31,9 @@ CONF_BACKLIGHT = "backlight"
 CONF_SPEAKER = "speaker"
 CONF_AMPLIFIER = "amplifier"
 CONF_VOICE = "voice"
+CONF_STATUS_LED = "status_led"
+CONF_GREEN = "green"
+CONF_RED = "red"
 # The phrases, in the order of Annunciator::Phrase (and tools/make_voice.py PHRASES).
 VOICE_CLIPS = 16
 CONF_HOME_ASSISTANT = "home_assistant"
@@ -218,6 +221,14 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_SPEAKER): cv.use_id(speaker.Speaker),
             # The amplifier's enable switch: on only while a sound plays, so it doesn't hum.
             cv.Optional(CONF_AMPLIFIER): cv.use_id(switch.Switch),
+            # A red/green status LED, as the 6270's lights: green ready to arm, red armed, off when
+            # not ready. Two binary outputs, on = lit.
+            cv.Optional(CONF_STATUS_LED): cv.Schema(
+                {
+                    cv.Required(CONF_GREEN): cv.use_id(output.BinaryOutput),
+                    cv.Required(CONF_RED): cv.use_id(output.BinaryOutput),
+                }
+            ),
             # A folder of spoken phrases made by tools/make_voice.py (01-....wav to 16-....wav),
             # relative to this YAML file; stored in flash. Without it the screen doesn't speak.
             cv.Optional(CONF_VOICE): cv.string,
@@ -294,6 +305,9 @@ async def to_code(config):
         cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
     if CONF_AMPLIFIER in config:
         cg.add(var.set_amplifier(await cg.get_variable(config[CONF_AMPLIFIER])))
+    if CONF_STATUS_LED in config:
+        led = config[CONF_STATUS_LED]
+        cg.add(var.set_status_led(await cg.get_variable(led[CONF_GREEN]), await cg.get_variable(led[CONF_RED])))
     if CONF_VOICE in config:
         for i, data in enumerate(_voice_clips(config[CONF_VOICE])):
             arr = cg.progmem_array(cg.unique_global_id(f"vista_voice_{i + 1:02d}", cg.uint8), [HexInt(b) for b in data])

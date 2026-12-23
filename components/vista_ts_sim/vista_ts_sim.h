@@ -61,7 +61,7 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
   void disarm(uint8_t partition, const char *code) override;
   void bypass(uint8_t partition, const std::vector<uint16_t> &zones, const char *code) override;
   bool can_bypass_individually() const override { return this->bypass_individually_; }
-  void console_key(uint8_t partition, char key) override;
+  bool console_key(uint8_t partition, char key) override;
   void panic(uint8_t partition, PanicType type) override;
   void check_code(uint8_t partition, const char *code, std::function<void(CodeCheck)> done) override;
   void chime(uint8_t partition, const char *code) override;

@@ -26,10 +26,14 @@
 #ifdef USE_LIGHT
 #include "esphome/components/light/light_state.h"
 #endif
+#ifdef USE_OUTPUT
+#include "esphome/components/output/binary_output.h"
+#endif
 
 #include "alarm_model.h"
 #include "annunciator.h"
 #include "ha_model.h"
+#include "status_led.h"
 
 namespace esphome {
 namespace vista_ts_ui {
@@ -164,6 +168,13 @@ class VistaTsUi : public Component {
 #endif
 #ifdef USE_LIGHT
   void set_backlight(light::LightState *l) { this->backlight_ = l; }
+#endif
+#ifdef USE_OUTPUT
+  // The red/green status LED (status_led.h).
+  void set_status_led(output::BinaryOutput *green, output::BinaryOutput *red) {
+    this->led_green_ = green;
+    this->led_red_ = red;
+  }
 #endif
   void add_ha_entity(const std::string &id, const std::string &name, const std::string &area, uint8_t kind,
                      uint32_t icon, const std::string &note, int8_t arm);
@@ -310,7 +321,7 @@ class VistaTsUi : public Component {
   ArmMode pad_mode_{ArmMode::AWAY};
   bool pad_instant_{false};
   std::set<uint16_t> selected_;
-  uint8_t zone_filter_{0};  // 0 All, 1 Open, 2 Bypassed, 3 Trouble, 4 Fire & CO
+  uint8_t zone_filter_{0};  // 0 All, 1 Open, 2 Bypassed, 3 Trouble, 4 Fire & CO, 5 24-hour
   std::string console_sent_;
   uint32_t seen_version_{UINT32_MAX};
   bool dirty_flag_{true};
@@ -359,6 +370,11 @@ class VistaTsUi : public Component {
 #endif
 #ifdef USE_SWITCH
   switch_::Switch *amplifier_{nullptr};
+#endif
+#ifdef USE_OUTPUT
+  output::BinaryOutput *led_green_{nullptr}, *led_red_{nullptr};
+  StatusLed led_{};
+  bool led_set_{false};
 #endif
   int backlight_set_{-1};
 #ifdef USE_LIGHT
@@ -430,7 +446,7 @@ class VistaTsUi : public Component {
   CodePad sec_pad_;
   struct {
     lv_obj_t *page, *chips_box, *select_open, *armed_note, *scroll, *bar, *bar_text, *overlay;
-    std::array<lv_obj_t *, 5> chips;
+    std::array<lv_obj_t *, 6> chips;  // ZONE_CHIPS
   } zon_{};
   CodePad zone_pad_;
   struct {

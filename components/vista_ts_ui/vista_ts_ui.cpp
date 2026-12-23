@@ -235,6 +235,9 @@ static constexpr uint32_t SETTINGS_KEY = 0x76547303;   // "vTs" + layout 3 of Sc
 static constexpr uint32_t FAVORITES_KEY = 0x76547401;  // layout 1 of SavedFavorites
 static constexpr uint32_t PAD_TIMEOUT_MS = 30000;      // a code pad left open closes
 static constexpr uint32_t SAVE_AFTER_MS = 5000;        // a run of changes is written once
+// The Zones page filters, in the order of zone_filter_.
+static constexpr int ZONE_CHIPS = 6;
+static const char *const ZONE_CHIP_NAMES[ZONE_CHIPS] = {"All", "Open", "Bypassed", "Trouble", "Fire & CO", "24-hour"};
 
 // Favorites by entity id hash, in order. Ids no longer listed in the YAML are dropped on load.
 struct SavedFavorites {
@@ -455,6 +458,18 @@ void VistaTsUi::loop() {
     this->dirty_();
   }
   this->backlight_loop_(urgent);
+#ifdef USE_OUTPUT
+  // The status LED follows the home partition.
+  const StatusLed led = status_led(m, this->partition_names_.front().first);
+  if (!this->led_set_ || led != this->led_) {
+    this->led_ = led;
+    this->led_set_ = true;
+    if (this->led_green_ != nullptr)
+      this->led_green_->set_state(led.green);
+    if (this->led_red_ != nullptr)
+      this->led_red_->set_state(led.red);
+  }
+#endif
   // Clean screen countdown.
   if (this->clean_until_ != 0) {
     if (static_cast<int32_t>(now - this->clean_until_) >= 0) {
@@ -758,9 +773,7 @@ void VistaTsUi::refresh_footer_() {
       set_fg(lv_obj_get_child(f.tabs[i], c), fg);
   }
   const auto &m = this->backend_->model();
-  size_t troubles = (m.ac_power ? 0 : 1) + (m.comm_failure ? 1 : 0) + (m.low_battery ? 1 : 0);
-  for (auto *z : this->zones_in_partition_())
-    troubles += z->state == ZoneState::TROUBLE;
+  const size_t troubles = trouble_count(m, this->partition_);
   set_text(f.alerts,
            troubles == 0 ? "No alerts" : std::to_string(troubles) + (troubles == 1 ? " trouble" : " troubles"));
   set_fg(f.alerts, troubles == 0 ? C_MUTED : C_ORANGE_FG);
@@ -1241,11 +1254,10 @@ void VistaTsUi::build_zones_() {
   z.page = this->box(this->root_, 0, 0, W, H, C_BG);
   lv_obj_set_style_bg_opa(z.page, LV_OPA_TRANSP, 0);
 
-  static const char *CHIPS[5] = {"All", "Open", "Bypassed", "Trouble", "Fire & CO"};
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < ZONE_CHIPS; i++) {
     lv_obj_t *c = this->box(z.page, 0, TOP, 80, 36, C_BG, 18);
     lv_obj_set_style_border_width(c, 1, 0);
-    this->text(c, FontRole::R14M, C_SOFT, CHIPS[i]);
+    this->text(c, FontRole::R14M, C_SOFT, ZONE_CHIP_NAMES[i]);
     uint8_t filter = i;
     this->on_click(c, [this, filter]() {
       this->zone_filter_ = filter;
@@ -1307,20 +1319,25 @@ void VistaTsUi::refresh_zones_() {
   bool individual = this->backend_->can_bypass_individually();
   std::vector<const Zone *> zones = this->zones_in_partition_();
 
-  size_t n_open = 0, n_byp = 0, n_tr = 0;
+  size_t n_open = 0, n_byp = 0, n_tr = 0, n_24 = 0;
   for (auto *zn : zones) {
     n_open += zn->state == ZoneState::OPEN;
     n_byp += zn->state == ZoneState::BYPASSED;
     n_tr += zn->state == ZoneState::TROUBLE;
+    n_24 += zn->twenty_four_hour();
   }
-  static const char *CHIPS[5] = {"All", "Open", "Bypassed", "Trouble", "Fire & CO"};
-  size_t counts[5] = {0, n_open, n_byp, n_tr, 0};
+  size_t counts[ZONE_CHIPS] = {0, n_open, n_byp, n_tr, 0, n_24};
   int32_t x = PAD_X;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < ZONE_CHIPS; i++) {
     lv_obj_t *c = z.chips[i];
     lv_obj_t *l = lv_obj_get_child(c, 0);
     bool on = this->zone_filter_ == i;
-    set_text(l, counts[i] ? std::string(CHIPS[i]) + " · " + std::to_string(counts[i]) : CHIPS[i]);
+    // 24-hour only on panels that have such zones (known once the zone table is read).
+    const bool shown = i != 5 || n_24 > 0 || on;
+    show(c, shown);
+    if (!shown)
+      continue;
+    set_text(l, counts[i] ? std::string(ZONE_CHIP_NAMES[i]) + " · " + std::to_string(counts[i]) : ZONE_CHIP_NAMES[i]);
     set_fg(l, on ? C_SEL_FG : C_SOFT);
     set_bg(c, on ? C_SEL_BG : C_BG);
     lv_obj_set_style_bg_opa(c, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
@@ -1363,7 +1380,8 @@ void VistaTsUi::rebuild_zone_grid_() {
   std::string key = std::to_string(this->partition_) + "/" + std::to_string(this->zone_filter_) + "/" +
                     std::to_string(armed) + "/" + std::to_string(individual) + "/";
   for (auto *zn : zones)
-    key += std::to_string(zn->number) + ":" + std::to_string(static_cast<int>(zn->state)) + ":" + zn->name + ",";
+    key += std::to_string(zn->number) + ":" + std::to_string(static_cast<int>(zn->state)) + ":" +
+           std::to_string(zn->panel_type) + ":" + zn->name + ",";
   for (auto n : this->selected_)
     key += "s" + std::to_string(n);
   if (key == this->zone_grid_key_)
@@ -1381,7 +1399,9 @@ void VistaTsUi::rebuild_zone_grid_() {
       case 3:
         return zn->state == ZoneState::TROUBLE;
       case 4:
-        return zn->type == ZoneType::SMOKE || zn->type == ZoneType::CO;
+        return zn->fire_or_co();
+      case 5:
+        return zn->twenty_four_hour();
       default:
         return true;
     }
@@ -1431,8 +1451,15 @@ void VistaTsUi::rebuild_zone_grid_() {
       lv_obj_set_pos(name, 62, 16);
       lv_obj_set_size(name, tile_w - 62 - 52, lv_font_get_line_height(this->font(FontRole::R14M)));
       lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
-      lv_obj_t *sub = this->text(t, FontRole::R12, st, "Zone " + std::to_string(zn->number) + " · " + label);
+      // A closed zone shows the panel's zone type in place of "Closed" (the gray badge and the section
+      // say it's closed); a zone that needs attention keeps its state.
+      const char *tn = zone_type_name(zn->panel_type);
+      std::string line =
+          "Zone " + std::to_string(zn->number) + " · " + (zn->state == ZoneState::CLOSED && tn != nullptr ? tn : label);
+      lv_obj_t *sub = this->text(t, FontRole::R12, st, line);
       lv_obj_set_pos(sub, 62, 38);
+      lv_obj_set_size(sub, tile_w - 62 - 52, lv_font_get_line_height(this->font(FontRole::R12)));
+      lv_label_set_long_mode(sub, LV_LABEL_LONG_MODE_DOTS);
       if (!zn->bypassable()) {
         lv_obj_t *lk = this->icon(t, FontRole::ICON20, 0x6f757e, I_LOCK);
         lv_obj_align(lk, LV_ALIGN_RIGHT_MID, -18, 0);
@@ -1468,6 +1495,18 @@ void VistaTsUi::rebuild_zone_grid_() {
 // ======================================================================================
 // Console page
 // ======================================================================================
+
+// A red ring on a Console key for 600 ms. The ring is a border, so it doesn't fight the A-D hold
+// feedback, which changes the background. The console page lives as long as the UI, so the key is
+// still there when the timer ends.
+static void flash_dropped(lv_obj_t *key) {
+  lv_obj_set_style_border_color(key, lv_color_hex(C_RED), 0);
+  lv_obj_set_style_border_width(key, 3, 0);
+  lv_timer_t *t = lv_timer_create(
+      [](lv_timer_t *t) { lv_obj_set_style_border_width(static_cast<lv_obj_t *>(lv_timer_get_user_data(t)), 0, 0); },
+      600, key);
+  lv_timer_set_repeat_count(t, 1);
+}
 
 void VistaTsUi::build_console_() {
   auto &c = this->con_;
@@ -1530,7 +1569,13 @@ void VistaTsUi::build_console_() {
       lv_obj_set_style_text_letter_space(sub, 1, 0);
       lv_obj_align(sub, LV_ALIGN_CENTER, 0, 20);
     }
-    auto send = [this, k]() {
+    auto send = [this, k, key]() {
+      // A key that didn't go out (send queue full, or nothing can be sent) flashes red and stays off
+      // the strip, so a lost keystroke is never silent.
+      if (!this->backend_->console_key(this->partition_, k)) {
+        flash_dropped(key);
+        return;
+      }
       // Never show a code: digits appear as dots.
       this->console_sent_ += (k >= '0' && k <= '9') ? "•" : std::string(1, k);
       // Keep the last 14 keys (a dot is 3 bytes in UTF-8, so trim by characters).
@@ -1542,7 +1587,6 @@ void VistaTsUi::build_console_() {
         this->console_sent_.erase(0, len);
         chars--;
       }
-      this->backend_->console_key(this->partition_, k);
       this->dirty_();
     };
     if (!fn) {
@@ -1962,9 +2006,8 @@ void VistaTsUi::backlight_loop_(bool urgent) {
   if (this->saver_on_ && st.idle_show == 2) {
     level = 0;
   } else if (st.dim_at_night && !urgent) {
-    time_t t = ::time(nullptr);
-    struct tm lt;
-    if (t > 1600000000 && localtime_r(&t, &lt) != nullptr && (lt.tm_hour >= 22 || lt.tm_hour < 6))
+    const int h = this->backend_->model().hour;  // the header clock's: the panel's time when it's known
+    if (h >= 0 && (h >= 22 || h < 6))
       level = std::min<int>(st.night_brightness, st.brightness);
   }
   if (level == this->backlight_set_)

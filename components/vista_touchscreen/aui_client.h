@@ -18,8 +18,11 @@
 //   event log   6B 09  "EI=0;EJ=14;Ca" -> count; "EI=0;EJ=14;EC=n;Cl" -> "P1 12/11 09:27PM R383 Z013"
 //   config      6B 0B  "EC=3;Cl" -> a counter the panel bumps when its programming changes;
 //               it also broadcasts "l 0B EC=3;El=<n>" (byte 7 6x, cmd 6C).
+//   clock       05 02  "CC" -> "2612140943141": YYMMDDhhmmss and the weekday (0 Sunday), the
+//               panel's local time. A 6270 asks every 2 minutes.
 
 #include <cstdint>
+#include <ctime>
 #include <deque>
 #include <string>
 #include <vector>
@@ -42,6 +45,11 @@ struct AuiEvent {
   char who{'Z'};     // Z zone, U user
   uint16_t id{0};    // zone or user number
   std::string raw;   // the record as sent, to tell entries apart
+};
+
+struct AuiClock {
+  uint16_t year{2000};
+  uint8_t month{1}, day{1}, hour{0}, minute{0}, second{0};
 };
 
 enum class AuiCodeResult : uint8_t { NONE, MASTER, USER, REFUSED, NO_ANSWER };
@@ -106,14 +114,18 @@ class AuiClient {
   const std::vector<AuiZone> &zones() const { return this->zones_; }
   int config_counter() const { return this->counter_; }
   const std::deque<AuiEvent> &events() const { return this->events_; }  // newest first
+  // The panel's time at `now_ms`: the last reading plus the time since. False until it has been read.
+  // `out` is filled as gmtime would fill it (tm_wday, tm_yday included), in the panel's local time.
+  bool panel_time(uint32_t now_ms, struct tm &out) const;
 
   // The data of a reply frame, header markers stripped; false when it isn't a reply to `address`.
   static bool reply_data(const uint8_t *frame, int len, uint8_t address, std::string &data);
   static bool parse_zone(const std::string &data, AuiZone &z);
   static bool parse_event(const std::string &data, AuiEvent &e);
+  static bool parse_clock(const std::string &data, AuiClock &c);
 
  protected:
-  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND, HOME, SELECT };
+  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND, HOME, SELECT, CLOCK };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
   void answer_(const std::string &data, uint32_t now_ms);
@@ -137,6 +149,13 @@ class AuiClient {
   uint32_t sent_ms_{0};
   uint8_t tries_{0};
   uint32_t last_sent_ms_{0};
+
+  // The panel's clock.
+  bool have_clock_{false};
+  AuiClock clock_;
+  uint32_t clock_ms_{0};  // when it was read
+  uint32_t next_clock_ms_{0};
+  bool clock_due_{true};
 
   // Configuration counter.
   int counter_{-1};         // as last read

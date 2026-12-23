@@ -513,6 +513,41 @@ static void t_program_mode() {
   CHECK(r.model.zone(20) == nullptr);
 }
 
+// The panel's zone type codes: names, the bypass rule and the 24-hour filter.
+static void t_zone_types() {
+  using esphome::vista_ts_ui::Zone;
+  using esphome::vista_ts_ui::zone_type_name;
+  CHECK(std::string(zone_type_name(1)) == "Entry/exit 1");
+  CHECK(std::string(zone_type_name(10)) == "Int. w/ delay");
+  CHECK(std::string(zone_type_name(81)) == "AAV monitor");
+  CHECK(zone_type_name(0) == nullptr);   // not used / not known
+  CHECK(zone_type_name(11) == nullptr);  // the numbering skips values
+  CHECK(zone_type_name(13) == nullptr);
+
+  Zone z;
+  z.type = ZoneType::SMOKE;  // named like a smoke detector, panel type not known yet
+  CHECK(!z.bypassable() && z.fire_or_co());
+  z.panel_type = 3;  // the panel says perimeter: its type wins over the name
+  CHECK(z.bypassable() && !z.fire_or_co());
+  z.type = ZoneType::DOOR;
+  for (uint8_t t : {9, 14, 16}) {
+    z.panel_type = t;
+    CHECK(!z.bypassable() && z.fire_or_co() && !z.twenty_four_hour());
+  }
+  for (uint8_t t : {6, 7, 8, 15, 19}) {
+    z.panel_type = t;
+    CHECK(z.twenty_four_hour() && z.bypassable());
+  }
+  z.panel_type = 4;
+  CHECK(!z.twenty_four_hour());
+
+  // From the zone table: fire and CO set the icon whatever the name says.
+  CHECK(PanelDecoder::zone_type(16, "Hall") == ZoneType::SMOKE);
+  CHECK(PanelDecoder::zone_type(14, "Hall") == ZoneType::CO);
+  CHECK(PanelDecoder::zone_type(10, "Hall") == ZoneType::MOTION);
+  CHECK(PanelDecoder::zone_type(3, "Kitchen window") == ZoneType::WINDOW);
+}
+
 int main() {
   struct {
     const char *name;
@@ -531,6 +566,7 @@ int main() {
       {"troubles", t_troubles},
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},
+      {"zone types", t_zone_types},
       {"captured frames (Dec 2026)", t_captured},
   };
   for (auto &t : tests) {

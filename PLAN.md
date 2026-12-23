@@ -94,7 +94,7 @@ touchscreen at address 6).
 | Zone list with names/types | `b EI=p;Ca` count, `b EI=p;EC=n;Cl` per zone; refresh when config counter `6B 0B EC=3;Cl` changes | Decoded (aui-prg.txt); **implemented** (`aui_client`) |
 | Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded |
 | Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); **implemented** with EJ 14, filtered on the screen |
-| Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday | Decoded |
+| Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday (0 Sunday), every 2 min as the 6270s ask | Decoded; **implemented** (`aui_client`): header clock and night dimming |
 | Console mode (virtual keypad) | F7 display frames + F6 key replies at the device's address | Decoded and proven (aui-re2.txt matches `ecp_protocol.cpp` encoding) |
 | Panic / emergency keys | Keypad A–D (0x1C–0x1F) or key pairs | Encoding exists in `ecp_protocol.cpp`; which form the 6270 uses **not captured** |
 | Chime on/off, Test, other "More choices" | Probably keypad sequences or AUI commands | **Not captured** |
@@ -284,9 +284,9 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
   button stays available (the wake touch itself is ignored). Any alarm or entry delay wakes the screen.
 
 ### LEDs (p. 3)
-ProSeries uses one multi-colour status LED: green = ready; red = armed; flashing red = alarm or alarm
-memory; amber = trouble; flashing green/amber = device trouble (armable / not armable). A **bi-colour
-red/green LED** on the two planned pins (GPIO2/3) reproduces that, with amber as both on. A separate
+One **red/green LED** on GPIO2 (green) and GPIO3 (red), lit as the 6270's lights (Tim, Dec 2026): green =
+ready to arm; off = not ready (a zone open); red = armed, from the exit delay through an alarm. Troubles
+and alarm memory don't change it; the screen shows those. `vista_ts_ui` `status_led:`. A separate
 power LED is optional (spare J7 GPIO4).
 
 ---
@@ -355,7 +355,8 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   doesn't send them; held at 1 s until the panel moves on), alarm with zone, alarm memory, fire,
   zone faults/bypass/check/low battery from the rotating display with a 30 s time-out, zones named
   from the display text when not listed in YAML, AC, panel battery, comm failure, display lines
-  and lights, bus diagnostics. The clock comes from system time until the AUI clock (Phase 5).
+  and lights, bus diagnostics. The clock comes from the panel over the AUI (below); system time
+  only until the first reading, or with transmit off.
 - `tests/run.sh` replays F7 frames through the decoder on the desktop (11 cases). Real frames from
   Phase 2/4 should be added there as they are recorded.
 - Commands (`transmit: true`, off by default): code + 1/2/3/33/7/4/6+zones/9/5 as one keypad reply
@@ -620,6 +621,24 @@ which acts as the hub, and share its AUI address.
   arming and disarming. It never shows old state as current. A hub reboot or OTA takes every remote
   offline with it.
 
+### 3.6 Spoken zone names (on hold, Tim, Dec 2026)
+
+A voice chime that says the zone's name ("Front door"), as the Tuxedo's does. Possible later, not
+planned yet.
+
+- **Vista zone names are built from a fixed list of 197 words** (FRONT, DOOR, GARAGE, ...), plus
+  the installer's custom words. The Tuxedo stores one recording per word and joins them. The list
+  is in heidrickla/tuxedo-touch-firmware (`tuxedo_zone_tables.json`); only the list would be
+  used, with recordings made the same way as `ui/voice/` (`tools/make_voice.py`).
+- **Space.** Each app slot is 7.75 MB and the firmware about 3.55 MB; both slots plus NVS fill the
+  16 MB flash, so the clips have to go in the firmware. All 197 words as the current clips are
+  stored (16 kHz, 16-bit) come to about 3.5 MB: too much. Compressed with IMA ADPCM (4:1, a small
+  decoder) they come to about 0.9 MB. Or a YAML list of only the words this panel's zone names use
+  (around 40 words, about 0.7 MB before compressing), rebuilt when zones are renamed.
+- **Sound.** Words joined one by one sound choppy, like Honeywell's voice modules. A recorded
+  phrase per zone sounds better but needs a rebuild whenever a zone name changes.
+- **Custom words** aren't in the list: those zones get the plain chime tone.
+
 ---
 
 ## 4. Phases
@@ -672,8 +691,8 @@ confirms. *Exit:* every 6270 function you use day to day works from the new scre
 **Phase 7 — Automation and Scenes (Home Assistant).** Codegen for `ha_pages`, tile types above,
 scene/script buttons, weather on Home, unavailable state, confirmation for locks/garage. *Exit:* control of the chosen entities; graceful behaviour with HA down.
 
-**Phase 8 — Voice and polish.** Pre-recorded clips (status phrases + one per zone name) in flash;
-voice chime ("Front door open"); screensaver/dimming; watchdogs (task WDT, bus-silent alarm on screen);
+**Phase 8 — Voice and polish.** Pre-recorded status phrases in flash (spoken zone names and the
+voice chime, "Front door open", are on hold: 3.6); screensaver/dimming; watchdogs (task WDT, bus-silent alarm on screen);
 power re-measurement during a test alarm; 3D-printed case with speaker back-chamber, LED light pipes,
 reset plunger. *Exit:* install in place of the 6270.
 

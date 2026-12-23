@@ -136,8 +136,9 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(
                 CONF_PARTITIONS, default=[{CONF_PARTITION: 1, CONF_KEYPAD_ADDRESS: 16}]
             ): cv.All(cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)),
-            # Names and types for the screens.  Zones not listed are added as the panel's
-            # display names them ("FAULT 14 PATIO DOOR" -> "Patio door").
+            # Overrides for the panel's zone table: a zone listed here keeps this name and type
+            # when the table is read. With transmit off there's no table, and zones not listed
+            # are added as the panel's display names them ("FAULT 14 PATIO DOOR" -> "Patio door").
             cv.Optional(CONF_ZONES, default=[]): cv.ensure_list(ZONE_SCHEMA),
             # The panel's programmed delays (*34 exit, *35 entry): it doesn't send them, and the
             # screens count down from these.

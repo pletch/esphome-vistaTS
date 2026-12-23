@@ -211,7 +211,8 @@ void VistaTouchscreen::dump_config() {
   ESP_LOGCONFIG(TAG, "  Transmit: %s", transmit_ ? "on (keys at this address)" : "off (listen only)");
   for (const auto &p : model_.partitions)
     ESP_LOGCONFIG(TAG, "  Partition %u", p.number);
-  ESP_LOGCONFIG(TAG, "  Zones named in YAML: %u", static_cast<unsigned>(model_.zones.size()));
+  ESP_LOGCONFIG(TAG, "  Zones: %u (%u named in YAML)", static_cast<unsigned>(model_.zones.size()),
+                static_cast<unsigned>(yaml_zones_.size()));
 }
 
 void VistaTouchscreen::receive_task_start_(void *arg) { static_cast<VistaTouchscreen *>(arg)->receive_task_(); }
@@ -445,9 +446,9 @@ void VistaTouchscreen::bypass(uint8_t partition, const std::vector<uint16_t> &zo
   flush();
 }
 
-void VistaTouchscreen::console_key(uint8_t partition, char key) {
+bool VistaTouchscreen::console_key(uint8_t partition, char key) {
   const char keys[2] = {key, 0};
-  send_(nullptr, keys, true);
+  return send_(nullptr, keys, true);
 }
 
 void VistaTouchscreen::panic(uint8_t partition, vista_ts_ui::PanicType type) {
@@ -482,17 +483,26 @@ void VistaTouchscreen::note_(const std::string &line) {
   model_.version++;
 }
 
-// The header clock and date. The panel's own clock comes with the AUI (Phase 5); until then the
-// system time is used once something (SNTP, or ESPHome's time component) has set it.
+// The header clock and date: the panel's own clock, read over the AUI every 2 minutes. Until it has
+// been read (or with transmit off) the system time, once something (SNTP, or ESPHome's time
+// component) has set it.
 void VistaTouchscreen::update_clock_() {
   const uint32_t now = millis();
   if (now - last_clock_ms_ < 1000)
     return;
   last_clock_ms_ = now;
-  const time_t t = ::time(nullptr);
   struct tm tm;
-  if (localtime_r(&t, &tm) == nullptr || tm.tm_year < 2024 - 1900)
-    return;
+  const bool panel = aui_.panel_time(now, tm);
+  if (panel && !clock_logged_) {
+    clock_logged_ = true;
+    ESP_LOGI(TAG, "Panel clock: %04d-%02d-%02d %02d:%02d:%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
+             tm.tm_hour, tm.tm_min, tm.tm_sec);
+  }
+  if (!panel) {
+    const time_t t = ::time(nullptr);
+    if (localtime_r(&t, &tm) == nullptr || tm.tm_year < 2024 - 1900)
+      return;
+  }
   static const char *const DAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
   static const char *const MONTHS[] = {"January", "February", "March",     "April",   "May",      "June",
                                        "July",    "August",   "September", "October", "November", "December"};
@@ -505,6 +515,7 @@ void VistaTouchscreen::update_clock_() {
     model_.date = date;
     model_.month = tm.tm_mon + 1;
     model_.day = tm.tm_mday;
+    model_.hour = static_cast<int8_t>(tm.tm_hour);
     model_.version++;
   }
 }
@@ -629,6 +640,7 @@ void VistaTouchscreen::merge_zones_() {
         z = &m;
     if (z == nullptr) {
       decoder_.add_zone(a.number, a.partition, name, PanelDecoder::zone_type(a.type, name));
+      z = &model_.zones.back();
       added++;
     } else if (!yaml) {
       z->name = name;
@@ -636,6 +648,8 @@ void VistaTouchscreen::merge_zones_() {
       z->partition = a.partition;
       named++;
     }
+    // A YAML zone keeps its name and icon, but the panel's type still says what the zone does.
+    z->panel_type = a.type;
   }
   std::sort(model_.zones.begin(), model_.zones.end(),
             [](const vista_ts_ui::Zone &x, const vista_ts_ui::Zone &y) { return x.number < y.number; });

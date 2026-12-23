@@ -19,10 +19,12 @@ static constexpr uint32_t MIN_GAP_MS = 300;
 static constexpr uint32_t REPLY_TIMEOUT_MS = 3000;
 static constexpr uint8_t MAX_TRIES = 3;
 static constexpr uint32_t EVENT_CHECK_MS = 60000;
+static constexpr uint32_t CLOCK_CHECK_MS = 120000;  // as often as a 6270 asks
 
 static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C, SUB_ARM = 0x03;
 static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B, SUB_HOME = 0x0D,
                          SUB_SELECT = 0x0E;
+static constexpr uint8_t CMD_CLOCK = 0x05, SUB_CLOCK = 0x02;
 
 bool AuiClient::start_code_check(const char *code) {
   if (this->code_waiting_ || this->step_ == Step::CODE_CHECK)
@@ -140,6 +142,46 @@ bool AuiClient::parse_event(const std::string &d, AuiEvent &e) {
   return true;
 }
 
+bool AuiClient::parse_clock(const std::string &d, AuiClock &c) {
+  // "2612140943141": YYMMDDhhmmss, then the weekday, which gmtime works out again.
+  if (d.size() < 12)
+    return false;
+  for (int i = 0; i < 12; i++)
+    if (d[i] < '0' || d[i] > '9')
+      return false;
+  auto two = [&d](int i) { return (d[i] - '0') * 10 + (d[i + 1] - '0'); };
+  const int mo = two(2), day = two(4), h = two(6), mi = two(8), sec = two(10);
+  if (mo < 1 || mo > 12 || day < 1 || day > 31 || h > 23 || mi > 59 || sec > 59)
+    return false;
+  c.year = static_cast<uint16_t>(2000 + two(0));
+  c.month = static_cast<uint8_t>(mo);
+  c.day = static_cast<uint8_t>(day);
+  c.hour = static_cast<uint8_t>(h);
+  c.minute = static_cast<uint8_t>(mi);
+  c.second = static_cast<uint8_t>(sec);
+  return true;
+}
+
+// Days from 1970-01-01 to a date (Howard Hinnant's days_from_civil): no time zone involved.
+static int64_t days_from_civil(int y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+bool AuiClient::panel_time(uint32_t now_ms, struct tm &out) const {
+  if (!this->have_clock_)
+    return false;
+  const auto &c = this->clock_;
+  const int64_t t = days_from_civil(c.year, c.month, c.day) * 86400 + c.hour * 3600 + c.minute * 60 + c.second +
+                    (now_ms - this->clock_ms_) / 1000;
+  const time_t tt = static_cast<time_t>(t);
+  return gmtime_r(&tt, &out) != nullptr;
+}
+
 // ---- Queries -----------------------------------------------------------------------------
 
 static void encode(std::vector<uint8_t> &out, uint8_t seq, uint8_t cmd, uint8_t sub, const std::string &text) {
@@ -189,6 +231,9 @@ void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
       break;
     case Step::SELECT:
       encode(out, this->seq_, CMD_LOG, SUB_SELECT, std::string("EC=") + this->home_);
+      break;
+    case Step::CLOCK:
+      encode(out, this->seq_, CMD_CLOCK, SUB_CLOCK, "CC");
       break;
     case Step::COMMAND:
       out = {0x00, this->seq_, CMD_ZONES, SUB_ARM};
@@ -262,6 +307,13 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
   }
   if (this->code_waiting_) {
     this->request_(Step::CODE_CHECK, now, out);
+    return true;
+  }
+  // The clock, first and then every 2 minutes; one that isn't answered waits for the next turn.
+  if (this->clock_due_ || static_cast<int32_t>(now - this->next_clock_ms_) >= 0) {
+    this->clock_due_ = false;
+    this->next_clock_ms_ = now + CLOCK_CHECK_MS;
+    this->request_(Step::CLOCK, now, out);
     return true;
   }
   // Hourly, in case the panel's "programming changed" broadcast was missed.
@@ -408,6 +460,15 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
           data.empty() ? std::string("partition ") + this->home_ + " selected" : std::string("not accepted");
       this->home_ = 0;
       break;
+    case Step::CLOCK: {
+      AuiClock c;
+      if (parse_clock(data, c)) {
+        this->clock_ = c;
+        this->clock_ms_ = now;
+        this->have_clock_ = true;
+      }
+      break;
+    }
     case Step::COMMAND:
       // 01 00 01 is the reply to both commands when they worked (Dec 2026 capture).
       if (data == std::string("\x01\x00\x01", 3)) {

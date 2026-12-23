@@ -55,27 +55,29 @@ void VistaTsSim::reset_zones_() {
     uint8_t p;
     const char *name;
     ZoneType t;
+    uint8_t panel_type;  // Vista zone type: 1/2 entry/exit, 3 perimeter, 4 interior, 9 fire, 14 CO
   };
   static const Z ZONES[] = {
-      {1, 1, "Smoke, upstairs hall", ZoneType::SMOKE},
-      {2, 1, "Front door", ZoneType::DOOR},
-      {3, 1, "Back door", ZoneType::DOOR},
-      {4, 1, "Garage door", ZoneType::DOOR},
-      {5, 1, "Family room window", ZoneType::WINDOW},
-      {6, 1, "Kitchen window", ZoneType::WINDOW},
-      {7, 1, "Living room motion", ZoneType::MOTION},
-      {8, 1, "Basement motion", ZoneType::MOTION},
-      {9, 1, "Main bedroom window", ZoneType::WINDOW},
-      {10, 1, "Family room glass", ZoneType::GLASS},
-      {11, 1, "Garage entry door", ZoneType::DOOR},
-      {12, 1, "CO, upstairs hall", ZoneType::CO},
-      {13, 1, "Basement window", ZoneType::WINDOW},
-      {14, 1, "Patio door", ZoneType::DOOR},
-      {15, 1, "Office window", ZoneType::WINDOW},
-      {16, 1, "Upstairs motion", ZoneType::MOTION},
-      {17, 2, "Workshop door", ZoneType::DOOR},
-      {18, 2, "Workshop motion", ZoneType::MOTION},
-      {19, 2, "Workshop window", ZoneType::WINDOW},
+      {1, 1, "Smoke, upstairs hall", ZoneType::SMOKE, 9},
+      {2, 1, "Front door", ZoneType::DOOR, 1},
+      {3, 1, "Back door", ZoneType::DOOR, 3},
+      {4, 1, "Garage door", ZoneType::DOOR, 3},
+      {5, 1, "Family room window", ZoneType::WINDOW, 3},
+      {6, 1, "Kitchen window", ZoneType::WINDOW, 3},
+      {7, 1, "Living room motion", ZoneType::MOTION, 4},
+      {8, 1, "Basement motion", ZoneType::MOTION, 4},
+      {9, 1, "Main bedroom window", ZoneType::WINDOW, 3},
+      {10, 1, "Family room glass", ZoneType::GLASS, 3},
+      {11, 1, "Garage entry door", ZoneType::DOOR, 2},
+      {12, 1, "CO, upstairs hall", ZoneType::CO, 14},
+      {13, 1, "Basement window", ZoneType::WINDOW, 3},
+      {14, 1, "Patio door", ZoneType::DOOR, 3},
+      {15, 1, "Office window", ZoneType::WINDOW, 3},
+      {16, 1, "Upstairs motion", ZoneType::MOTION, 4},
+      {17, 2, "Workshop door", ZoneType::DOOR, 1},
+      {18, 2, "Workshop motion", ZoneType::MOTION, 4},
+      {19, 2, "Workshop window", ZoneType::WINDOW, 3},
+      {20, 1, "Panic button, bedroom", ZoneType::OTHER, 6},
   };
   this->model_.zones.clear();
   for (auto &z : ZONES) {
@@ -84,6 +86,7 @@ void VistaTsSim::reset_zones_() {
     zone.partition = z.p;
     zone.name = z.name;
     zone.type = z.t;
+    zone.panel_type = z.panel_type;
     this->model_.zones.push_back(zone);
   }
 }
@@ -405,15 +408,15 @@ void VistaTsSim::bypass(uint8_t partition, const std::vector<uint16_t> &zones, c
   this->changed_();
 }
 
-void VistaTsSim::console_key(uint8_t partition, char key) {
+bool VistaTsSim::console_key(uint8_t partition, char key) {
   // Like a Vista keypad: 4 code digits followed by a function key.
   if (!isdigit(static_cast<unsigned char>(key))) {
     this->console_buf_.clear();
-    return;
+    return true;
   }
   this->console_buf_ += key;
   if (this->console_buf_.size() < 5)
-    return;
+    return true;
   char code[5];
   this->console_buf_.copy(code, 4);
   code[4] = 0;
@@ -421,7 +424,7 @@ void VistaTsSim::console_key(uint8_t partition, char key) {
   this->console_buf_.clear();
   Partition *p = this->part_(partition);
   if (p == nullptr)
-    return;
+    return true;
   switch (cmd) {
     case '1':
       this->disarm(partition, code);
@@ -442,6 +445,7 @@ void VistaTsSim::console_key(uint8_t partition, char key) {
       break;
   }
   memset(code, 0, sizeof(code));
+  return true;
 }
 
 void VistaTsSim::panic(uint8_t partition, PanicType type) {
@@ -723,6 +727,7 @@ void VistaTsSim::loop() {
   char clock[12];
   int hour = tm_buf.tm_hour % 12 == 0 ? 12 : tm_buf.tm_hour % 12;
   snprintf(clock, sizeof(clock), "%d:%02d %s", hour, tm_buf.tm_min, tm_buf.tm_hour < 12 ? "AM" : "PM");
+  this->model_.hour = static_cast<int8_t>(tm_buf.tm_hour);  // night dimming follows it
   if (this->model_.clock != clock) {
     this->model_.clock = clock;
     changed = true;

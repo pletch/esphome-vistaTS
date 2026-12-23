@@ -61,6 +61,8 @@ static const char *EV_E401 =
 static const char *EV_R441 =
     "F2 26 20 00 00 00 00 54 FE FE FE FE EC 50 31 20 31 32 2F 31 32 20 30 37 3A 31 35 41 4D 20 52 34 34 31 20 55 30 "
     "30 32 00";
+// The panel's clock, 2026-12-14 09:43:14, a Monday (capture of 14 Dec 2026).
+static const char *CLOCK_0943 = "F2 16 20 00 00 00 00 51 FE EC 32 36 31 32 31 34 30 39 34 33 31 34 31 07";
 // The panel's broadcast to every touchscreen when programming changes: "l 0B EC=3;El=14".
 static const char *CONFIG_BCAST = "F2 13 62 00 00 00 00 65 6C 0B 45 43 F5 33 FB 45 6C F5 31 34 07";
 
@@ -68,6 +70,7 @@ struct Rig {
   AuiClient c{5};
   uint32_t now{10000};
   std::vector<uint8_t> req;
+  bool answer_clock{true};  // clock queries are answered here, so the other checks don't see them
   // Signs on first, as a 6270 does when it starts, unless told not to.
   explicit Rig(bool sign_on = true) {
     if (!sign_on)
@@ -81,8 +84,13 @@ struct Rig {
   std::string next() {
     for (int i = 0; i < 2000; i++) {
       now += 100;
-      if (c.next_request(now, req))
-        return text_of(req);
+      if (!c.next_request(now, req))
+        continue;
+      if (answer_clock && req[2] == 0x05) {
+        reply(CLOCK_0943);
+        continue;
+      }
+      return text_of(req);
     }
     return "(none)";
   }
@@ -120,7 +128,7 @@ static void t_requests_encoded_like_a_6270() {
   Rig r;
   r.next();
   // Same bytes as a 6270's "k EC=3;Cl" apart from the rolling second byte.
-  auto want = hex("00 6A 6B 0B 45 43 F5 33 FB 43 6C");  // third, after the sign-on's two
+  auto want = hex("00 6B 6B 0B 45 43 F5 33 FB 43 6C");  // fourth, after the sign-on's two and the clock
   CHECK(r.req == want);
 }
 
@@ -282,6 +290,44 @@ static void t_commands() {
   CHECK(r.c.take_command_result() == "refused");
 }
 
+static void t_clock() {
+  AuiClock k;
+  CHECK(AuiClient::parse_clock("2612140943141", k) && k.year == 2026 && k.month == 12 && k.day == 14 &&
+        k.hour == 9 && k.minute == 43 && k.second == 14);
+  // Other answers the capture tool filed under the same type: not a time.
+  CHECK(!AuiClient::parse_clock("6321", k));
+  CHECK(!AuiClient::parse_clock(std::string("000\0" "1\0", 6), k));
+  CHECK(!AuiClient::parse_clock("???", k));
+  CHECK(!AuiClient::parse_clock("2613140943141", k));  // month 13
+
+  Rig r;
+  r.answer_clock = false;
+  struct tm t;
+  CHECK(!r.c.panel_time(r.now, t));  // not read yet
+  CHECK(r.next() == "CC");  // asked right after the sign-on, as the 6270 sends it
+  CHECK(r.req.size() == 6 && r.req[2] == 0x05 && r.req[3] == 0x02 && r.req[4] == 0x43 && r.req[5] == 0x43);
+  r.reply(CLOCK_0943);
+  CHECK(r.c.panel_time(r.now, t) && t.tm_year == 126 && t.tm_mon == 11 && t.tm_mday == 14 && t.tm_hour == 9 &&
+        t.tm_min == 43 && t.tm_sec == 14 && t.tm_wday == 1);
+  // It runs on between readings, over midnight and month ends too.
+  CHECK(r.c.panel_time(r.now + 61000, t) && t.tm_min == 44 && t.tm_sec == 15);
+  CHECK(r.c.panel_time(r.now + (14 * 3600 + 17 * 60) * 1000u, t) && t.tm_mday == 15 && t.tm_hour == 0 &&
+        t.tm_min == 0 && t.tm_wday == 2);
+  CHECK(r.c.panel_time(r.now + 18u * 86400 * 1000, t) && t.tm_year == 127 && t.tm_mon == 0 && t.tm_mday == 1);
+  // Read again 2 minutes later, not before; a reply that isn't a time leaves the clock as it was.
+  const uint32_t read_at = r.now;
+  r.reply(COUNTER_13);
+  std::string q;
+  while ((q = r.next()) != "CC" && q != "(none)")
+    if (q == "EI=0;EJ=14;Ca")
+      r.reply(COUNT_2);
+    else if (q.find("EJ=14;EC=") != std::string::npos)
+      r.reply(EV_R383);
+  CHECK(q == "CC" && r.now - read_at >= 120000);
+  r.reply(EV_R383);
+  CHECK(r.c.panel_time(r.now, t) && t.tm_mday == 14 && t.tm_hour == 9 && t.tm_min == 45);
+}
+
 static void t_event_text() {
   auto names = [](uint16_t z) { return z == 13 ? std::string("Kitchen window") : std::string(); };
   AuiEvent a;
@@ -361,6 +407,7 @@ int main(int argc, char **argv) {
       {"code check", t_code_check},
       {"sign-on", t_sign_on},
       {"commands", t_commands},
+      {"panel clock", t_clock},
   };
   for (auto &t : tests) {
     int before = failures;
