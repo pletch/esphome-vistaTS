@@ -56,12 +56,11 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret vista_ts_ota_password
+    encryption:  # with the api key above
 
 # Wi-Fi comes from the ESP32-C6 over SDIO.
 esp32_hosted:
   variant: esp32c6
-  active_high: true
   reset_pin: GPIO32
   cmd_pin: GPIO19
   clk_pin: GPIO18
