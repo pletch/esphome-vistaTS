@@ -165,6 +165,9 @@ class VistaBus {
   // not be made to wait.  requestF1() and writedirect() share one outgoing
   // slot, so anything optional that writes to the bus should check this first
   // and defer.
+  // vistaTS: something is still waiting for its turn on the bus.
+  bool send_pending() const;
+
   bool device_msg_pending() const { return deviceMsgQueue != nullptr && uxQueueMessagesWaiting(deviceMsgQueue) > 0; }
 
   // --- FreeRTOS inter-task communication handles ---

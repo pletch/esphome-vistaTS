@@ -178,6 +178,11 @@ bool VistaBus::write(const char *data_to_write, int size, int keypadaddress, int
 
 // Queue a pre-encoded (hex) payload for direct transmission.
 // type == 0 → bypasses the protocol encoding step.
+// vistaTS
+bool VistaBus::send_pending() const {
+  return uxQueueMessagesWaiting(sendQueue) > 0 || (vprotocol_ != nullptr && vprotocol_->req_to_send);
+}
+
 bool VistaBus::writedirect(const char *hex_data_to_write, int size, int keypadaddress, int sequence) {
   SendPacket sendpkt;
   if (size > 24)

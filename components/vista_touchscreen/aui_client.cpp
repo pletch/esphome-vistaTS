@@ -361,7 +361,43 @@ void AuiClient::on_f2(const uint8_t *f, int len, uint32_t now) {
   std::string data;
   if (this->step_ == Step::NONE || !reply_data(f, len, this->address_, data))
     return;
+  // The low three bits of a reply's sequence byte repeat those of the query's, as vistaECP's AUIManager
+  // found (2703 of 2705 captured replies). One left over from an earlier question is passed over.
+  if ((f[7] & 0x07) != (this->seq_ & 0x07) || !fits_(this->step_, data))
+    return;
   this->answer_(data, now);
+}
+
+bool AuiClient::fits_(Step step, const std::string &data) {
+  if (data.compare(0, 3, "???") == 0 || (!data.empty() && static_cast<uint8_t>(data[0]) == 0xFD))
+    return true;  // an error can answer anything
+  const bool number = !data.empty() && data.find_first_not_of("0123456789") == std::string::npos;
+  AuiZone z;
+  AuiEvent e;
+  AuiClock c;
+  switch (step) {
+    case Step::HOME:
+      return data.size() == 1 && data[0] >= '1' && data[0] <= '8';
+    case Step::SELECT:
+      return data.empty();
+    case Step::CLOCK:
+      return parse_clock(data, c);
+    case Step::COUNTER:
+    case Step::ZONE_COUNT:
+    case Step::EVENT_COUNT:
+      return number && data.size() <= 5;  // the clock is a number too, of 13 digits
+    // The rest only turn away what is known to answer something else.
+    case Step::ZONE:
+      return !number && !parse_event(data, e);
+    case Step::EVENT:
+      return !number && !parse_zone(data, z);
+    case Step::CODE_CHECK:
+    case Step::COMMAND:
+      return !number && !parse_event(data, e) && !parse_zone(data, z);
+    case Step::NONE:
+      break;
+  }
+  return false;
 }
 
 void AuiClient::answer_(const std::string &data, uint32_t now) {
@@ -447,11 +483,7 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
     case Step::HOME:
       if (data.size() == 1 && data[0] >= '1' && data[0] <= '8') {
         this->home_ = data[0];
-        this->home_tries_ = 0;
-      } else if ((data.empty() || static_cast<uint8_t>(data[0]) != 0xFD) && ++this->home_tries_ < MAX_TRIES) {
-        this->need_sign_on_ = true;  // the answer to a query from before a restart: ask again
       } else {
-        this->home_tries_ = 0;
         this->sign_on_result_ = "no home partition given";
       }
       break;

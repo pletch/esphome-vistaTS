@@ -80,6 +80,11 @@ class AuiClient {
 
   // The next query to send, if one is due: fills `out` with the payload for the keypad reply.
   bool next_request(uint32_t now_ms, std::vector<uint8_t> &out);
+  // The request has not gone out on the bus yet: its answer isn't late.
+  void still_queued(uint32_t now_ms) {
+    if (this->step_ != Step::NONE)
+      this->sent_ms_ = now_ms;
+  }
   // Every F2 frame from the panel (the 0xF2 header first).
   void on_f2(const uint8_t *frame, int len, uint32_t now_ms);
   // Have the panel check a 4-digit code, as the 6270 does before its CS setup menu (k 0A). False if a
@@ -128,12 +133,14 @@ class AuiClient {
   enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND, HOME, SELECT, CLOCK };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
+  // Whether `data` has the form of an answer to `step`. The sequence bits come first; this catches a
+  // leftover that shares them, as one from before a restart may (one in eight).
+  static bool fits_(Step step, const std::string &data);
   void answer_(const std::string &data, uint32_t now_ms);
   void finish_events_();
 
   uint8_t address_;
   bool need_sign_on_{true};
-  uint8_t home_tries_{0};
   char home_{0};  // the partition the panel gave, while it is being selected
   std::string sign_on_result_;
   bool code_waiting_{false};

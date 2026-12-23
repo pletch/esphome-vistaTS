@@ -543,6 +543,11 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
     }
   }
 
+  // The wait for an answer starts once the request has gone out, not while it is queued: asking again
+  // then would send it twice, and the second answer would be taken for the next question's.
+  if (bus_.connected() && bus_.send_pending())
+    aui_.still_queued(now);
+
   // Queries go out only with transmit on, and never while the installer is programming.
   std::vector<uint8_t> req;
   if (transmit_ && bus_.connected() && !program_mode_ && aui_.next_request(now, req)) {

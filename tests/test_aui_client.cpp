@@ -94,7 +94,15 @@ struct Rig {
     }
     return "(none)";
   }
+  // A captured frame, as the answer to the last request: the panel repeats the low bits of its sequence.
   void reply(const char *frame) {
+    auto f = hex(frame);
+    if ((f[7] & 0xF0) == 0x50 && req.size() > 1)
+      f[7] = 0x50 | (req[1] & 0x07);
+    c.on_f2(f.data(), static_cast<int>(f.size()), now);
+  }
+  // A frame just as given.
+  void reply_as_is(const char *frame) {
     auto f = hex(frame);
     c.on_f2(f.data(), static_cast<int>(f.size()), now);
   }
@@ -245,7 +253,7 @@ static void t_sign_on() {
   CHECK(r.c.take_sign_on_result() == "partition 1 selected");
   r.next();
   CHECK(r.req[2] == 0x62 && r.req[3] == 0x03);
-  // A late answer to something else: asked again.
+  // A late answer to something else: ignored, and asked again when no other comes.
   Rig l(false);
   l.next();
   l.reply(EV_R383);
@@ -257,6 +265,76 @@ static void t_sign_on() {
   e.reply("F2 09 20 00 00 00 00 52 FD 32 64");
   CHECK(e.next() == "EC=3;Cl");
   CHECK(e.c.take_sign_on_result() == "no home partition given");
+}
+
+// 23 Dec 2026, address 2: the home partition was asked three times over, and each spare "1" was taken
+// for the next question's answer, so the clock became the config counter.
+static void t_leftover_replies() {
+  const char *home = "F2 09 20 00 00 00 00 51 FE 31 81";
+  const char *empty = "F2 08 20 00 00 00 00 54 FE B0";
+  Rig r(false);
+  r.answer_clock = false;
+  r.c.set_partitions({1});
+  r.next();
+  r.reply(home);
+  CHECK(r.next() == "EC=1");
+  r.reply(home);
+  r.reply(home);
+  CHECK(r.c.take_sign_on_result().empty());  // still waiting for the real answer
+  r.reply(empty);
+  CHECK(r.c.take_sign_on_result() == "partition 1 selected");
+  CHECK(r.next() == "CC");
+  r.reply(home);
+  r.reply(empty);
+  r.reply(CLOCK_0943);
+  struct tm t;
+  CHECK(r.c.panel_time(r.now, t));
+  CHECK(r.next() == "EC=3;Cl");
+  r.reply(CLOCK_0943);
+  CHECK(r.c.config_counter() != 2147483647);
+  r.reply(COUNTER_13);
+  CHECK(r.c.config_counter() == 13);
+  CHECK(r.next() == "EI=1;Ca");
+  r.reply(COUNT_2);
+  CHECK(r.next() == "EI=1;EC=1;Cl");
+  r.reply(COUNT_2);
+  r.reply(ZONE_FLOOD);
+  r.next();
+  r.reply(ZONE_FRONT);
+  CHECK(r.c.zones().size() == 2);
+  // A command isn't answered by a read's leftovers.
+  CHECK(r.c.start_disarm("1234"));
+  r.next();
+  r.reply(COUNT_2);
+  r.reply(ZONE_FRONT);
+  r.reply(EV_R383);
+  CHECK(r.c.take_command_result().empty());
+  r.reply("F2 0C 20 00 00 00 00 52 FE EC 01 00 01 A4");
+  CHECK(r.c.take_command_result() == "accepted");
+
+  // The right form but another query's sequence bits: a late answer to an older one. The frames and
+  // the queries' second bytes are those of the 23 Dec 2026 log.
+  Rig s(false);
+  while (s.next() != "(none)" && s.req[1] != 0x69) {
+  }
+  CHECK(s.req[3] == 0x0D);
+  s.reply_as_is("F2 09 20 00 00 00 00 50 FE 31 81");
+  uint32_t t0 = s.now;
+  s.now += 500;
+  CHECK(!s.c.next_request(s.now, s.req));  // still waiting
+  s.reply_as_is("F2 09 20 00 00 00 00 51 FE 31 81");
+  CHECK(s.next() == "EC=1" && s.now - t0 < 1000);
+
+  // Not asked again while the first copy is still queued; 3 s after it has gone out, it is.
+  Rig q(false);
+  q.next();
+  for (int i = 0; i < 100; i++) {
+    q.now += 100;
+    q.c.still_queued(q.now);
+    CHECK(!q.c.next_request(q.now, q.req));
+  }
+  const uint32_t gone = q.now;
+  CHECK(q.next() == "CC" && q.now - gone >= 3000 && q.now - gone < 3200);
 }
 
 static void t_commands() {
@@ -406,6 +484,7 @@ int main(int argc, char **argv) {
       {"event text", t_event_text},
       {"code check", t_code_check},
       {"sign-on", t_sign_on},
+      {"leftover replies", t_leftover_replies},
       {"commands", t_commands},
       {"panel clock", t_clock},
   };
