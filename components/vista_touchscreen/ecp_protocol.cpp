@@ -12,6 +12,7 @@
 #include <algorithm>
 #include "vista_bus.h"
 #include "expander_map.h"
+#include "hal/uart_ll.h"  // vistaTS
 
 VistaECP::VistaECP(VistaBus &vistabus) : vistabus_(vistabus) {}
 
@@ -114,6 +115,19 @@ static bool mark_pulse_edge_arrived(uint32_t timeout_ms) {
   return notified != k_tx_window_timer_sentinel;
 }
 
+// vistaTS: load one pulse byte straight into the UART, from internal RAM.
+//
+// uart_write_bytes() runs from flash.  After a quiet spell it returned about 115 us after the
+// panel's edge, at times 215, against 10-40 otherwise (Dec 2026).  A bit is 208 us: one bit late,
+// the start bit falls in address 0's slot and the address bit in the next address's, and the panel
+// polls two devices that never asked.  With this, 92 pulses took 73 us at most.
+//
+// The transmit FIFO is empty here: mark_pulse_() waits for that first, and only its task writes to
+// this UART.
+static void IRAM_ATTR __attribute__((noinline)) load_pulse_byte(uart_dev_t *hw, uint8_t byte) {
+  uart_ll_write_txfifo(hw, &byte, 1);
+}
+
 // Send the ECP address pulse mark for 'address' on the given UART.
 //
 // The ECP addressing scheme encodes the keypad address as a one-hot bitmask
@@ -177,7 +191,7 @@ void VistaECP::mark_pulse_(int uart_num, uint8_t address) {
                static_cast<unsigned>(k_first_edge_wait_ms), static_cast<unsigned>(address));
       return;
     }
-    uart_write_bytes(port, &snd_data[0], 1);
+    load_pulse_byte(UART_LL_GET_HW(uart_num), snd_data[0]);
 
     // Nothing further to send.  Returning now instead of blocking through two
     // more edge windows matters for two reasons: this runs on the
@@ -194,7 +208,7 @@ void VistaECP::mark_pulse_(int uart_num, uint8_t address) {
     if (!mark_pulse_edge_arrived(k_next_edge_wait_ms))
       return;
     if (snd_data[1] != 0)
-      uart_write_bytes(port, &snd_data[1], 1);
+      load_pulse_byte(UART_LL_GET_HW(uart_num), snd_data[1]);
 
     if (snd_data[2] == 0)
       return;
@@ -202,7 +216,7 @@ void VistaECP::mark_pulse_(int uart_num, uint8_t address) {
     // Wait for the third rising edge and send the third byte.
     if (!mark_pulse_edge_arrived(k_next_edge_wait_ms))
       return;
-    uart_write_bytes(port, &snd_data[2], 1);
+    load_pulse_byte(UART_LL_GET_HW(uart_num), snd_data[2]);
   };
 
   send_pulse_bytes();

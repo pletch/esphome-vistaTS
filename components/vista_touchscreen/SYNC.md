@@ -16,9 +16,9 @@ Previously `500392a` and `3a14779`.
 
 | File | Local changes |
 |---|---|
-| `vista_bus.h` / `vista_bus.cpp` | `vista_bus.h`: `SendStats`, counters filled by `dispatch_f6()` (`// vistaTS:`). Not needed in vistaECP-idf. |
+| `vista_bus.h` / `vista_bus.cpp` | `vista_bus.h`: `SendStats`, counters filled by `dispatch_f6()`; `send_pending()` (`// vistaTS:`). Not needed in vistaECP-idf. |
 | `ecp_protocol.h` | none |
-| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
+| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there.<br>`mark_pulse_()`: the pulse bytes are loaded by `load_pulse_byte()`, from internal RAM, in place of `uart_write_bytes()`, which could be most of a bit late (`// vistaTS:`). To go to vistaECP-idf too. |
 | `protocol_base.h` | none |
 | `ecp_prot_vista20P.h` | `check_send_q_impl()`: only keys merge with keys, never an AUI query with keys or another query (`// vistaTS:`). Safe for vistaECP-idf too, and needed there if it sends keys from its AUI address; not applied there. |
 | `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
@@ -31,7 +31,7 @@ Previously `500392a` and `3a14779`.
 
 `vista_touchscreen.{h,cpp}`, `raw_dump.{h,cpp}`, `panel_decoder.{h,cpp}`, `aui_client.{h,cpp}`,
 `event_text.{h,cpp}` and `__init__.py` are not copies. `aui_client` uses the
-request framing and sequence bytes of vistaECP-idf's `aui_manager.cpp`. `panel_decoder` follows the F7 rules of vistaECP-idf's
+request framing, sequence bytes and reply matching (the sequence's low three bits) of vistaECP-idf's `aui_manager.cpp`. `panel_decoder` follows the F7 rules of vistaECP-idf's
 `packet_dispatcher.cpp` (frame layout, 3-digit zones from the text) and
 `partition_manager.cpp` (which flags may open a zone, LOBAT is not a fault,
 alarm held across a rotating display) in a smaller form; a fix to those rules
@@ -63,3 +63,4 @@ there should be checked against it here. `tests/run.sh` replays frames through i
 |---|---|---|---|---|
 | 2026-12-13 | vistaECP → vistaTS | `3a14779` | all | initial copy |
 | 2026-12-14 | vistaECP → vistaTS | `beee227` | `vista_bus.*`, `ecp_prot_*.h` | `set_line_inversion()` (`invert_rx`, `invert_monitor`) for inverting interfaces (the BJT level shifter). vistaTS passes `invert_monitor` true, as it has no monitor UART. |
+| 2026-12-23 | both | uncommitted | `ecp_protocol.cpp` | `dispatch_ext_fb()`: no reply is read when the receiver's address byte never comes, and the wait ends early once the panel has sent another poll. Was a false "FB RF packet checksum failed". |
