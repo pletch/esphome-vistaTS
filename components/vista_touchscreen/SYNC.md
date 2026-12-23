@@ -18,7 +18,7 @@ Previously `500392a` and `3a14779`.
 |---|---|
 | `vista_bus.h` / `vista_bus.cpp` | `vista_bus.h`: `SendStats`, counters filled by `dispatch_f6()`; `send_pending()` (`// vistaTS:`). Not needed in vistaECP-idf. |
 | `ecp_protocol.h` | none |
-| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there.<br>`mark_pulse_()`: the pulse bytes are loaded by `load_pulse_byte()`, from internal RAM, in place of `uart_write_bytes()`, which could be most of a bit late (`// vistaTS:`). To go to vistaECP-idf too. |
+| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
 | `protocol_base.h` | none |
 | `ecp_prot_vista20P.h` | `check_send_q_impl()`: only keys merge with keys, never an AUI query with keys or another query (`// vistaTS:`). Safe for vistaECP-idf too, and needed there if it sends keys from its AUI address; not applied there. |
 | `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
@@ -64,3 +64,4 @@ there should be checked against it here. `tests/run.sh` replays frames through i
 | 2026-12-13 | vistaECP → vistaTS | `3a14779` | all | initial copy |
 | 2026-12-14 | vistaECP → vistaTS | `beee227` | `vista_bus.*`, `ecp_prot_*.h` | `set_line_inversion()` (`invert_rx`, `invert_monitor`) for inverting interfaces (the BJT level shifter). vistaTS passes `invert_monitor` true, as it has no monitor UART. |
 | 2026-12-23 | both | uncommitted | `ecp_protocol.cpp` | `dispatch_ext_fb()`: no reply is read when the receiver's address byte never comes, and the wait ends early once the panel has sent another poll. Was a false "FB RF packet checksum failed". |
+| 2026-12-23 | vistaECP → vistaTS | `556bce4` | `ecp_protocol.cpp`, `vista_bus.*` | The path from the panel's edge to the pulse byte runs from internal RAM: `gpio_isr_handler()` no longer reads the pin, and `send_pulse_byte_on_edge()` replaces `load_pulse_byte()` (vistaTS `b7ff9a4`, vistaECP-idf `0b7ff77`). `set_baud_fast()` moved to `vista_bus.cpp`, also in internal RAM. |
