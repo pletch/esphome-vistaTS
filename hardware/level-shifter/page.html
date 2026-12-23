@@ -66,7 +66,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 </figure>
 <figure>
 <div class="scroll"><!--PERFBOARD--></div>
-<figcaption>Component side, 30 × 9 holes (about 76 × 23 mm, pad-per-hole board). The coloured lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 stands on its three pins and covers columns 22–28, rows 5–7; its datasheet asks for no wires under it, so only its own pins’ runs are there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 13 nets are joined, there are no shorts, and no hole is used twice.</figcaption>
+<figcaption>Component side, 30 × 9 holes (about 76 × 23 mm, pad-per-hole board). The colored lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 stands on its three pins and covers columns 22–28, rows 5–7; its datasheet asks for no wires under it, so only its own pins’ runs are there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 14 nets are joined, there are no shorts, and no hole is used twice. C3, drawn dashed, is a 1206 on the underside, soldered across U1’s pins 1 and 2. The orange run from L1 to U1 is the filtered 12 V.</figcaption>
 </figure>
 </div>
 
@@ -100,11 +100,13 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
 <tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel's UART0_OUT, with jumpers in whatever order that header uses.</td></tr>
 <tr><td>U1</td><td>Traco TSR 2-2450, 5 V 2 A step-down, SIP-3</td><td>Pin 1 +Vin, pin 2 GND, pin 3 +Vout. Stand it with its marked face towards row 8 (the bottom edge in the drawing), so the pins read 1, 2, 3 from the left. <b>Check pin 1 against the marking on the case before soldering</b>: turned round, GND is still in the middle but +12 V and the 5 V output swap. Input 6.5–36 V, so 13.8–14.5 V while the supply charges its battery is fine. The datasheet lists no reverse-polarity protection.</td></tr>
-<tr><td>C1</td><td>22 µF 50 V electrolytic, up to 6.3 mm wide</td><td>U1's input. The datasheet recommends it where the 12 V is switched by a contact or plug. + to row 7, the striped side to row 6.</td></tr>
-<tr><td>C2</td><td>47 µF 25 V electrolytic, up to 6.3 mm wide</td><td>U1's output; optional (the datasheet needs none, and allows 600 µF in all, the CrowPanel's own included). + to column 26, the striped side to column 25.</td></tr>
+<tr><td>L1</td><td>10 µH from the inductor kit (1.62 A, 0.05 Ω, radial, 6 × 8 mm)</td><td>In the +12 V to U1 only; Q1 and R10 take their 12 V before it. Either way round; bend the leads to 0.1 in. Check the value before fitting: 10 µH is often marked 100, and 101 is 100 µH. A substitute needs at least 1.5 A, such as the Würth 7447462100 (Mouser 710-7447462100).</td></tr>
+<tr><td>C1</td><td>47 µF 50 V low-ESR electrolytic, Rubycon, 6.3 × 11 mm, 0.3 Ω (pack of 15; alternate: Panasonic EEU-FR1H470)</td><td>U1's input, and it damps L1. It also covers the 22 µF the datasheet recommends where the 12 V is switched by a contact or plug. + to row 7, the striped side to row 6.</td></tr>
+<tr><td>C3</td><td>4.7 µF 50 V X7R 1206 (Samsung CL31B475KBHNNNE, as on the vistaECP board)</td><td>On the underside, across U1's pins 1 and 2 (columns 24 and 25, row 6). It carries most of the high-frequency current.</td></tr>
+<tr><td>C2</td><td>47 µF 50 V electrolytic, Rubycon, 6.3 × 11 mm, as C1</td><td>U1's output; optional (the datasheet needs none, and allows 600 µF in all, the CrowPanel's own included). + to column 26, the striped side to column 25.</td></tr>
 <tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's <b>UART_5V_IN</b> connector, J10, a <b>4-pin</b> XH2.54. On the V1.1 schematic, pin 3 is +5V_IN, pin 4 is GND, and pins 1 and 2 are a UART (TXD3, RXD3): use a 4-way XH housing with wires in positions 3 and 4 only, and find pin 1 by the board's marking before crimping. 22 AWG, the largest XH takes, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
 </tbody></table>
-<p>All of these except U1, C1, C2 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1, C1, C2 and J3.</p>
+<p>All of these except U1, L1, C1, C2, C3 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1, L1, C1, C2, C3 and J3.</p>
 
 <h2>Checks at 3.3 V logic</h2>
 <ul>
@@ -116,16 +118,19 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <li><b>Idle and boot are safe.</b> R13, R11 and R10 hold everything off, so Green isn't driven. When the UART is idle, its inverted TX output is low, so Green stays low.</li>
 <li><b>Timing:</b> each edge is delayed by under 5 µs, which is less than 3 % of a 208 µs bit.</li>
 <li><b>Power:</b> the CrowPanel's budget is about 7 W (PLAN.md, about 1.4 A at 5 V at its peak). U1 is rated 2 A. At about 94 % efficiency it takes about 0.6 A from the 12 V supply and loses about half a watt, so it needs no heatsink. The 0.6 A comes in on J1's +12 V and Black terminals: make the row 3 ground and row 8 +12 V runs, and the 5 V and ground runs to J3, in 22 AWG or heavier. The datasheet suggests a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't have one.</li>
+<li><b>Ripple on +12 V and Black:</b> L1 is in series with the whole loop, so it keeps U1's switching current off both wires. At 300 kHz it is about 19 Ω: 200 mV of ripple across C1 and C3 puts only about 10 mA into the supply wires (estimates: U1's switching frequency and input ripple aren't confirmed). L1 with C1 and C3 resonates near 7 kHz at about 0.44 Ω, far below U1's input resistance of about 20 Ω, so the filter is stable. L1 drops about 0.03 V at 0.6 A.</li>
+<li><b>Slower load changes</b> (backlight, audio) pass through the filter. Run +12 V and Black as a twisted pair straight back to the 12 V supply, and join the panel's ground to the supply's negative there, at one point. Don't bring a second Black from the panel to J1, or part of the 0.6 A returns through the panel's ground wire.</li>
 </ul>
 
 <h2>Bring-up</h2>
 <ol>
-<li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4, columns 14/15 and columns 24/25/26 have runs 0.1 in apart.</li>
+<li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4, columns 14/15 and columns 24/25/26 have runs 0.1 in apart. So do columns 16/17 at rows 7 and 8, where a bridge would short out L1 without any other sign.</li>
 <li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V.</li>
 <li>Connect +12 V and Black only, with nothing on J3. First check the polarity at J1 with a meter: reversed, it can destroy U1. J3 should read 5.0 V (4.9–5.1 V). Only then connect J3 to the CrowPanel's J10 (pins 3 and 4), with its power switch SW1 on. USB-C can stay plugged in for logs: on the V1.1 schematic each 5 V input (J10 pin 3 and both USB-C ports) reaches the board through its own DSS34 Schottky diode, so neither can feed the other, and whichever is higher supplies the board. Those diodes drop about 0.4 V, so the board's own 5 V rail runs near 4.6 V; that is normal.</li>
 <li>Still on +12 V and Black only: 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
 <li>Set <code>invert_rx: false</code> and keep <code>transmit: false</code>. Connect Yellow and confirm F7 frames decode.</li>
 <li>Scope Green while the board transmits, and power-cycle the CrowPanel on the bus to confirm it doesn't put junk on the bus at boot.</li>
+<li>Scope +12 V to Black at J1 with a short ground spring, at full backlight with audio playing, then the same at C1. J1 should show much less switching ripple than C1.</li>
 </ol>
 </main>
 </body></html>

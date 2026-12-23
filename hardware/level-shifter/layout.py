@@ -38,9 +38,13 @@ PARTS = {
     # +Vin, GND, +Vout left to right (datasheet, Oct 2026). Body 14.0 x 7.5 mm, pin 1 4.4 mm from
     # its left end, so it covers columns 22.3-27.8, rows 4.5-7.5. The datasheet asks for no traces
     # under it: only the three pins' own ways out are.
-    "U1": ("sip3", "TSR 2-2450", [(24, 6, "V12", "VIN"), (25, 6, "GND", "GND"), (26, 6, "V5", "VOUT")]),
-    # C1 as the datasheet recommends where the 12 V is switched by a contact or plug; C2 is optional.
-    "C1": ("cap", "22 µF", [(20, 7, "V12", "+"), (20, 6, "GND", "-")]),
+    "U1": ("sip3", "TSR 2-2450", [(24, 6, "V12F", "VIN"), (25, 6, "GND", "GND"), (26, 6, "V5", "VOUT")]),
+    # L1 with C1 and C3 keeps U1's switching current off the supply's +12 V and Black. Q1 and R10
+    # stay on the J1 side of L1. C3 is a 1206 on the underside, across U1's pins 1 and 2.
+    "L1": ("ind", "10 µH", [(16, 7, "V12", "1"), (17, 7, "V12F", "2")]),
+    "C1": ("cap", "47 µF", [(20, 7, "V12F", "+"), (20, 6, "GND", "-")]),
+    "C3": ("smd", "4.7 µF", [(24, 6, "V12F", "1"), (25, 6, "GND", "2")]),
+    # C2 is optional.
     "C2": ("cap", "47 µF", [(26, 1, "V5", "+"), (25, 1, "GND", "-")]),
     "J3": ("block2", "5 V out", [(29, 4, "GND", "GND"), (29, 6, "V5", "+5V")]),
 }
@@ -56,7 +60,8 @@ WIRES = {
     "V33": [[(14, 0), (18, 0), (18, 1), (19, 1)]],
     "GRN": [[(0, 5), (2, 5)]],
     "Q1C": [[(7, 5), (8, 5)]],
-    "V12": [[(0, 7), (9, 7), (9, 8), (24, 8), (24, 6)], [(20, 7), (20, 8)]],
+    "V12": [[(0, 7), (9, 7), (9, 8), (16, 8), (16, 7)]],
+    "V12F": [[(17, 7), (17, 8), (24, 8), (24, 6)], [(20, 7), (20, 8)]],
     "V5": [[(26, 6), (26, 1)], [(26, 3), (28, 3), (28, 6), (29, 6)]],
     "Q1B": [[(8, 6), (10, 6)]],
     "Q3C": [[(14, 6), (15, 6)]],
@@ -69,8 +74,9 @@ NETLIST = {
     "YEL": {"J1.YEL", "D1.K", "R4.1"},
     "GRN": {"J1.GRN", "D3.K", "R12.1"},
     "GND": {"J1.BLK", "J2.GND", "D1.A", "D3.A", "R6.2", "Q4.E", "R11.2", "Q3.E", "R13.2",
-            "U1.GND", "C1.-", "C2.-", "J3.GND"},
-    "V12": {"J1.+12V", "Q1.E", "R10.2", "U1.VIN", "C1.+"},
+            "U1.GND", "C1.-", "C2.-", "C3.2", "J3.GND"},
+    "V12": {"J1.+12V", "Q1.E", "R10.2", "L1.1"},
+    "V12F": {"L1.2", "U1.VIN", "C1.+", "C3.1"},
     "V5": {"U1.VOUT", "C2.+", "J3.+5V"},
     "V33": {"J2.3V3", "R8.2"},
     "RX": {"J2.RX", "Q4.C", "R8.1"},
@@ -86,12 +92,12 @@ NETLIST = {
 LABEL = {
     "R4": (5, 0.55, "middle"), "R8": (12, 0.75, "middle"), "R1": (12, 6.75, "middle"),
     "R12": (4.5, 4.55, "middle"), "Q4": (9.2, -0.75, "middle"), "Q1": (8, 8.15, "middle"),
-    "Q3": (15.2, 7.15, "middle"), "D1": (2.4, 2.15, "start"), "D3": (1.4, 4.15, "start"),
+    "Q3": (14.9, 7.3, "end"), "D1": (2.4, 2.15, "start"), "D3": (1.4, 4.15, "start"),
     "R6": (7.6, 2.15, "end"), "R10": (9.5, 8.15, "start"), "R11": (13.6, 4.65, "end"),
-    "R3": (16, 6.45, "middle"), "R13": (17.5, 5.1, "start"), "C1": (18.6, 7.4, "end"), "C2": (27.35, 1.15, "start"),
+    "R3": (16.45, 5.6, "start"), "R13": (17.5, 5.1, "start"), "L1": (16.5, 6.6, "middle"), "C1": (20.2, 5.2, "middle"), "C3": (24.4, 8.13, "start"), "C2": (27.35, 1.15, "start"),
 }
 
-COLOR = {"YEL": "var(--yel)", "GRN": "var(--grn)", "GND": "var(--ink)", "V12": "var(--red)",
+COLOR = {"YEL": "var(--yel)", "GRN": "var(--grn)", "GND": "var(--ink)", "V12": "var(--red)", "V12F": "var(--v3)",
          "V33": "var(--v3)", "RX": "var(--sig)", "TX": "var(--sig)",
          "V5": "var(--v5)"}
 
@@ -114,13 +120,16 @@ def holes(poly):
 def check():
     errors = []
     pad_at, pins_by_net = {}, {}
-    for ref, (_, _, pads) in PARTS.items():
+    for ref, (kind, _, pads) in PARTS.items():
         for i, (c, r, net, label) in enumerate(pads):
             if not (0 <= c < COLS and 0 <= r < ROWS):
                 errors.append(f"{ref} pad off the board at {(c, r)}")
-            if (c, r) in pad_at:
+            # An underside 1206 is soldered to pads that already hold a pin of the same net.
+            if kind == "smd" and pad_at.get((c, r), ("", ""))[1] != net:
+                errors.append(f"{ref} at {(c, r)} has no {net} pin to solder to")
+            if (c, r) in pad_at and kind != "smd":
                 errors.append(f"hole {(c, r)} used by {pad_at[(c, r)][0]} and {ref}")
-            pad_at[(c, r)] = (ref, net)
+            pad_at.setdefault((c, r), (ref, net))
             pins_by_net.setdefault(net, set()).add(pin_name(ref, i, label))
     if pins_by_net != NETLIST:
         for net in sorted(set(pins_by_net) | set(NETLIST)):
@@ -223,6 +232,13 @@ def perfboard():
             (c0, r0, *_), (c1, r1, *_) = pads
             dx, dy = c0 - c1, r0 - r1  # towards the + lead
             o.append(t(X(c0) + 12 * dx + 14 * abs(dy), Y(r0) + 5, "+", "pl"))
+
+        elif kind == "ind":
+            o.append(f'<circle class="cap" cx="{sum(xs) / 2}" cy="{sum(ys) / 2}" r="{3 / 2.54 * P:.1f}"/>')
+
+        elif kind == "smd":  # on the underside: dashed
+            o.append(f'<rect class="sw" style="stroke-dasharray:3 2" x="{min(xs) - 4}" y="{ys[0] - 9.5}" '
+                     f'width="{max(xs) - min(xs) + 8}" height="19" rx="2"/>')
 
         elif kind in ("res", "res1w"):
             h = 14 if kind == "res1w" else 11
@@ -365,7 +381,10 @@ def schematic():
     A(t(30, 614, "Power: +12 V → U1 → CrowPanel 5V_IN", "sh", "start"))
     y = 660
     term(140, y, "+12 V  J1")
-    wire((140, y), (330, y))
+    wire((140, y), (160, y))
+    A(f'<path class="sw" d="M160 {y}' + "a7 7 0 0 1 14 0" * 4 + '"/>')
+    A(t(188, y - 14, "L1 10 µH", "sl"))
+    wire((216, y), (380, y))
     def cap(x, lab, left=False):  # electrolytic, + at the top
         dot(x, y)
         wire((x, y), (x, y + 32))
@@ -374,18 +393,23 @@ def schematic():
         A(t(x - 10, y + 24, "+", "sl"))
         A(t(x + (-18 if left else 18), y + 42, lab, "sl", "end" if left else "start"))
 
-    cap(250, "C1 22 µF", left=True)
-    A(f'<rect class="rs" x="330" y="{y - 30}" width="170" height="80" rx="4"/>')
-    A(t(415, y - 14, "U1 TSR 2-2450", "sl"))
-    A(t(345, y + 4, "1 +Vin", "sl", "start")); A(t(485, y + 4, "3 +Vout", "sl", "end"))
-    A(t(415, y + 34, "2 GND", "sl"))
-    wire((415, y + 50), (415, y + 70)); gnd(415, y + 70)
-    wire((500, y), (640, y))
-    cap(570, "C2 47 µF")
+    cap(245, "C1 47 µF", left=True)
+    dot(345, y)  # C3, ceramic
+    wire((345, y), (345, y + 33))
+    A(f'<path class="sw" d="M333 {y + 33}h24M333 {y + 41}h24"/>')
+    wire((345, y + 41), (345, y + 70)); gnd(345, y + 70)
+    A(t(327, y + 42, "C3 4.7 µF", "sl", "end"))
+    A(f'<rect class="rs" x="380" y="{y - 30}" width="170" height="80" rx="4"/>')
+    A(t(465, y - 14, "U1 TSR 2-2450", "sl"))
+    A(t(395, y + 4, "1 +Vin", "sl", "start")); A(t(535, y + 4, "3 +Vout", "sl", "end"))
+    A(t(465, y + 34, "2 GND", "sl"))
+    wire((465, y + 50), (465, y + 70)); gnd(465, y + 70)
+    wire((550, y), (640, y))
+    cap(595, "C2 47 µF")
     term(640, y, "J3 +5 V → CrowPanel 5V_IN", right=True)
     return ('<svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into '
             'Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 '
-            'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator with C1 at its input and C2 at its output, whose 5 V goes '
+            'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes '
             'out on J3 to the CrowPanel.">' + "\n".join(s) + "</svg>")
 
 
@@ -395,7 +419,7 @@ def main():
         print("\n".join(errs))
         sys.exit(1)
     print(f"netlist check: {len(NETLIST)} nets, "
-          f"{sum(len(p[2]) for p in PARTS.values())} pads, all joined, no shorts")
+          f"{sum(len(p[2]) for p in PARTS.values())} pins, all joined, no shorts")
     page = (HERE / "page.html").read_text()
     page = page.replace("<!--SCHEMATIC-->", schematic()).replace("<!--PERFBOARD-->", perfboard())
     (HERE / "level_shifter.html").write_text(page)
