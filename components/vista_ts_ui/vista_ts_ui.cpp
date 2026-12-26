@@ -394,10 +394,13 @@ void VistaTsUi::loop() {
   uint32_t idle = lv_display_get_inactive_time(nullptr);
   uint32_t now = millis();
   this->audio_loop_(m, now);
-  // Back to the home partition after a while untouched, as on the ProSeries.
-  if (this->partition_ != this->partition_names_.front().first && idle > this->settings_.return_home_minutes * 60000u &&
-      !this->entry_active_())
-    this->select_partition_(this->partition_names_.front().first);
+  // Back to the home partition's Security page after a while untouched, from any page (Tim, Dec 2026).
+  const uint8_t home = this->partition_names_.front().first;
+  if ((this->partition_ != home || this->page_ != Page::SECURITY) &&
+      idle > this->settings_.return_home_minutes * 60000u && !this->entry_active_()) {
+    this->select_partition_(home);
+    this->go_(Page::SECURITY);
+  }
   // The emergency sheet closes itself after 15 seconds untouched.
   if (this->emergency_open_ && idle > 15000)
     this->open_emergency_(false);

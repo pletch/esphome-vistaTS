@@ -85,7 +85,7 @@ struct ScreenSettings {
   uint8_t volume{1};  // 0 low, 1 medium, 2 high
   bool key_beeps{true};
   bool delay_beeps{true};
-  uint8_t return_home_minutes{2};
+  uint8_t return_home_minutes{2};  // back to the home partition's Security page
   bool instant_default{false};
   bool events_need_code{false};  // as the 6270 here: the event log needs no code (Tim, Dec 2026)
   bool settings_need_code{true};

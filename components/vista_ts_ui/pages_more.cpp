@@ -1003,7 +1003,7 @@ void VistaTsUi::rebuild_settings_pane_() {
       for (int i = 0; i < 3; i++)
         if (HOME[i] == st.return_home_minutes)
           hs = i;
-      seg(row("Back to the home partition", "After this long untouched"), {"1 min", "2 min", "5 min"}, hs,
+      seg(row("Back to the Security page", "Home partition, after this long untouched"), {"1 min", "2 min", "5 min"}, hs,
           [&st](int i) { st.return_home_minutes = HOME[i]; });
       toggle(row("Instant on by default", "Instant arming has no entry delay; off is safer"), st.instant_default,
              [&st]() { st.instant_default = !st.instant_default; });

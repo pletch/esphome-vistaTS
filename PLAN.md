@@ -156,8 +156,9 @@ panel-supported way; otherwise those controls are hidden.
 ### Active partition (Security, Zones, Console)
 - Every alarm page shows the active partition as a chip beside the page title ("Partition 1 · House",
   names from YAML). Tapping it lists each partition with a status dot and its state (green ready,
-  orange not ready / arming, red armed or alarm); picking one switches the page. The screen returns
-  to its home partition after 2 minutes, as on the ProSeries.
+  orange not ready / arming, red armed or alarm); picking one switches the page. After 2 minutes
+  untouched (Settings: 1, 2 or 5), the screen returns to its home partition's Security page from any
+  page, except during an entry delay.
 - Commands go to the chosen partition and need a code valid there; Zones shows only that partition's
   zones; Console keys go to it.
 - Config sketch: `partitions: [{number: 1, name: House}, {number: 2, name: Workshop}]`; the first is
