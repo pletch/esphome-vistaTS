@@ -88,6 +88,8 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
   reboot_timeout: 0s
+  # Wall powered: no radio sleep, which added up to 0.4 s to each reply.
+  power_save_mode: none
 
 vista_touchscreen:
   id: vista_ts
