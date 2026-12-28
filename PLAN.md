@@ -241,6 +241,7 @@ interactive). Rules the later mock-ups assume, proposed and not yet confirmed by
   known state, and arming/disarming/bypass switched off; nothing pressed is queued. On reconnect the
   status is read before anything can be sent. HA is told so it can notify.
 - **Start-up** shows its steps; the alarm pages open as soon as the panel answers, HA is optional.
+  After 30 s with nothing from the panel it says "No data from the panel" and which wires to check.
 - **Partitions** page: one card per partition with status, zones, troubles, arm/disarm (the panel
   checks the code's partition access) and "Show on this screen"; Vista-20P common partition 3 shown
   read-only if used.
@@ -526,7 +527,7 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
   monitoring company may still call (OK, or gone after a minute). Simulator scenarios `fire` and `co`.
   On the bus, silenced = fire bits still set with the in-alarm bit off, and a cancel = display text
   containing CANCEL: both to be confirmed by the Phase 4 alarm captures.
-- **Screenshot check:** `tools/shots_compare.py check` runs the 50 shots with the simulator's clock
+- **Screenshot check:** `tools/shots_compare.py check` runs the 63 shots with the simulator's clock
   fixed at 9:41 PM (`fixed_time`) and compares them pixel by pixel with `sim/shots/`; two runs
   of the same code match exactly. A changed screen gets a `.diff.png` with the changed pixels in
   magenta. After a deliberate change, `--update` makes the new shots the reference (commit them

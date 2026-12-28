@@ -23,6 +23,8 @@ using namespace vista_ts_ui;
 class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
  public:
   void set_bypass_individually(bool v) { this->bypass_individually_ = v; }
+  // No panel until the first set_scenario() or set_panel_connected(true).
+  void set_start_silent(bool v) { this->start_silent_ = v; }
   void set_ha_connected(bool v) {
     this->model_.ha_connected = v;
     this->ha_version_++;
@@ -108,6 +110,7 @@ class VistaTsSim : public Component, public AlarmBackend, public HaBackend {
   // Zones bypassed while open: still open behind the bypass, so open again once it clears.
   std::set<uint16_t> open_behind_bypass_;
   std::string initial_scenario_{"not_ready"};
+  bool start_silent_{false};
   std::string console_buf_;
   uint32_t last_tick_{0};
   uint32_t lcd_cycle_{0};

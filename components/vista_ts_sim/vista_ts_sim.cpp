@@ -36,6 +36,8 @@ void VistaTsSim::set_fixed_time(bool on) {
 void VistaTsSim::setup() {
   this->model_.panel_connected = true;
   this->set_scenario(this->initial_scenario_);
+  if (this->start_silent_)
+    this->model_.panel_connected = false;
 }
 
 void VistaTsSim::set_panel_connected(bool connected) {
@@ -92,6 +94,9 @@ void VistaTsSim::reset_zones_() {
 }
 
 void VistaTsSim::set_scenario(const std::string &name) {
+  // Countdowns and the display's fault cycle start afresh, so every run gives the same pictures.
+  this->last_tick_ = millis();
+  this->lcd_cycle_ = 0;
   this->reset_zones_();
   this->model_.partitions.clear();
   this->model_.ac_power = true;
@@ -320,6 +325,7 @@ void VistaTsSim::arm(uint8_t partition, ArmMode mode, bool instant, const char *
   }
   ESP_LOGI(TAG, "Arm %s%s on partition %u", arm_mode_name(mode), instant ? " (instant)" : "", partition);
   p->state = PartitionState::EXIT_DELAY;
+  this->last_tick_ = millis();  // a full first second
   p->mode = mode;
   p->instant = instant;
   p->exit_remaining = mode == ArmMode::AWAY ? 45 : 30;

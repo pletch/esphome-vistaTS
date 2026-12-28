@@ -23,6 +23,7 @@ vista_ts_ui:
 vista_ts_sim:
   id: sim
   fixed_time: true
+  start_silent: true
 
 display:
   - platform: sdl
@@ -45,6 +46,12 @@ script:
           filename: !lambda return name + ".bmp";
   - id: shots
     then:
+      # Start-up with no panel, then the message after 30 s of silence.
+      - script.execute: { id: snap, name: "62-starting-up" }
+      - script.wait: snap
+      - delay: 31s
+      - script.execute: { id: snap, name: "63-no-data-from-panel" }
+      - script.wait: snap
       # Security page in each state.
       - lambda: id(sim).set_scenario("not_ready"); id(ui).show_page("security");
       - script.execute: { id: snap, name: "01-security-not-ready" }
@@ -162,6 +169,7 @@ script:
       - lambda: id(sim).set_scenario("entry"); id(ui).show_page("security");
       - script.execute: { id: snap, name: "30-entry-delay" }
       - script.wait: snap
+      - delay: 600ms  # well inside the countdown's second second
       - lambda: id(ui).type_code("0000");
       - script.execute: { id: snap, name: "31-entry-delay-refused" }
       - script.wait: snap

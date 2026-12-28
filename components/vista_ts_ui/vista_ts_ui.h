@@ -348,6 +348,8 @@ class VistaTsUi : public Component {
   std::function<void(const char *)> opad_done_;
   bool opad_open_{false};
   bool ever_connected_{false};
+  uint32_t started_at_{0};     // first loop; millis() does not start at 0 in the simulator
+  bool start_silent_{false};  // nothing from the panel in the first 30 s
   uint32_t lost_since_{0};
   bool saver_on_{false};
   // Backlight level as last set: 0 off, else percent; -1 not set yet.
@@ -529,7 +531,7 @@ class VistaTsUi : public Component {
   } ent_{};
   CodePad entry_pad_;
   struct {
-    lv_obj_t *boot, *boot_steps[3], *lost, *lost_title, *lost_text, *lost_card_sub;
+    lv_obj_t *boot, *boot_steps[3], *silent, *lost, *lost_title, *lost_text, *lost_card_sub;
   } conn_{};
   struct {
     lv_obj_t *layer, *block, *clock, *ampm, *date, *pill, *pill_icon, *pill_text, *trouble, *emergency;

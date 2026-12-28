@@ -1416,6 +1416,25 @@ void VistaTsUi::build_connection_() {
                            "The alarm system runs on its own; its keypads work while this screen starts.");
   lv_obj_align(n, LV_ALIGN_BOTTOM_MID, 0, -40);
 
+  // Covers the steps when nothing has come from the panel since start-up.
+  c.silent = this->box(c.boot, 0, 0, W, H, C_BG);
+  lv_obj_t *sc = this->box(c.silent, (W - 680) / 2, 120, 680, 360, C_CARD, 18);
+  badge(this, sc, 32, 32, 72, C_ORANGE, I_LINK_OFF, FontRole::ICON40);
+  lv_obj_set_pos(this->text(sc, FontRole::R26M, C_TEXT, "No data from the panel"), 124, 36);
+  lv_obj_set_pos(this->text(sc, FontRole::R16, C_ORANGE_FG, "Nothing heard since this screen started · still listening"),
+                 124, 76);
+  wrap_text(this, sc, FontRole::R16, C_SOFT,
+            "Check the yellow (data) and black (ground) wires, from the panel's keypad terminals through the "
+            "interface board to this screen. Also check that the panel has power and its own keypads show text.",
+            32, 136, 616);
+  wrap_text(this, sc, FontRole::R16, C_SOFT,
+            "This screen can't show the alarm's status or send it commands until data arrives. It opens by itself "
+            "when it does.",
+            32, 214, 616);
+  wrap_text(this, sc, FontRole::R14, C_MUTED,
+            "The alarm system runs on its own; if its keypads show text, use them meanwhile.", 32, 360 - 32 - 20, 616);
+  show(c.silent, false);
+
   int32_t lh = H - HEAD_H - FOOT_H;
   c.lost = this->box(this->root_, 0, HEAD_H, W, lh, C_BG);
   lv_obj_set_clickable(c.lost, true);
@@ -1444,6 +1463,7 @@ void VistaTsUi::refresh_connection_() {
   show(c.boot, !this->ever_connected_ && !m.panel_connected);
   if (!this->ever_connected_ && !m.panel_connected)
     lv_obj_move_foreground(c.boot);
+  show(c.silent, this->start_silent_);
   bool lost = this->panel_lost_();
   if (!lost)
     this->lost_clock_.clear();

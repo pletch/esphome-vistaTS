@@ -386,6 +386,9 @@ void VistaTsUi::dump_config() {
                 (this->arm_modes_ & 2) ? "stay " : "", (this->arm_modes_ & 4) ? "night" : "");
 }
 
+// The panel sends something every few seconds, so this long with nothing means a wiring fault.
+static const uint32_t START_SILENT_MS = 30000;
+
 void VistaTsUi::loop() {
   if (this->backend_ == nullptr)
     return;
@@ -393,6 +396,8 @@ void VistaTsUi::loop() {
   const auto &m = this->backend_->model();
   uint32_t idle = lv_display_get_inactive_time(nullptr);
   uint32_t now = millis();
+  if (this->started_at_ == 0)
+    this->started_at_ = now;
   this->audio_loop_(m, now);
   // Back to the home partition's Security page after a while untouched, from any page (Tim, Dec 2026).
   const uint8_t home = this->partition_names_.front().first;
@@ -429,6 +434,10 @@ void VistaTsUi::loop() {
     this->lost_since_ = 0;
   } else if (this->ever_connected_ && this->lost_since_ == 0) {
     this->lost_since_ = now;
+    this->dirty_();
+  } else if (!this->ever_connected_ && !this->start_silent_ && now - this->started_at_ > START_SILENT_MS) {
+    this->start_silent_ = true;
+    ESP_LOGW(TAG, "No data from the panel since start-up: check the yellow and ground wires");
     this->dirty_();
   }
   // An alarm or an entry delay ends cleaning at once.
