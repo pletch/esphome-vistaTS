@@ -287,4 +287,28 @@ script:
       - lambda: id(sim).fail_arm();
       - script.execute: { id: snap, name: "61-security-did-not-arm" }
       - script.wait: snap
+      # Weather: in the Security header, on the screensaver, and gone during an alarm.
+      - lambda: |-
+          id(ui).tap(512, 455);
+          id(sim).set_scenario("ready"); id(ui).show_page("security");
+          esphome::vista_ts_ui::Weather w;
+          w.now = 41; w.high = 47; w.low = 31; w.precip = 20;
+          w.code_now = 2; w.code_today = 2; w.is_day = false;
+          id(ui).set_weather(w);
+      - script.execute: { id: snap, name: "64-weather-header" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("alerts"); id(ui).show_screensaver();
+      - script.execute: { id: snap, name: "65-weather-screensaver" }
+      - script.wait: snap
+      # The widest it gets: three digits, a long name, snow.
+      - lambda: |-
+          esphome::vista_ts_ui::Weather w;
+          w.now = -12; w.high = 104; w.low = -18; w.precip = 100;
+          w.code_now = 57; w.code_today = 75;
+          id(ui).set_weather(w);
+      - script.execute: { id: snap, name: "67-weather-screensaver-wide" }
+      - script.wait: snap
+      - lambda: id(sim).set_scenario("alarm"); id(ui).show_page("security");
+      - script.execute: { id: snap, name: "66-weather-hidden-in-alarm" }
+      - script.wait: snap
       - lambda: exit(0);

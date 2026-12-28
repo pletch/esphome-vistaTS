@@ -1056,6 +1056,12 @@ void VistaTsUi::rebuild_settings_pane_() {
       value(row("Wi-Fi", signal), ssid);
       value(row("IP address", ""), ip);
       value(row("Home Assistant API", "Encrypted"), this->ha_up_() ? "Connected" : "Waiting", C_SOFT);
+#ifdef USE_VISTA_TS_WEATHER
+      value(row("Weather", "Weather data by Open-Meteo.com"),
+            this->weather_known_ ? "Updated " + std::to_string((millis() - this->weather_at_) / 60000) + " min ago"
+                                 : "None yet",
+            C_SOFT);
+#endif
       break;
     }
     case 5:
@@ -1483,6 +1489,8 @@ void VistaTsUi::refresh_connection_() {
 // Screensaver and clean screen
 // ======================================================================================
 
+static constexpr int32_t SAVER_CARD_W = 420, SAVER_CARD_H = 280;
+
 void VistaTsUi::build_saver_() {
   auto &s = this->saver_;
   s.layer = this->box(this->root_, 0, 0, W, H, 0x000000);
@@ -1504,6 +1512,22 @@ void VistaTsUi::build_saver_() {
   s.pill_text = this->text(s.pill, FontRole::R18M, C_SOFT, "");
   lv_obj_align(s.pill_text, LV_ALIGN_LEFT_MID, 54, 0);
   s.trouble = this->text(s.block, FontRole::R16, C_ORANGE_FG, "");
+  // The weather card, left of the clock: now on top, the day below.
+  s.card = this->box(s.layer, 0, 0, SAVER_CARD_W, SAVER_CARD_H, 0x161c28, 24);
+  s.art = lv_image_create(s.card);
+  lv_obj_set_pos(s.art, 30, 30);
+  s.temp = this->text(s.card, FontRole::R72, C_TEXT, "");
+  lv_obj_set_pos(s.temp, 182, 34);
+  s.now = this->text(s.card, FontRole::R22M, C_SOFT, "");
+  lv_obj_set_pos(s.now, 184, 122);
+  this->box(s.card, 30, 180, SAVER_CARD_W - 60, 1, C_BORDER);
+  for (int i = 0; i < 3; i++) {
+    const int32_t x = 30 + i * 124;
+    s.day_label[i] = this->text(s.card, FontRole::R16, C_MUTED, i == 0 ? "High" : i == 1 ? "Low" : "Rain");
+    lv_obj_set_pos(s.day_label[i], x, 198);
+    s.day_value[i] = this->text(s.card, FontRole::R26M, C_TEXT, "");
+    lv_obj_set_pos(s.day_value[i], x, 222);
+  }
   s.emergency = this->box(s.layer, 20, H - 20 - 44, 148, 44, 0x1a0e0e, 22);
   lv_obj_set_style_border_width(s.emergency, 1, 0);
   lv_obj_set_style_border_color(s.emergency, lv_color_hex(0x3d1f1f), 0);
@@ -1560,10 +1584,25 @@ void VistaTsUi::refresh_saver_() {
   set_text(s.ampm, ampm);
   lv_obj_update_layout(s.clock);
   int32_t cw = lv_obj_get_width(s.clock);
-  lv_obj_set_pos(s.clock, (640 - cw) / 2 - (ampm.empty() ? 0 : 30), 0);
-  lv_obj_set_pos(s.ampm, (640 - cw) / 2 - 30 + cw + 12, 78);
+  // With weather, the card takes the left and the clock's block the right; else the clock is centered.
+  const bool weather = this->weather_known_;
+  const int32_t bw = weather ? 460 : 640;
+  lv_obj_set_width(s.block, bw);
+  lv_obj_set_pos(s.clock, (bw - cw) / 2 - (ampm.empty() ? 0 : 30), 0);
+  lv_obj_set_pos(s.ampm, (bw - cw) / 2 - 30 + cw + 12, 78);
   set_text(s.date, m.date);
   lv_obj_align(s.date, LV_ALIGN_TOP_MID, 0, 160);
+  show(s.card, weather);
+  if (weather) {
+    const Weather &w = this->weather_;
+    lv_image_set_src(s.art, &this->weather_art_[static_cast<size_t>(weather_art(w.code_now, w.is_day))]);
+    set_text(s.temp, std::to_string(w.now) + "°");
+    set_text(s.now, weather_name(w.code_now, w.is_day));
+    set_text(s.day_value[0], std::to_string(w.high) + "°");
+    set_text(s.day_value[1], std::to_string(w.low) + "°");
+    set_text(s.day_label[2], precip_name(w.code_today));
+    set_text(s.day_value[2], w.precip < 0 ? "—" : std::to_string(w.precip) + "%");
+  }
 
   const Partition *p = m.partition(this->partition_names_.front().first);
   uint32_t col = C_DIM, ic = I_SHIELD;
@@ -1588,9 +1627,12 @@ void VistaTsUi::refresh_saver_() {
   set_text(s.trouble, troubles == 0 ? "" : std::to_string(troubles) + (troubles == 1 ? " trouble" : " troubles"));
   lv_obj_align(s.trouble, LV_ALIGN_TOP_MID, 0, 284);
 
-  // Drift by a few pixels each minute so nothing burns in.
-  static const int16_t DX[] = {0, -50, 40, 60, -30, 20}, DY[] = {0, -30, 20, -10, 30, -40};
-  lv_obj_set_pos(s.block, (W - 640) / 2 + DX[this->saver_step_], (H - 330) / 2 - 10 + DY[this->saver_step_]);
+  // Drift by a few pixels each minute so no edge stays on the same pixels for hours. An IPS screen
+  // doesn't burn in, so a few are enough.
+  static const int16_t DX[] = {0, -8, 6, 8, -5, 3}, DY[] = {0, -5, 3, -2, 5, -6};
+  const int32_t dx = DX[this->saver_step_], dy = DY[this->saver_step_];
+  lv_obj_set_pos(s.card, 56 + dx, (H - SAVER_CARD_H) / 2 - 20 + dy);
+  lv_obj_set_pos(s.block, (weather ? 512 : (W - 640) / 2) + dx, (H - 330) / 2 - 10 + dy);
 }
 
 // ======================================================================================

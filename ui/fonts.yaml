@@ -19,6 +19,7 @@ font:
   - { id: ts_r26m, file: { type: gfonts, family: Roboto, weight: 500 }, size: 26, bpp: 4, glyphsets: [$text_glyphsets], glyphs: [$text_extra_glyphs] }
   - { id: ts_r30,  file: { type: gfonts, family: Roboto, weight: 400 }, size: 30, bpp: 4, glyphs: ["0123456789*#ABCD"] }
   - { id: ts_r34m, file: { type: gfonts, family: Roboto, weight: 500 }, size: 34, bpp: 4, glyphsets: [$text_glyphsets], glyphs: [$text_extra_glyphs] }
+  - { id: ts_r72,  file: { type: gfonts, family: Roboto, weight: 300 }, size: 72, bpp: 4, glyphs: ["0123456789-°"] }
   - { id: ts_digits, file: { type: gfonts, family: Roboto, weight: 300 }, size: 120, bpp: 4, glyphs: ["0123456789:"] }
   - { id: ts_lcd,  file: { type: gfonts, family: VT323 }, size: 50, bpp: 2, glyphsets: [$text_glyphsets] }
   - id: ts_icon20
@@ -101,6 +102,14 @@ font:
       - "\U000F0717" # snowflake
       - "\U000F058C" # water
       - "\U000F0599" # weather-sunny
+      - "\U000F0F31" # weather-night-partly-cloudy
+      - "\U000F0590" # weather-cloudy
+      - "\U000F0591" # weather-fog
+      - "\U000F0593" # weather-lightning
+      - "\U000F0596" # weather-pouring
+      - "\U000F0597" # weather-rainy
+      - "\U000F0598" # weather-snowy
+      - "\U000F067F" # weather-snowy-rainy
       - "\U000F0FCE" # movie-open
       - "\U000F0A70" # silverware-fork-knife
       - "\U000F1056" # party-popper

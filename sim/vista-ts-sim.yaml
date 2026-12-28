@@ -4,6 +4,15 @@
 
 esphome:
   name: vista-ts-sim
+  # Pretend weather: the download is only in the device's build.
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          esphome::vista_ts_ui::Weather w;
+          w.now = 41; w.high = 47; w.low = 31; w.precip = 20;
+          w.code_now = 2; w.code_today = 2; w.is_day = true;
+          id(ui).set_weather(w);
 
 packages:
   common: !include common.yaml

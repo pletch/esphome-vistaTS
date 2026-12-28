@@ -20,6 +20,7 @@ build_and_run test_panel_decoder "$root/components/vista_touchscreen/panel_decod
 build_and_run test_ha_state "$root/components/vista_ts_ha/ha_state.cpp"
 build_and_run test_annunciator "$root/components/vista_ts_ui/annunciator.cpp"
 build_and_run test_status_led
+build_and_run test_weather "$root/components/vista_ts_ui/weather.cpp"
 build_and_run test_aui_client "$root/components/vista_touchscreen/aui_client.cpp" \
   "$root/components/vista_touchscreen/event_text.cpp"
 

@@ -117,7 +117,7 @@ behaviour**; the artwork (shield glyphs, icons, colours, wording) is our own.
 ### Security home screen (tile style; manual p. 3, 7, 9 for behaviour)
 Same Home Assistant tile look as the device pages. Mock-up approved by Tim on 2026-12-13:
 https://claude.ai/artifact/81ehcys1QiwnkiwwMJAkzW#artboard-Security
-- Header: weather left (optional, HA), "Security" centred, connection dots for **Panel** and **HA**, and
+- Header: weather left (optional, from Open-Meteo), "Security" centred, connection dots for **Panel** and **HA**, and
   the clock (from the panel) on the right. Bottom bar and panic keys as on every page.
 - Left card: large shield badge coloured by state (green ready, orange not ready / exit delay, red
   armed), status word, one detail line, then a short zone list (open, bypassed, alarm memory, or
@@ -248,7 +248,7 @@ interactive). Rules the later mock-ups assume, proposed and not yet confirmed by
 - **Alerts** (from the trouble count): Needs attention / Alarm memory / From Home Assistant, a plain
   "what it means / what to do" card, and Silence & clear = code + Off (to confirm in Phase 4).
 - **Screensaver**: clock, date, alarm status, home row from HA; the wake touch does nothing else;
-  Emergency stays usable; content shifts once a minute.
+  Emergency stays usable; content shifts up to 8 px once a minute.
 - **Cameras**: snapshots every 2 s from HA (JPEG, hardware-decoded), not live video; off by default.
 - **Tools**: bus diagnostics (digits always •), system test (code + Test, monitoring on test first),
   touch test, sound test, clean screen, restart/update.
@@ -282,7 +282,7 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
 - Pull-down sheet: **Voice** and **Chime** toggles, brightness and volume sliders, **Clean screen**.
   Volume affects voice/chime/alerts only; **alarm sounds are fixed and ignore it**.
 - Clean screen: touch off with a 30 s countdown.
-- Screensaver after 5 min idle: time, date, security status, optional weather/thermostat; the Emergency
+- Screensaver after 5 min idle: time, date, security status, optional weather; the Emergency
   button stays available (the wake touch itself is ignored). Any alarm or entry delay wakes the screen.
 
 ### LEDs (p. 3)
@@ -415,6 +415,16 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   off** set it; off after the screensaver time, and a touch wakes it without reaching the page. An
   alarm, a delay or the code pad wakes it at day brightness. Checked in the simulator (off after
   1 min, on with a tap); on the board the light's 70% cap still applies.
+- **Weather (Dec 2026):** `vista_ts_ui: weather:` with a `zip_code` (or latitude/longitude), `units` and
+  `update_interval`. Fetched straight from Open-Meteo.com, not Home Assistant, so it works with HA
+  down. The ZIP code is looked up once at build time (zippopotam.us) and the answer kept in
+  `.esphome`; the device sends only the position, rounded to about a mile. The Security page's header
+  shows the weather now. The Clock screensaver has a card left of the clock: a large colored picture
+  (our own drawings, `weather_icons/*.svg`, converted at build time), the weather now, and the day's
+  high, low and chance of rain; with no weather the clock is centered. Hidden during an alarm or entry delay, and once
+  it is 3 hours old. The download has its own low-priority task (`weather_client`), and a failure only
+  logs a warning. Parsing and wording are in `weather.{h,cpp}`, tested by `tests/run.sh`. Running on
+  the board (Dec 2026).
 - **Event log without a code (Tim, Dec 2026):** this system's 6270 shows the event log with no
   code; only the CS setup menu asks for the master code. "Events need a code" now defaults to off,
   so Events opens on the real panel today; Settings and Tools wait for the master-code check, which
@@ -527,7 +537,7 @@ from a YAML entity list** by the component's Python codegen. ESPHome-YAML-only w
   monitoring company may still call (OK, or gone after a minute). Simulator scenarios `fire` and `co`.
   On the bus, silenced = fire bits still set with the in-alarm bit off, and a cancel = display text
   containing CANCEL: both to be confirmed by the Phase 4 alarm captures.
-- **Screenshot check:** `tools/shots_compare.py check` runs the 63 shots with the simulator's clock
+- **Screenshot check:** `tools/shots_compare.py check` runs the 67 shots with the simulator's clock
   fixed at 9:41 PM (`fixed_time`) and compares them pixel by pixel with `sim/shots/`; two runs
   of the same code match exactly. A changed screen gets a `.diff.png` with the changed pixels in
   magenta. After a deliberate change, `--update` makes the new shots the reference (commit them
@@ -691,7 +701,7 @@ volume, screen clean, idle timeout, night blanking). Local feedback on tap ("Arm
 confirms. *Exit:* every 6270 function you use day to day works from the new screen.
 
 **Phase 7 — Automation and Scenes (Home Assistant).** Codegen for `ha_pages`, tile types above,
-scene/script buttons, weather on Home, unavailable state, confirmation for locks/garage. *Exit:* control of the chosen entities; graceful behaviour with HA down.
+scene/script buttons, unavailable state, confirmation for locks/garage. *Exit:* control of the chosen entities; graceful behaviour with HA down.
 
 **Phase 8 — Voice and polish.** Pre-recorded status phrases in flash (spoken zone names and the
 voice chime, "Front door open", are on hold: 3.6); screensaver/dimming; watchdogs (task WDT, bus-silent alarm on screen);

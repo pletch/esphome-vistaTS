@@ -376,6 +376,26 @@ void VistaTsUi::setup() {
   this->build_partition_menu_();
   this->build_saver_();
   this->go_(Page::SECURITY);
+#ifdef USE_VISTA_TS_WEATHER
+  this->weather_client_.start();
+#endif
+}
+
+void VistaTsUi::set_weather_art(size_t i, const uint8_t *data, uint16_t size) {
+  auto &d = this->weather_art_[i];
+  d.header.magic = LV_IMAGE_HEADER_MAGIC;
+  d.header.cf = LV_COLOR_FORMAT_RGB565A8;
+  d.header.w = d.header.h = size;
+  d.header.stride = size * 2;
+  d.data = data;
+  d.data_size = size * size * 3;
+}
+
+void VistaTsUi::set_weather(const Weather &w) {
+  this->weather_ = w;
+  this->weather_known_ = true;
+  this->weather_at_ = millis();
+  this->dirty_();
 }
 
 void VistaTsUi::dump_config() {
@@ -384,10 +404,15 @@ void VistaTsUi::dump_config() {
     ESP_LOGCONFIG(TAG, "  Partition %u: %s", p.first, p.second.c_str());
   ESP_LOGCONFIG(TAG, "  Arm modes: %s%s%s", (this->arm_modes_ & 1) ? "away " : "",
                 (this->arm_modes_ & 2) ? "stay " : "", (this->arm_modes_ & 4) ? "night" : "");
+#ifdef USE_VISTA_TS_WEATHER
+  ESP_LOGCONFIG(TAG, "  Weather: from Open-Meteo.com");
+#endif
 }
 
 // The panel sends something every few seconds, so this long with nothing means a wiring fault.
 static const uint32_t START_SILENT_MS = 30000;
+// With no new weather for this long, show none rather than old weather.
+static const uint32_t WEATHER_MAX_AGE_MS = 3 * 3600000;
 
 void VistaTsUi::loop() {
   if (this->backend_ == nullptr)
@@ -470,6 +495,16 @@ void VistaTsUi::loop() {
     this->dirty_();
   }
   this->backlight_loop_(urgent);
+#ifdef USE_VISTA_TS_WEATHER
+  Weather weather;
+  if (this->weather_client_.take(weather))
+    this->set_weather(weather);
+#endif
+  // millis() again: set_weather() may have run after `now` was read.
+  if (this->weather_known_ && millis() - this->weather_at_ > WEATHER_MAX_AGE_MS) {
+    this->weather_known_ = false;
+    this->dirty_();
+  }
 #ifdef USE_OUTPUT
   // The status LED follows the home partition.
   const StatusLed led = status_led(m, this->partition_names_.front().first);
@@ -554,6 +589,12 @@ void VistaTsUi::build_header_() {
     }
     this->go_(this->back_target_());
   });
+
+  // Left, on the Security page: the weather now.
+  h.weather_icon = this->icon(h.bar, FontRole::ICON26, C_SOFT, I_WEATHER);
+  lv_obj_align(h.weather_icon, LV_ALIGN_LEFT_MID, 20, 0);
+  h.weather_text = this->text(h.bar, FontRole::R18M, C_TEXT, "");
+  lv_obj_align(h.weather_text, LV_ALIGN_LEFT_MID, 54, 0);
 
   // Centre: page title and the partition chip; positioned in refresh_header_().
   h.title = this->text(h.bar, FontRole::R18M, C_TEXT, "");
@@ -691,6 +732,14 @@ void VistaTsUi::refresh_header_() {
     lv_obj_set_style_bg_opa(h.bar, LV_OPA_COVER, 0);
     show(h.chip, false);
     show(h.back, false);
+  }
+  const bool weather = this->weather_known_ && pg == Page::SECURITY && !alarm && !entry;
+  show(h.weather_icon, weather);
+  show(h.weather_text, weather);
+  if (weather) {
+    set_icon(h.weather_icon, weather_icon(this->weather_.code_now, this->weather_.is_day));
+    set_fg(h.weather_icon, weather_color(this->weather_.code_now, this->weather_.is_day));
+    set_text(h.weather_text, std::to_string(this->weather_.now) + "°");
   }
   bool part_chip = entry || pg == Page::SECURITY || pg == Page::ZONES || pg == Page::CONSOLE || pg == Page::EVENTS ||
                    pg == Page::ALERTS;

@@ -8,6 +8,8 @@ a touchscreen keypad does.
   the bus. These keep working with Wi-Fi or Home Assistant down.
 - Keypad sounds and spoken announcements from the screen's own speaker.
 - Optional Home Assistant pages: lights, locks, scenes and cameras.
+- Optional weather for your ZIP code in the header and on the screensaver, from
+  [Open-Meteo.com](https://open-meteo.com/) over the internet.
 - A desktop simulator (`sim/`) and desktop tests (`tests/`).
 
 `PLAN.md` has the design and the status of each part. The bus interface board is in

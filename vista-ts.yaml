@@ -33,6 +33,10 @@ esp32:
   flash_size: 16MB
   framework:
     type: esp-idf
+    sdkconfig_options:
+      # Pre-v3 P4 silicon has no usable ECDSA hardware: check the weather site's certificate
+      # in software, without an error in the log for each signature.
+      CONFIG_MBEDTLS_HARDWARE_ECDSA_VERIFY: n
 
 psram:
   speed: 200MHz
@@ -250,6 +254,13 @@ vista_ts_ui:
   status_led:
     green: led_green
     red: led_red
+  # Today's weather, in the header and on the screensaver, from Open-Meteo.com over the
+  # internet (Home Assistant isn't needed).  Keep the quotes around the ZIP code; or give
+  # latitude: and longitude: in its place.
+  weather:
+    zip_code: "46033"
+    units: imperial          # or metric
+    update_interval: 30min
   backend: vista_ts
   ha_backend: ha_tiles
   # Only what is listed here is shown (see sim/common.yaml for a full example).

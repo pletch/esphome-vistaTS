@@ -34,6 +34,8 @@
 #include "annunciator.h"
 #include "ha_model.h"
 #include "status_led.h"
+#include "weather.h"
+#include "weather_client.h"
 
 namespace esphome {
 namespace vista_ts_ui {
@@ -51,6 +53,7 @@ enum class FontRole : uint8_t {
   R30,
   R34M,
   DIGITS,
+  R72,
   LCD,
   ICON20,
   ICON26,
@@ -157,6 +160,16 @@ class VistaTsUi : public Component {
   void set_ha_backend(HaBackend *ha) { this->ha_ = ha; }
   // Keep Settings and Favorites across restarts (off for the screenshot run, so it's repeatable).
   void set_save_settings(bool on) { this->save_settings_ = on; }
+  // New weather for the header and the screensaver: from the download, or a simulator script.
+  void set_weather(const Weather &w);
+  // A large weather picture: RGB565 with an alpha plane, square, from the SVGs at build time.
+  void set_weather_art(size_t i, const uint8_t *data, uint16_t size);
+#ifdef USE_VISTA_TS_WEATHER
+  void set_weather_source(const char *url, uint32_t interval_ms) {
+    this->weather_client_.set_url(url);
+    this->weather_client_.set_interval(interval_ms);
+  }
+#endif
 #ifdef USE_SPEAKER
   void set_speaker(speaker::Speaker *s) { this->speaker_ = s; }
   void set_voice_clip(int i, const uint8_t *pcm, size_t bytes) {
@@ -419,6 +432,13 @@ class VistaTsUi : public Component {
   bool entry_shown_{false};
   uint32_t entry_refusal_base_{0};
   std::string lost_clock_;
+  Weather weather_;
+  std::array<lv_image_dsc_t, WEATHER_ART_COUNT> weather_art_{};
+  bool weather_known_{false};
+  uint32_t weather_at_{0};  // when it arrived; hidden once too old
+#ifdef USE_VISTA_TS_WEATHER
+  WeatherClient weather_client_;
+#endif
   std::string partitions_key_;
   std::string tools_key_;
   uint32_t opad_refusal_base_{0};
@@ -427,7 +447,7 @@ class VistaTsUi : public Component {
   lv_obj_t *root_{nullptr};
   struct {
     lv_obj_t *bar, *line, *chip, *chip_icon, *chip_text, *back, *title, *part, *part_text, *part_arrow;
-    lv_obj_t *panel_dot, *panel_text, *ha_dot, *ha_text, *clock;
+    lv_obj_t *panel_dot, *panel_text, *ha_dot, *ha_text, *clock, *weather_icon, *weather_text;
   } hdr_{};
   struct {
     lv_obj_t *bar, *line, *alerts, *battery;
@@ -535,6 +555,8 @@ class VistaTsUi : public Component {
   } conn_{};
   struct {
     lv_obj_t *layer, *block, *clock, *ampm, *date, *pill, *pill_icon, *pill_text, *trouble, *emergency;
+    lv_obj_t *card, *art, *temp, *now;                   // the weather card
+    std::array<lv_obj_t *, 3> day_label, day_value;  // High, Low, Rain
   } saver_{};
   struct {
     lv_obj_t *layer, *count;

@@ -6,14 +6,27 @@ A backend component (vista_touchscreen on the bus, vista_ts_sim on the desktop) 
 alarm model and carries out the commands.
 """
 
+import io
+import json
 import os
+from pathlib import Path
 import wave
 
 import esphome.codegen as cg
-from esphome.components import font, light, output, speaker, switch
+from esphome import external_files
+from esphome.components import esp32, font, light, output, speaker, switch
 from esphome.components.lvgl import defines as lvgl_df
 import esphome.config_validation as cv
-from esphome.const import CONF_ENTITY_ID, CONF_ICON, CONF_ID, CONF_NAME, CONF_NUMBER
+from esphome.const import (
+    CONF_ENTITY_ID,
+    CONF_ICON,
+    CONF_ID,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_NAME,
+    CONF_NUMBER,
+    CONF_UPDATE_INTERVAL,
+)
 from esphome.core import CORE, HexInt
 
 CODEOWNERS = ["@pletch"]
@@ -46,6 +59,24 @@ CONF_ARM = "arm"
 CONF_TAG = "tag"
 CONF_ABOUT = "about"
 CONF_CONTROLS = "controls"
+CONF_WEATHER = "weather"
+CONF_ZIP_CODE = "zip_code"
+CONF_UNITS = "units"
+# The large weather pictures, weather_icons/*.svg, in the order of WeatherArt (weather.h).
+WEATHER_ART = [
+    "clear-day",
+    "clear-night",
+    "partly-day",
+    "partly-night",
+    "cloudy",
+    "fog",
+    "rain",
+    "heavy-rain",
+    "sleet",
+    "snow",
+    "thunder",
+]
+WEATHER_ART_SIZE = 120
 
 vista_ts_ui_ns = cg.esphome_ns.namespace("vista_ts_ui")
 VistaTsUi = vista_ts_ui_ns.class_("VistaTsUi", cg.Component)
@@ -69,6 +100,7 @@ FONT_ROLES = {
     "r30": "ts_r30",
     "r34m": "ts_r34m",
     "digits": "ts_digits",
+    "r72": "ts_r72",
     "lcd": "ts_lcd",
     "icon20": "ts_icon20",
     "icon26": "ts_icon26",
@@ -200,6 +232,72 @@ def _mode_list(value):
     return value
 
 
+def _zip_code(value):
+    # Quoted in the YAML: unquoted, 02134 would lose its zero (or be read as octal).
+    if not isinstance(value, str) or len(value) != 5 or not (value.isascii() and value.isdigit()):
+        raise cv.Invalid('A US ZIP code: 5 digits in quotes, "12345"')
+    return value
+
+
+def _locate(config):
+    """Turns a ZIP code into its position, once: the answer is kept in .esphome."""
+    if CONF_ZIP_CODE not in config:
+        return config
+    zip_code = config[CONF_ZIP_CODE]
+    url = f"https://api.zippopotam.us/us/{zip_code}"
+    path: Path = external_files.compute_local_file_path("vista_ts_weather", url)
+    try:
+        # A ZIP code doesn't move, so a kept answer isn't checked again.
+        data = path.read_bytes() if path.exists() else external_files.download_content(url, path)
+    except cv.Invalid as e:
+        raise cv.Invalid(
+            f"Couldn't look up ZIP code {zip_code}: {e}. If it is right, give latitude and longitude instead",
+            path=[CONF_ZIP_CODE],
+        ) from e
+    try:
+        place = json.loads(data)["places"][0]
+        latitude, longitude = float(place["latitude"]), float(place["longitude"])
+    except (ValueError, KeyError, IndexError, TypeError) as e:
+        path.unlink(missing_ok=True)
+        raise cv.Invalid(
+            f"No position for ZIP code {zip_code}: give latitude and longitude instead", path=[CONF_ZIP_CODE]
+        ) from e
+    return {**config, CONF_LATITUDE: latitude, CONF_LONGITUDE: longitude}
+
+
+# Today's weather in the header and on the screensaver, straight from Open-Meteo.com (free for
+# non-commercial use, no key); Home Assistant isn't involved.
+WEATHER_SCHEMA = cv.All(
+    cv.only_on_esp32,
+    cv.Schema(
+        {
+            cv.Exclusive(CONF_ZIP_CODE, "place"): _zip_code,
+            cv.Inclusive(CONF_LATITUDE, "position"): cv.float_range(min=-90, max=90),
+            cv.Inclusive(CONF_LONGITUDE, "position"): cv.float_range(min=-180, max=180),
+            cv.Optional(CONF_UNITS, default="imperial"): cv.one_of("imperial", "metric", lower=True),
+            cv.Optional(CONF_UPDATE_INTERVAL, default="30min"): cv.All(
+                cv.positive_time_period_milliseconds,
+                cv.Range(min=cv.TimePeriod(minutes=10), max=cv.TimePeriod(hours=2)),
+            ),
+        }
+    ),
+    cv.has_exactly_one_key(CONF_ZIP_CODE, CONF_LATITUDE),
+    _locate,
+)
+
+
+def _weather_url(config):
+    # Two decimals, about a mile: all a forecast needs.
+    unit = "fahrenheit" if config[CONF_UNITS] == "imperial" else "celsius"
+    return (
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={config[CONF_LATITUDE]:.2f}&longitude={config[CONF_LONGITUDE]:.2f}"
+        "&current=temperature_2m,weather_code,is_day"
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+        f"&temperature_unit={unit}&timezone=auto&forecast_days=1&format=csv"
+    )
+
+
 def _validate(config):
     numbers = [p[CONF_NUMBER] for p in config[CONF_PARTITIONS]]
     if len(set(numbers)) != len(numbers):
@@ -232,6 +330,7 @@ CONFIG_SCHEMA = cv.All(
             # A folder of spoken phrases made by tools/make_voice.py (01-....wav to 16-....wav),
             # relative to this YAML file; stored in flash. Without it the screen doesn't speak.
             cv.Optional(CONF_VOICE): cv.string,
+            cv.Optional(CONF_WEATHER): WEATHER_SCHEMA,
             cv.Optional(CONF_HOME_ASSISTANT, default={}): HOME_ASSISTANT_SCHEMA,
             cv.Optional(CONF_PARTITIONS, default=[{CONF_NUMBER: 1}]): cv.All(
                 cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)
@@ -255,13 +354,30 @@ CONFIG_SCHEMA = cv.All(
 def _final_validate(config):
     # The screens are built in C++, so LVGL can't see from the YAML which of its features they
     # use: register the ESPHome fonts and switch the features on here, before lv_conf.h is made.
-    lvgl_df.add_lv_use("font", "label")
+    lvgl_df.add_lv_use("font", "label", "image")
+    lvgl_df.add_define("LV_DRAW_SW_SUPPORT_RGB565A8", "1")  # the weather pictures
     for font_id in config[CONF_FONTS].values():
         lvgl_df.get_esphome_fonts_used().add(font_id)
     return config
 
 
 FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+def _weather_art(name):
+    """An SVG as LVGL's RGB565A8: the colors, 16 bits a pixel, then the alpha, 8 bits a pixel."""
+    # Both come with ESPHome, which imports them only when needed too.
+    from PIL import Image
+    import resvg_py
+
+    path = Path(__file__).parent / "weather_icons" / f"{name}.svg"
+    png = resvg_py.svg_to_bytes(svg_path=str(path), width=WEATHER_ART_SIZE, height=WEATHER_ART_SIZE)
+    rgba = Image.open(io.BytesIO(bytes(png))).convert("RGBA").tobytes()
+    colors = bytearray()
+    for i in range(0, len(rgba), 4):
+        r, g, b = rgba[i : i + 3]
+        colors += ((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).to_bytes(2, "little")
+    return bytes(colors) + rgba[3::4]
 
 
 def _mask(modes):
@@ -312,6 +428,18 @@ async def to_code(config):
         for i, data in enumerate(_voice_clips(config[CONF_VOICE])):
             arr = cg.progmem_array(cg.unique_global_id(f"vista_voice_{i + 1:02d}", cg.uint8), [HexInt(b) for b in data])
             cg.add(var.set_voice_clip(i, arr, len(data)))
+    # Only a device with weather needs the pictures (0.5 MB); the simulator always has them.
+    if CONF_WEATHER in config or CORE.is_host:
+        for i, name in enumerate(WEATHER_ART):
+            data = _weather_art(name)
+            arr = cg.progmem_array(cg.unique_global_id(f"vista_weather_{i}", cg.uint8), [HexInt(b) for b in data])
+            cg.add(var.set_weather_art(i, arr, WEATHER_ART_SIZE))
+    if CONF_WEATHER in config:
+        weather = config[CONF_WEATHER]
+        cg.add_define("USE_VISTA_TS_WEATHER")
+        esp32.request_http_client()
+        esp32.require_certificate_bundle()
+        cg.add(var.set_weather_source(_weather_url(weather), weather[CONF_UPDATE_INTERVAL]))
     if CONF_HA_BACKEND in config:
         ha = await cg.get_variable(config[CONF_HA_BACKEND])
         cg.add(var.set_ha_backend(ha))
