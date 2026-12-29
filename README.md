@@ -46,6 +46,7 @@ In development. Tested on one Vista-20P with one CrowPanel, board version V1.1.
 | Part | State |
 |---|---|
 | Alarm screens, zone names and event log from the panel | Working |
+| Level shifter board, as drawn below | Built and working |
 | Sounds, spoken announcements, weather | Working |
 | Home Assistant tiles and scenes | Working in the simulator; on the device, only lights have been tried |
 | Emergency buttons | Built; not yet tried on a panel |
@@ -129,6 +130,9 @@ open it in a browser. **Read it before soldering.**
 > IO50 (TX)** instead. Either works, as long as `rx_pin` and `tx_pin` match your wiring.
 
 #### Parts list
+
+For ordering, [`level_shifter_mouser_bom.csv`](hardware/level-shifter/level_shifter_mouser_bom.csv) has the
+same parts with manufacturer part numbers and a few spares.
 
 | Qty | Ref | Part |
 |---|---|---|

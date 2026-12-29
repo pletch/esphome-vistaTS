@@ -1,0 +1,23 @@
+Mouser Part Number,Manufacturer Part Number,Manufacturer,Description,Order Qty,Qty Used,Ref Des,Notes
+,TSR 2-2450,Traco Power,"Step-down regulator, 6.5-36 V in, 5 V 2 A out, SIP-3",1,1,U1,"Check pin 1 against the marking on the case before soldering: turned round, +12 V and the 5 V output swap."
+512-2N3904BU,2N3904BU,onsemi,"NPN transistor 40 V 200 mA, TO-92",4,2,"Q3, Q4","Bulk, straight leads: spread the outer leads to 0.1 in."
+512-2N3906BU,2N3906BU,onsemi,"PNP transistor 40 V 200 mA, TO-92",2,1,Q1,Same lead notes as 2N3904BU.
+,SA15A,Littelfuse,"TVS diode, unidirectional, 15 V standoff, 500 W, DO-15 axial",3,2,"D1, D3",Not SA15 or SA15CA. Mount upright; band (cathode) toward the signal.
+603-MFR-25FBF52-10K,MFR-25FBF52-10K,Yageo,"Resistor 10k 1% 1/4 W metal film, axial",8,4,"R1, R3, R8, R13",
+603-MFR-25FBF52-220K,MFR-25FBF52-220K,Yageo,"Resistor 220k 1% 1/4 W metal film, axial",2,1,R4,
+603-MFR-25FBF52-68K,MFR-25FBF52-68K,Yageo,"Resistor 68k 1% 1/4 W metal film, axial",2,1,R6,
+603-MFR-25FBF52-22K,MFR-25FBF52-22K,Yageo,"Resistor 22k 1% 1/4 W metal film, axial",2,1,R10,
+603-MFR-25FBF52-47K,MFR-25FBF52-47K,Yageo,"Resistor 47k 1% 1/4 W metal film, axial",2,1,R11,
+,MFR1WSJT-52-330R,Yageo,"Resistor 330 ohm 5% 1 W metal film, axial (3.3 x 9 mm body)",2,1,R12,Any 1 W 330 ohm axial with a body of 10 mm or less is fine. Not 1/4 W.
+710-7447462100,7447462100,Wurth Elektronik,"Inductor 10 uH, at least 1.5 A, radial",1,1,L1,Bend the leads to 0.1 in. An inductor-kit part of 10 uH and 1.5 A or more also works.
+,EEU-FR1H470,Panasonic,"Capacitor 47 uF 50 V low-ESR electrolytic, radial, 6.3 x 11.2 mm, 2.5 mm leads",3,2,"C1, C2",Polarized. C2 is optional. The EEU-FR1H470B version has 5 mm leads.
+,CL31B475KBHNNNE,Samsung Electro-Mechanics,"Capacitor 4.7 uF 50 V X7R ceramic, 1206 SMD",3,1,C3,"Solder on the underside, across U1's pins 1 and 2. Alternate: TDK C3216X7R1H475K160AC."
+,1729144,Phoenix Contact,"Terminal block, 4-pos, 5.08 mm pitch",1,1,J1,"Yellow, Black, Green, +12 V."
+,61300411121,Wurth Elektronik,"Header, 1x4, 2.54 mm, straight",1,1,J2,To the CrowPanel. Any 1x4 2.54 mm male header works.
+,1729128,Phoenix Contact,"Terminal block, 2-pos, 5.08 mm pitch",1,1,J3,5 V and GND to the CrowPanel.
+,XHP-4,JST,"Housing, XH series, 4-pos, 2.5 mm pitch",2,1,J10 cable,Plugs into the CrowPanel's J10 (UART_5V_IN). Wires in positions 3 and 4 only.
+,SXH-001T-P0.6,JST,"Crimp contact, XH series, 28-22 AWG",10,2,J10 cable,Needs a crimp tool. A pre-crimped XH 4-way lead in 22 AWG saves crimping.
+,,(any),"Perf board, 2.54 mm pitch, individual pads (not stripboard), at least 30 x 9 holes",0,1,Board,Not on the Mouser order: any supplier. Trim to 3.0 x 0.9 in.
+,,(any),"Tinned bus wire, 22 AWG",0,1,Underside runs,"Not on the Mouser order. 22 AWG or heavier for the 12 V, 5 V and ground runs."
+,,(any),"Hookup wire, 22 AWG",0,1,"12 V, 5 V and ground cables",Not on the Mouser order.
+,,(any),"Jumper wires, 2.54 mm female one end, x4",0,1,J2 to CrowPanel,"Not on the Mouser order. The CrowPanel J7 header is female, so its end needs male pins."
