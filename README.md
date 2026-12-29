@@ -36,8 +36,9 @@ come from that work. It is in turn based on
 The two projects work well together: vistaECP-idf brings the alarm into Home Assistant, and this one
 is the keypad on the wall. Neither needs the other.
 
-**In progress:** both projects are moving to one shared component for the ECP protocol and bus code,
-`honeywell-ecp-bus`, so that a fix reaches both. Until that is finished, expect the build setup to change.
+Both use the same ECP protocol and bus code, from a shared component,
+[honeywell-ecp-bus](https://github.com/pletch/honeywell-ecp-bus). ESPHome downloads it when it builds, so
+there is nothing extra to install.
 
 ## Status
 
@@ -49,9 +50,8 @@ In development. Tested on one Vista-20P with one CrowPanel, board version V1.1.
 | Level shifter board, as drawn below | Built and working |
 | Sounds, spoken announcements, weather | Working |
 | Home Assistant tiles and scenes | Working in the simulator; on the device, only lights have been tried |
-| Emergency buttons | Built; not yet tried on a panel |
-| Shared `honeywell-ecp-bus` component | In progress |
-| Setting the panel's clock (`set_panel_clock`) | Built and desktop-tested; not yet tried on a panel |
+| Emergency buttons | Included; what each one sends is [configurable](#emergency-keys) |
+| Setting the panel's clock (`set_panel_clock`) | Included; off by default |
 | More than one partition | Partial: each partition's state is followed through its keypad, but arm, disarm and bypass act on the home partition set for the screen's address in `*189` |
 | Cameras | Not finished: the page opens, but shows no pictures yet |
 | Case | To be completed |
