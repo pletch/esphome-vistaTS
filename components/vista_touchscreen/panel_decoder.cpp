@@ -31,6 +31,9 @@ static constexpr uint32_t SYSTEM_TTL_MS = 10 * 60 * 1000;
 // An alarm is held this long after the last frame that showed it, so a display that rotates between
 // "ALARM 03" and another message doesn't flicker the screen out of its alarm page.
 static constexpr uint32_t ALARM_HOLD_MS = 12000;
+// The display runs behind the fault map: it may still name a zone the map has just closed. If it goes on
+// for longer than this, a map was missed and the display is believed.
+static constexpr uint32_t MAP_LEAD_MS = 5000;
 
 // ---- Decoding --------------------------------------------------------------------------
 
@@ -111,6 +114,15 @@ bool PanelDecoder::decode(const uint8_t *b, int len, F7Flags &f) {
   return true;
 }
 
+// F8 <addr> 10 5A 00 03 0A 0A <b0>..<b9> <checksum>: byte n, bit b is zone 8n + b + 1. The top two bits
+// of <addr> are a sequence count.
+bool PanelDecoder::decode_fault_map(const uint8_t *b, int len, uint8_t (&map)[FAULT_MAP_BYTES]) {
+  if (len != 19 || b[0] != 0xF8 || b[2] != 0x10 || b[3] != 0x5A || b[4] != 0x00 || b[5] != 0x03)
+    return false;
+  memcpy(map, b + 8, FAULT_MAP_BYTES);
+  return true;
+}
+
 // ---- Model upkeep ------------------------------------------------------------------------
 
 void PanelDecoder::add_partition(uint8_t number, uint8_t keypad_address) {
@@ -132,6 +144,7 @@ void PanelDecoder::add_zone(uint16_t number, uint8_t partition, const std::strin
   z.partition = partition;
   z.name = name.empty() ? "Zone " + std::to_string(number) : name;
   z.type = type;
+  z.state = this->rest_state_(number);
   this->model_.zones.push_back(z);
 }
 
@@ -215,6 +228,36 @@ Zone *PanelDecoder::zone_(uint16_t number, uint8_t partition, const F7Flags &f) 
   return &this->model_.zones.back();
 }
 
+void PanelDecoder::on_fault_map(const uint8_t (&map)[FAULT_MAP_BYTES], uint32_t now) {
+  memcpy(this->fault_map_, map, FAULT_MAP_BYTES);
+  this->map_seen_ = true;
+  this->map_ms_ = now;
+  bool changed = false;
+  for (auto &z : this->model_.zones) {
+    if (!this->map_covers_(z.number))
+      continue;
+    const ZoneState rest = this->rest_state_(z.number);
+    // Bypass, alarm and check outlast the fault; an open zone hides its transmitter's low battery.
+    if (z.state == ZoneState::OPEN || z.state == ZoneState::CLOSED ||
+        (z.state == ZoneState::TROUBLE && z.trouble == "Low battery" && rest == ZoneState::OPEN)) {
+      changed |= z.state != rest;
+      z.state = rest;
+    }
+  }
+  if (changed)
+    this->changed_();
+}
+
+void PanelDecoder::forget_fault_map(uint32_t now) {
+  if (!this->map_seen_)
+    return;
+  // Zones open in the map get the display's usual time to name them.
+  for (auto &z : this->model_.zones)
+    if (this->map_open_(z.number))
+      this->seen_for_(z.number).open_ms = now;
+  this->map_seen_ = false;
+}
+
 void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
   size_t ti = 0;
   for (; ti < this->tracks_.size(); ti++)
@@ -289,7 +332,7 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       s.trouble_ms = now;
     } else if (f.low_battery && !f.system_flag) {
       // "LOBAT 13": a transmitter's battery, not a fault.
-      if (z->state != ZoneState::BYPASSED && z->state != ZoneState::ALARM) {
+      if (z->state != ZoneState::BYPASSED && z->state != ZoneState::ALARM && !this->map_open_(zn)) {
         z->state = ZoneState::TROUBLE;
         z->trouble = "Low battery";
       }
@@ -302,20 +345,22 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
     } else if (f.bypass && !armed && !f.system_flag) {
       z->state = ZoneState::BYPASSED;
       s.bypass_ms = now;
-    } else if (!f.system_flag && !f.bypass && !armed && !f.ready) {
+    } else if (!f.system_flag && !f.bypass && !armed && !f.ready &&
+               (!this->map_covers_(zn) || this->map_open_(zn) || now - this->map_ms_ > MAP_LEAD_MS)) {
       if (z->state != ZoneState::BYPASSED)
         z->state = ZoneState::OPEN;
       s.open_ms = now;
     }
   }
-  // Ready means nothing is open; the bypass light off while disarmed means nothing is bypassed.
+  // Ready means nothing is open (the fault map, when there is one, knows better); the bypass light off while disarmed
+  // means nothing is bypassed.
   for (auto &z : this->model_.zones) {
     if (z.partition != t.number)
       continue;
     if (f.ready && z.state == ZoneState::OPEN)
-      z.state = ZoneState::CLOSED;
+      z.state = this->rest_state_(z.number);
     if (!f.bypass && !armed && z.state == ZoneState::BYPASSED)
-      z.state = ZoneState::CLOSED;
+      z.state = this->rest_state_(z.number);
   }
 
   // ---- Partition state ----
@@ -381,7 +426,7 @@ void PanelDecoder::on_f7(const F7Flags &f, uint32_t now) {
       p->silenced = false;
       for (auto &z : this->model_.zones)
         if (z.partition == t.number && z.state == ZoneState::ALARM)
-          z.state = ZoneState::CLOSED;
+          z.state = this->rest_state_(z.number);
     }
     if (!armed) {
       p->state = PartitionState::DISARMED;
@@ -452,13 +497,13 @@ void PanelDecoder::tick(uint32_t now) {
   }
   for (auto &z : this->model_.zones) {
     Seen &s = this->seen_for_(z.number);
-    if (z.state == ZoneState::OPEN && now - s.open_ms > ZONE_TTL_MS) {
+    if (z.state == ZoneState::OPEN && !this->map_open_(z.number) && now - s.open_ms > ZONE_TTL_MS) {
       z.state = ZoneState::CLOSED;
       changed = true;
     }
     uint32_t ttl = z.trouble == "Low battery" ? LOBAT_TTL_MS : ZONE_TTL_MS;
     if (z.state == ZoneState::TROUBLE && now - s.trouble_ms > ttl) {
-      z.state = ZoneState::CLOSED;
+      z.state = this->rest_state_(z.number);
       z.trouble.clear();
       changed = true;
     }

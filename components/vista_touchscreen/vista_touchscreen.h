@@ -140,7 +140,11 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   std::atomic<uint32_t> total_errors_{0};
   std::atomic<uint32_t> total_polls_{0};
 
-  // F7 frames, receive task -> loop(). Raw bytes: decoding allocates, so it happens in loop().
+  // An F8 frame failed its checksum or found the queue full: it may have been a zone fault map.
+  std::atomic<bool> fault_map_lost_{false};
+
+  // F7, F2 and F8 zone fault map frames, receive task -> loop(). Raw bytes: decoding allocates, so it happens in
+  // loop().
   struct RawFrame {
     uint8_t bytes[48];
     int len;
@@ -157,7 +161,8 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   uint32_t last_hit_star_ms_{0};
   bool sets_clock_{false};  // set_panel_clock
   uint32_t last_clock_ms_{0};
-  bool clock_logged_{false};  // the panel clock's first reading, logged once
+  bool fault_map_logged_{false};  // the first zone fault map, logged once
+  bool clock_logged_{false};      // the panel clock's first reading, logged once
 
   AuiClient aui_;
   uint32_t aui_zones_seen_{0};

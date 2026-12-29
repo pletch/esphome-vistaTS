@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
   std::ifstream in(argv[1]);
   std::string line, last, last_lcd;
   const std::regex step(R"(^### STEP (\S+) (\S+))");
-  const std::regex f7(R"(\(PANEL-->KPD\) \[(\d\d):(\d\d):(\d\d)\.(\d\d\d)\] (F7 [0-9A-F ]+))");
+  const std::regex frame(R"(\(PANEL-->(?:KPD|RIS|EXT)\) \[(\d\d):(\d\d):(\d\d)\.(\d\d\d)\] (F[78] [0-9A-F ]+))");
   std::smatch m;
   uint32_t now = 0;
   while (std::getline(in, line)) {
@@ -98,7 +98,7 @@ int main(int argc, char **argv) {
       std::printf("=== %s %s\n", m[1].str().c_str(), m[2].str().c_str());
       continue;
     }
-    if (!std::regex_search(line, m, f7))
+    if (!std::regex_search(line, m, frame))
       continue;
     now = ((std::stoi(m[1]) * 60 + std::stoi(m[2])) * 60 + std::stoi(m[3])) * 1000 + std::stoi(m[4]);
     std::vector<uint8_t> b;
@@ -106,6 +106,17 @@ int main(int argc, char **argv) {
     std::string h;
     while (hs >> h)
       b.push_back(static_cast<uint8_t>(strtoul(h.c_str(), nullptr, 16)));
+    uint8_t map[PanelDecoder::FAULT_MAP_BYTES];
+    if (PanelDecoder::decode_fault_map(b.data(), static_cast<int>(b.size()), map)) {
+      dec.on_fault_map(map, now);
+      const std::string d = describe(model);
+      if (d != last)
+        std::printf("%s.%s  %-36s  ->  %s\n", m[3].str().c_str(), m[4].str().c_str(), "(F8 fault map)", d.c_str());
+      last = d;
+      continue;
+    }
+    if (b[0] != 0xF7)
+      continue;
     F7Flags f;
     if (!PanelDecoder::decode(b.data(), static_cast<int>(b.size()), f))
       continue;

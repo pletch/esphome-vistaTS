@@ -7,7 +7,7 @@
 
 #pragma once
 
-// Turns the panel's F7 keypad frames into the touchscreen's AlarmModel.
+// Turns the panel's F7 keypad frames and F8 zone fault map into the touchscreen's AlarmModel.
 //
 // No ESP-IDF here, so tests/test_panel_decoder.cpp builds and runs it on a desktop. The byte layout
 // and the rules (which flags may open a zone, holding the alarm across a rotating display, the
@@ -63,6 +63,20 @@ class PanelDecoder {
 
   // Applies one frame. now_ms is any monotonic millisecond clock.
   void on_f7(const F7Flags &f, uint32_t now_ms);
+
+  // The zone fault map: record 03 of the status table the panel sends to address 25 (F8). It lists every
+  // faulted zone, bypassed or not and armed or not, and comes each time one opens or closes. Not every
+  // Vista-20P sends it (from revision 10 always; 9.12 and 9.18 by the second entry of *91).
+  static constexpr int FAULT_MAP_BYTES = 10;  // zones 1-80
+  // Copies the map out of a frame as the bus layer delivers it (payload[0] = 0xF8, checksum already
+  // checked). Returns false for the table's other records.
+  static bool decode_fault_map(const uint8_t *buf, int len, uint8_t (&map)[FAULT_MAP_BYTES]);
+  // From the first map on, it alone opens and closes the zones it covers; the display still gives bypass,
+  // alarm, check and low battery, and is the fallback when there is no map.
+  void on_fault_map(const uint8_t (&map)[FAULT_MAP_BYTES], uint32_t now_ms);
+  // A map may have been missed: go by the display until the next one.
+  void forget_fault_map(uint32_t now_ms);
+
   // Countdowns and time-outs; call often (every loop is fine).
   void tick(uint32_t now_ms);
 
@@ -86,6 +100,15 @@ class PanelDecoder {
 
   vista_ts_ui::Partition *part_(uint8_t number);
   vista_ts_ui::Zone *zone_(uint16_t number, uint8_t partition, const F7Flags &f);
+  bool map_covers_(uint16_t zone) const { return this->map_seen_ && zone >= 1 && zone <= FAULT_MAP_BYTES * 8; }
+  // Open in the fault map; false without one.
+  bool map_open_(uint16_t zone) const {
+    return this->map_covers_(zone) && ((this->fault_map_[(zone - 1) / 8] >> ((zone - 1) % 8)) & 1);
+  }
+  // What a zone goes back to when a bypass, alarm or trouble ends.
+  vista_ts_ui::ZoneState rest_state_(uint16_t zone) const {
+    return this->map_open_(zone) ? vista_ts_ui::ZoneState::OPEN : vista_ts_ui::ZoneState::CLOSED;
+  }
   void changed_() { this->model_.version++; }
 
   AlarmModel &model_;
@@ -93,6 +116,9 @@ class PanelDecoder {
   std::vector<std::pair<uint16_t, Seen>> seen_;
   Seen &seen_for_(uint16_t zone);
   uint16_t exit_s_{60}, entry_s_{30};
+  uint8_t fault_map_[FAULT_MAP_BYTES]{};
+  bool map_seen_{false};
+  uint32_t map_ms_{0};  // when the last map came
   uint32_t comm_seen_ms_{0};
   uint32_t battery_seen_ms_{0};
 };

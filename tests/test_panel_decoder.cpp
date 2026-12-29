@@ -1,5 +1,5 @@
-// Desktop test for components/vista_touchscreen/panel_decoder: replays F7 keypad frames through the
-// decoder and checks the AlarmModel the screens would see. No ESP-IDF, no hardware.
+// Desktop test for components/vista_touchscreen/panel_decoder: replays F7 keypad and F8 fault map
+// frames through the decoder and checks the AlarmModel the screens would see. No ESP-IDF, no hardware.
 //
 //   tests/run.sh
 //
@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -81,6 +82,19 @@ struct Rig {
     F7Flags f;
     CHECK(PanelDecoder::decode(b.data(), static_cast<int>(b.size()), f));
     dec.on_f7(f, now);
+  }
+  // A zone fault map with these zones open.
+  void map(std::initializer_list<int> zones, uint32_t after_ms = 1000) {
+    now += after_ms;
+    uint8_t m[PanelDecoder::FAULT_MAP_BYTES] = {};
+    for (int z : zones)
+      m[(z - 1) / 8] |= 1 << ((z - 1) % 8);
+    dec.on_fault_map(m, now);
+  }
+  ZoneState state(uint16_t zone) {
+    const auto *z = model.zone(zone);
+    CHECK(z != nullptr);
+    return z != nullptr ? z->state : ZoneState::CLOSED;
   }
   void wait(uint32_t ms) {
     now += ms;
@@ -489,6 +503,183 @@ static void t_troubles() {
   CHECK(r.model.zone(5) != nullptr && r.model.zone(5)->state == ZoneState::TROUBLE);
 }
 
+static Frame fault(uint8_t bcd, const char *l1) {
+  Frame f;
+  f.zone_bcd = bcd;
+  f.l1 = l1;
+  return f;
+}
+
+static Frame ready_frame() {
+  Frame f;
+  f.ready = true;
+  f.l1 = "****DISARMED****";
+  f.l2 = "Ready to Arm";
+  return f;
+}
+
+// Frames as a Vista-20P sent them (vistaECP logs, Dec 2026), checksum included.
+static void t_fault_map_decode() {
+  uint8_t m[PanelDecoder::FAULT_MAP_BYTES];
+  uint8_t one[] = {0xF8, 0xD9, 0x10, 0x5A, 0x00, 0x03, 0x0A, 0x0A, 0x80, 0x04,
+                   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xAA};
+  CHECK(PanelDecoder::decode_fault_map(one, sizeof(one), m));
+  Rig r;
+  for (int z : {8, 9, 11, 16, 17})
+    r.dec.add_zone(static_cast<uint16_t>(z), 1, "", ZoneType::DOOR);
+  r.dec.on_fault_map(m, r.now);
+  CHECK(r.state(8) == ZoneState::OPEN && r.state(11) == ZoneState::OPEN);
+  CHECK(r.state(9) == ZoneState::CLOSED && r.state(16) == ZoneState::CLOSED && r.state(3) == ZoneState::CLOSED);
+  // Zones 10, 11 and 17: past the second byte.
+  uint8_t three[] = {0xF8, 0xD9, 0x10, 0x5A, 0x00, 0x03, 0x0A, 0x0A, 0x00, 0x06,
+                     0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA7};
+  CHECK(PanelDecoder::decode_fault_map(three, sizeof(three), m));
+  r.dec.on_fault_map(m, r.now);
+  CHECK(r.state(17) == ZoneState::OPEN && r.state(11) == ZoneState::OPEN);
+  CHECK(r.state(8) == ZoneState::CLOSED && r.state(16) == ZoneState::CLOSED);
+  // The table's other records, the partition status and cut-off frames are not fault maps.
+  CHECK(!PanelDecoder::decode_fault_map(three, sizeof(three) - 1, m));
+  three[5] = 0x01;
+  CHECK(!PanelDecoder::decode_fault_map(three, sizeof(three), m));
+  uint8_t part[21] = {0xF8, 0x19, 0x12, 0x5A, 0x03};
+  CHECK(!PanelDecoder::decode_fault_map(part, sizeof(part), m));
+  uint8_t empty[] = {0xF8, 0x59};
+  CHECK(!PanelDecoder::decode_fault_map(empty, sizeof(empty), m));
+}
+
+static void t_fault_map_opens_and_closes() {
+  Rig r;
+  r.map({3});
+  CHECK(r.state(3) == ZoneState::OPEN);
+  // Open for as long as the map says: no time-out, and a Ready frame sent before the display caught up
+  // doesn't close it.
+  r.wait(10 * 60 * 1000);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  r.send(ready_frame(), 100);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  // Closed at once, and a display that still names the zone doesn't reopen it.
+  r.map({});
+  CHECK(r.state(3) == ZoneState::CLOSED);
+  r.send(fault(0x03, "FAULT 03"), 1000);
+  CHECK(r.state(3) == ZoneState::CLOSED);
+  // The model's version moves only when a zone does: the same map again redraws nothing.
+  const uint32_t v = r.model.version;
+  r.map({});
+  CHECK(r.model.version == v);
+  // While armed, when the display names no faults.
+  Frame armed;
+  armed.stay = true;
+  armed.l1 = "ARMED ***STAY***";
+  r.send(armed);
+  r.map({3});
+  r.send(armed);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  r.map({});
+  CHECK(r.state(3) == ZoneState::CLOSED);
+}
+
+static void t_fault_map_new_zones() {
+  Rig r;
+  r.map({14, 20});
+  CHECK(r.model.zone(14) == nullptr);                   // the map has no names or partitions: it adds no zones
+  r.dec.add_zone(14, 1, "Patio door", ZoneType::DOOR);  // from the panel's zone table
+  CHECK(r.state(14) == ZoneState::OPEN);
+  r.send(fault(0x20, "FAULT 20 SHED"), 500);  // from the display
+  CHECK(r.state(20) == ZoneState::OPEN);
+  // Beyond the map, the display's rules still hold.
+  r.send(fault(0xF1, "FAULT 104 BARN"), 500);
+  CHECK(r.state(104) == ZoneState::OPEN);
+  r.map({14, 20});
+  CHECK(r.state(104) == ZoneState::OPEN);
+  r.wait(31000);
+  CHECK(r.state(104) == ZoneState::CLOSED && r.state(14) == ZoneState::OPEN);
+}
+
+static void t_fault_map_and_other_states() {
+  // Bypassed while open: open again when the bypass ends.
+  Rig r;
+  r.map({3});
+  Frame by = fault(0x03, "BYPAS 03");
+  by.bypass = by.ready = true;
+  r.send(by);
+  r.map({3});
+  CHECK(r.state(3) == ZoneState::BYPASSED);
+  r.send(fault(0, ""));
+  CHECK(r.state(3) == ZoneState::OPEN);
+  // Closed meanwhile: closed when the bypass ends.
+  r.send(by);
+  r.map({});
+  CHECK(r.state(3) == ZoneState::BYPASSED);
+  r.send(ready_frame());
+  CHECK(r.state(3) == ZoneState::CLOSED);
+
+  // An alarm outlasts the fault; the zone then goes to what the map says.
+  for (bool open : {false, true}) {
+    Rig a;
+    a.map({3});
+    Frame al = fault(0x03, "ALARM 03");
+    al.away = al.in_alarm = al.zone_alarm = true;
+    a.send(al);
+    if (!open)
+      a.map({});
+    CHECK(a.state(3) == ZoneState::ALARM);
+    Frame off = al;
+    off.away = off.in_alarm = false;
+    a.send(off);
+    CHECK(a.p1().state == PartitionState::DISARMED);
+    CHECK(a.state(3) == (open ? ZoneState::OPEN : ZoneState::CLOSED));
+  }
+
+  // Check shows whether the zone is open or closed (a tamper: both captured).
+  Rig c;
+  Frame ck = fault(0x03, "CHECK 03");
+  ck.check = true;
+  c.send(ck);
+  c.map({3});
+  CHECK(c.state(3) == ZoneState::TROUBLE);
+  c.wait(31000);
+  CHECK(c.state(3) == ZoneState::OPEN);
+
+  // Low battery: the open zone shows first.
+  Rig l;
+  Frame lb = fault(0x03, "LOBAT 03");
+  lb.lowbat = true;
+  l.send(lb);
+  CHECK(l.state(3) == ZoneState::TROUBLE);
+  l.map({});
+  CHECK(l.state(3) == ZoneState::TROUBLE);
+  l.map({3});
+  CHECK(l.state(3) == ZoneState::OPEN);
+  l.send(lb);
+  CHECK(l.state(3) == ZoneState::OPEN);
+  l.map({});
+  l.send(lb);
+  CHECK(l.state(3) == ZoneState::TROUBLE);
+}
+
+static void t_fault_map_missed() {
+  // The opening was missed: a display that keeps naming the zone is believed, with its time-out.
+  Rig r;
+  r.map({});
+  r.send(fault(0x03, "FAULT 03"), 6000);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  r.wait(31000);
+  CHECK(r.state(3) == ZoneState::CLOSED);
+  // A damaged frame: back to the display's rules, the open zone given time to be named.
+  r.map({3});
+  r.wait(60000);
+  r.dec.forget_fault_map(r.now);
+  r.wait(20000);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  r.send(ready_frame());
+  CHECK(r.state(3) == ZoneState::CLOSED);
+  r.send(fault(0x03, "FAULT 03"), 100);
+  CHECK(r.state(3) == ZoneState::OPEN);
+  // The next map takes over again.
+  r.map({});
+  CHECK(r.state(3) == ZoneState::CLOSED);
+}
+
 static void t_other_keypad_and_short_frame() {
   Rig r;
   Frame f;
@@ -564,6 +755,11 @@ int main() {
       {"fire silence, CO, cancel", t_fire_silence_and_cancel},
       {"panic held, system numbers", t_panic_held_and_system_numbers},
       {"troubles", t_troubles},
+      {"fault map: decoding", t_fault_map_decode},
+      {"fault map: open and close", t_fault_map_opens_and_closes},
+      {"fault map: zones not known yet", t_fault_map_new_zones},
+      {"fault map: bypass, alarm, trouble", t_fault_map_and_other_states},
+      {"fault map: missed or damaged", t_fault_map_missed},
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},
       {"zone types", t_zone_types},

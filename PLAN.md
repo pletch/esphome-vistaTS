@@ -93,7 +93,7 @@ touchscreen at address 6).
 | Disarm | AUI `b ... 88 EC <code>;El=...` | Seen; exact framing to be confirmed from captures |
 | Bypass zones | AUI `b` command; bypass list EJ=5 | Seen; list format decoded |
 | Zone list with names/types | `b EI=p;Ca` count, `b EI=p;EC=n;Cl` per zone; refresh when config counter `6B 0B EC=3;Cl` changes | Decoded (aui-prg.txt); **implemented** (`aui_client`) |
-| Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded |
+| Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded; F8 **implemented** (`panel_decoder`), with the F7 display as the fallback |
 | Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); **implemented** with EJ 14, filtered on the screen |
 | Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday (0 Sunday), every 2 min as the 6270s ask | Decoded; **implemented** (`aui_client`): header clock and night dimming |
 | Set the panel's clock | `05 02 EC=<EC>YYMMDDhhmmssW` → empty reply (vistaECP on the bus, captured 26 and 28 Dec 2026) | **Implemented**, off by default (`set_panel_clock`): sent when a 2-minute reading is over 60 s off, at most hourly once the panel has answered. Not yet run on the panel from this device |
@@ -365,7 +365,11 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   from the display text when not listed in YAML, AC, panel battery, comm failure, display lines
   and lights, bus diagnostics. The clock comes from the panel over the AUI (below); system time
   only until the first reading, or with transmit off.
-- `tests/run.sh` replays F7 frames through the decoder on the desktop (11 cases). Real frames from
+- Where the panel sends its F8 zone fault map (record 03, zones 1-80), the map alone opens and closes
+  those zones, with no time-out, armed or not. The display rules above take over again when an F8 frame
+  is damaged or the bus goes quiet, until the next map, and for a zone the display still names 5 s after
+  a map that has it closed.
+- `tests/run.sh` replays F7 and F8 frames through the decoder on the desktop. Real frames from
   Phase 2/4 should be added there as they are recorded.
 - Commands (`transmit: true`, off by default): code + 1/2/3/33/7/4/6+zones/9/5 as one keypad reply
   at the device's address; Console keys; panic only through `panic_keys` set in YAML. Bypass is

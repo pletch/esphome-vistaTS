@@ -149,6 +149,16 @@ void VistaTouchscreen::loop() {
       aui_.on_f2(raw.bytes, raw.len, now);
       continue;
     }
+    if (raw.bytes[0] == 0xF8) {
+      uint8_t map[PanelDecoder::FAULT_MAP_BYTES];
+      if (PanelDecoder::decode_fault_map(raw.bytes, raw.len, map)) {
+        if (!fault_map_logged_)
+          ESP_LOGI(TAG, "The panel sends its zone fault map (F8): zones open and close by it");
+        fault_map_logged_ = true;
+        decoder_.on_fault_map(map, now);
+      }
+      continue;
+    }
     F7Flags f;
     if (!PanelDecoder::decode(raw.bytes, raw.len, f))
       continue;
@@ -174,6 +184,8 @@ void VistaTouchscreen::loop() {
       send_(nullptr, "*");
     }
   }
+  if (fault_map_lost_.exchange(false))
+    decoder_.forget_fault_map(now);
   decoder_.tick(now);
   update_clock_();
   aui_loop_(now);
@@ -195,6 +207,7 @@ void VistaTouchscreen::loop() {
       aui_.sign_on();  // the panel may have restarted
     } else {
       ESP_LOGW(TAG, "No panel data for 30 s: is the bus connected?");
+      decoder_.forget_fault_map(now);  // zones may change unseen
     }
   }
 
@@ -291,9 +304,23 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
       if (len >= 2 && static_cast<uint8_t>(payload[1]) == address_)
         n_f6_ours_++;
       break;
-    case 0xF8:
+    case 0xF8: {
       n_f8_++;
+      // The bus layer tags an F8 frame with its header once the checksum passes.
+      if (source != 0xF8) {
+        fault_map_lost_ = true;
+        break;
+      }
+      uint8_t map[PanelDecoder::FAULT_MAP_BYTES];
+      if (!PanelDecoder::decode_fault_map(reinterpret_cast<const uint8_t *>(payload), len, map))
+        break;
+      RawFrame raw;
+      raw.len = len;
+      memcpy(raw.bytes, payload, raw.len);
+      if (xQueueSend(frames_, &raw, 0) != pdTRUE)
+        fault_map_lost_ = true;
       break;
+    }
     case 0xF9:
       n_f9_++;
       break;
