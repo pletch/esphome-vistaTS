@@ -2134,18 +2134,16 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   static constexpr size_t CHUNK = Annunciator::RATE * CHUNK_MS / 1000;
   const bool sounding = this->ann_.active();
   const bool holding = sounding || static_cast<int32_t>(this->audio_sound_until_ + HOLD_MS - now) > 0;
+  bool amp_wait = false;  // the amplifier is still off: send silence, hold the sound back
 #ifdef USE_SWITCH
   // The amplifier hums with nothing playing, so it goes off 5 s after the last sound: long enough
   // that typing never switches it (each switch-on could swallow a click; taps come ~0.5 s apart),
   // and with the speaker fed silence meanwhile, no hum was heard between keys.
   if (this->amplifier_ != nullptr) {
-    // It pops if it comes on before the I2S signal is steady: start the speaker on silence
-    // (40 ms), turn the amplifier on 15 ms into it, and only then play the sound.
+    // It pops if it comes on before the I2S signal is steady: start the speaker on silence, turn
+    // the amplifier on 15 ms after the speaker first takes some, and only then play the sound.
     if (holding && !this->amplifier_->state) {
-      if (this->amp_lead_since_ == 0) {
-        this->amp_lead_since_ = now | 1;
-        this->audio_lead_chunks_ = 2;
-      } else if (now - this->amp_lead_since_ >= 15) {
+      if (this->amp_lead_since_ != 0 && static_cast<int32_t>(now - this->amp_lead_since_) >= 15) {
         this->amplifier_->turn_on();
         this->amp_lead_since_ = 0;
       }
@@ -2154,6 +2152,7 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
       if (this->amplifier_->state)
         this->amplifier_->turn_off();
     }
+    amp_wait = holding && !this->amplifier_->state;
   }
 #endif
   if (this->audio_underruns_ != 0 && now - this->audio_underrun_logged_ > 5000) {
@@ -2163,8 +2162,8 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
   }
   for (int guard = 0; guard < 16; guard++) {
     if (this->audio_pending_.empty()) {
-      const bool sound_now = this->ann_.active();
-      if (!sound_now && this->audio_lead_chunks_ == 0 && !holding) {
+      const bool sound_now = !amp_wait && this->ann_.active();
+      if (!sound_now && !holding) {
         this->audio_was_active_ = false;
         return;
       }
@@ -2174,15 +2173,11 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
           this->audio_underruns_++;
         this->audio_ahead_until_ = now;
       }
-      const bool real = sound_now || this->audio_lead_chunks_ != 0;
-      if (this->audio_ahead_until_ - now >= (real ? AHEAD_MS : IDLE_AHEAD_MS))
+      if (this->audio_ahead_until_ - now >= (sound_now ? AHEAD_MS : IDLE_AHEAD_MS))
         return;
       // Both channels carry the same samples, as Elecrow's V1.1 audio driver sends them.
       int16_t mono[CHUNK];
-      if (this->audio_lead_chunks_ != 0) {
-        this->audio_lead_chunks_--;
-        std::fill(mono, mono + CHUNK, int16_t{0});
-      } else if (sound_now) {
+      if (sound_now) {
         this->ann_.fill(mono, CHUNK);
       } else {
         std::fill(mono, mono + CHUNK, int16_t{0});
@@ -2193,15 +2188,27 @@ void VistaTsUi::audio_loop_(const AlarmModel &m, uint32_t now) {
       const auto *bytes = reinterpret_cast<const uint8_t *>(stereo);
       this->audio_pending_.assign(bytes, bytes + sizeof(stereo));
       this->audio_ahead_until_ += CHUNK_MS;
-      if (real)
+      if (sound_now)
         this->audio_sound_until_ = this->audio_ahead_until_;
       this->audio_was_active_ = sound_now;
     }
     if (this->speaker_->is_stopped())
       this->speaker_->start();
     const size_t n = this->speaker_->play(this->audio_pending_.data(), this->audio_pending_.size());
-    if (n == 0)
-      return;  // its buffer is full: try again next loop
+    if (n == 0) {
+      // Its buffer is full, or it is still starting up: try again next loop.
+      if (!this->speaker_->is_running())
+        this->audio_starting_ = true;
+      return;
+    }
+    if (amp_wait && this->amp_lead_since_ == 0)
+      this->amp_lead_since_ = now | 1;
+    if (this->audio_starting_) {
+      // It took this first chunk only now, so its playing time counts from here. Counted from when
+      // the chunk was made, the speaker's start-up time looked like a gap in the sound.
+      this->audio_starting_ = false;
+      this->audio_ahead_until_ = now + CHUNK_MS;
+    }
     this->audio_pending_.erase(this->audio_pending_.begin(), this->audio_pending_.begin() + n);
   }
 #endif
