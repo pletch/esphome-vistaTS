@@ -31,6 +31,13 @@ static std::string data(const Action &a, const char *key) {
   return "?";
 }
 
+static void t_client_name() {
+  CHECK(is_home_assistant("Home Assistant 2026.12.1"));
+  CHECK(!is_home_assistant("ESPHome Logs 2026.12.3"));
+  CHECK(!is_home_assistant("aioesphomeapi"));
+  CHECK(!is_home_assistant(""));
+}
+
 static void t_light() {
   HaEntity e = make("light.kitchen", HaKind::LIGHT);
   CHECK(!e.available);
@@ -206,6 +213,7 @@ int main() {
     const char *name;
     void (*fn)();
   } tests[] = {
+      {"client name", t_client_name},
       {"light", t_light},
       {"unconfirmed presses", t_unconfirmed},
       {"switch, input_boolean", t_switch_and_input_boolean},

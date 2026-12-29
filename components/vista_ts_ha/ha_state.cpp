@@ -14,6 +14,8 @@ namespace esphome::vista_ts_ha {
 
 using vista_ts_ui::HaHvac;
 
+bool is_home_assistant(const std::string &client_name) { return client_name.rfind("Home Assistant", 0) == 0; }
+
 std::vector<const char *> watched(HaKind kind) {
   switch (kind) {
     case HaKind::LIGHT:

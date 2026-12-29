@@ -66,12 +66,23 @@ void VistaTsHa::set_last_run_(HaEntity &e, time_t when) {
   }
 }
 
+// Home Assistant itself, by name. Not is_connected_with_state_subscription(): `esphome logs` and
+// `esphome run` subscribe to states too, and made it look connected.
+static bool home_assistant_connected() {
+  auto *api = api::global_api_server;
+  if (api == nullptr)
+    return false;
+  for (const auto &client : api->active_clients()) {
+    if (client->is_authenticated() && is_home_assistant(client->get_name()))
+      return true;
+  }
+  return false;
+}
+
 void VistaTsHa::loop() {
   if (!this->subscribed_)
     this->subscribe_();
-  auto *api = api::global_api_server;
-  // Connected = Home Assistant itself (it asks for states), not any API client such as a dashboard log.
-  const bool now = api != nullptr && api->is_connected_with_state_subscription();
+  const bool now = home_assistant_connected();
   if (now != this->connected_) {
     this->connected_ = now;
     this->version_++;

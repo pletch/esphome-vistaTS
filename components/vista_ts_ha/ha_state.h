@@ -22,6 +22,10 @@ using vista_ts_ui::HaCommand;
 using vista_ts_ui::HaEntity;
 using vista_ts_ui::HaKind;
 
+// Whether an API client's name is Home Assistant's own, "Home Assistant 2026.12.1". Other clients,
+// such as "ESPHome Logs 2026.12.3", also subscribe to states.
+bool is_home_assistant(const std::string &client_name);
+
 // The attributes watched for an entity besides its state ("" = the state itself).
 std::vector<const char *> watched(HaKind kind);
 
