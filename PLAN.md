@@ -38,7 +38,7 @@ bus alone. Concretely:
 |---|---|
 | Board | Elecrow CrowPanel Advanced 7" ESP32-P4 (DHE04107D): 1024×600 IPS MIPI-DSI, GT911 touch, 16 MB flash / 32 MB PSRAM, ESP32-C6 Wi-Fi 6 over SDIO, onboard speaker amp |
 | Bus pins | J7 header: **IO50 TX (green) / IO49 RX (yellow)**, 3.3 V, through the level shifter (in use since 18 Dec 2026; first planned on GPIO47/48, the "UART0_OUT" header). The P4 boot log goes to GPIO37/38 |
-| LEDs | J7 header: **GPIO2 green (Ready), GPIO3 red (Armed)**; 6 spare GPIOs remain on J7 (4, 5, 51–54) |
+| LEDs | J7 header: **GPIO3 green (Ready), GPIO2 red (Armed)**, through R14/R15 and J4 on the level shifter, on the same J7 plug as the bus; 7 spare GPIOs remain on J7 on V1.1 (4, 5, 25, 27, 28, 51, 52) |
 | Avoid | I2C header (shared with touch), 5V-IN connector UART (GPIO33/34, level-shifted) |
 | Bus interface | Same level-shift / pull-down circuit as the panel-side ESP32 |
 | Power | Separate 12 V keypad supply (DRC-60A or MDR-60-12 on the UPS) → Traco TSR 2-2450 switching regulator (5 V 2 A; replaces the delayed Pololu D36V28F5) mounted on the level-shifter board behind an LC input filter that keeps its ripple off +12 V and Black (Dec 2026; `hardware/level-shifter/`) → J3 → the CrowPanel's J10 "UART_5V_IN" (XH2.54 4-pin: pin 3 +5 V, pin 4 GND; pins 1–2 are UART TXD3/RXD3, left empty). Per the V1.1 schematic, J10 and both USB-C ports are diode-ORed (DSS34 each) into the board's 5 V, so USB can stay connected. Common ground with the panel; only green/yellow/black go to the bus |
@@ -288,7 +288,7 @@ Concept mock-up, approved by Tim on 2026-12-13: https://claude.ai/artifact/81ehc
   button stays available (the wake touch itself is ignored). Any alarm or entry delay wakes the screen.
 
 ### LEDs (p. 3)
-One **red/green LED** on GPIO2 (green) and GPIO3 (red), lit as the 6270's lights (Tim, Dec 2026): green =
+One **red/green LED** on GPIO3 (green) and GPIO2 (red), lit as the 6270's lights (Tim, Dec 2026): green =
 ready to arm; off = not ready (a zone open); red = armed, from the exit delay through an alarm. Troubles
 and alarm memory don't change it; the screen shows those. `vista_ts_ui` `status_led:`. A separate
 power LED is optional (spare J7 GPIO4).

@@ -85,8 +85,9 @@ All of them are in [`sim/shots/`](sim/shots/).
 - **Level shifter:** the small interface board below, which you build yourself.
 - **12 V supply:** its own, able to give at least 1 A. Don't use the panel's keypad power: see
   [Power supply](#power-supply).
-- **Optional:** a two-color red/green LED, common cathode, with a resistor for each color (330 Ω is
-  a reasonable start).
+- **Optional:** a two-color red/green LED, common cathode (such as Kingbright
+  WP3VEGW). It plugs into J4 on the level shifter,
+  which has its resistors.
 
 ### Power supply
 
@@ -143,6 +144,7 @@ same parts with manufacturer part numbers and a few spares.
 | 1 | R6 | 68 kΩ ¼ W |
 | 1 | R10 | 22 kΩ ¼ W |
 | 1 | R11 | 47 kΩ ¼ W |
+| 2 | R14, R15 | 120 Ω ¼ W, for the status LED |
 | 1 | R12 | 330 Ω **1 W**, body 10 mm or less (Yageo MFR1WSJT-52-330R) |
 | 2 | D1, D3 | SA15A TVS diode |
 | 1 | U1 | Traco TSR 2-2450, 5 V 2 A step-down regulator |
@@ -150,11 +152,13 @@ same parts with manufacturer part numbers and a few spares.
 | 2 | C1, C2 | 47 µF 50 V low-ESR electrolytic (for example Panasonic EEU-FR1H470); C2 is optional |
 | 1 | C3 | 4.7 µF 50 V X7R, 1206 (Samsung CL31B475KBHNNNE) |
 | 1 | J1 | 4-way 5.08 mm terminal block (Phoenix 1729144) |
-| 1 | J2 | 1×4 male header, 2.54 mm |
+| 1 | J2 | 2×4 male header, 2.54 mm |
+| 1 | J4 | 3-way JST XH header (B3B-XH-A, "XH2.54"), for the status LED, with an XHP-3 housing and crimp contacts for its cable |
 | 1 | J3 | 2-way 5.08 mm terminal block (Phoenix 1729128) |
 | 1 | – | Pad-per-hole perf board, at least 30 × 9 holes |
 | 1 | – | 4-way XH 2.54 mm housing with crimp contacts, for the CrowPanel's 5 V input |
-| – | – | Tinned wire, jumper wires, and 22 AWG wire for 12 V, 5 V and ground |
+| 1 | – | Cable from J2 to the CrowPanel's J7: 2×4 female housing, and a 2×12 male header |
+| – | – | Tinned wire, and 22 AWG wire for 12 V, 5 V and ground |
 
 Also suggested: a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't have one.
 
@@ -166,10 +170,13 @@ Also suggested: a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't h
 | J1 GRN | Panel Green (data to the panel) |
 | J1 BLK | Negative of the 12 V supply |
 | J1 +12V | Positive of the 12 V supply |
-| J2 3V3 | A 3.3 V pin on the CrowPanel |
-| J2 RX | IO49, on the CrowPanel's J7 header |
-| J2 GND | A ground pin on the CrowPanel |
-| J2 TX | IO50, on the CrowPanel's J7 header |
+| J2 3V3 | 3V3, J7 pin 5 |
+| J2 RX | IO49, J7 pin 18 |
+| J2 GND (three) | GND, J7 pins 7, 8 and 10 |
+| J2 TX | IO50, J7 pin 16 |
+| J2 G | IO3, J7 pin 11 |
+| J2 R | IO2, J7 pin 9 |
+| J4 | Status LED: 1 green, 2 red, 3 common (GND) |
 | J3 +5V | CrowPanel J10 (`UART_5V_IN`), pin 3 |
 | J3 GND | CrowPanel J10 (`UART_5V_IN`), pin 4 |
 
@@ -177,8 +184,11 @@ Also suggested: a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't h
   bus doesn't work without this shared ground. Don't run a second Black from the panel to J1.
 - **Red:** the panel's Red wire isn't used. Cap it off so it can't touch anything.
 - **J10:** leave pins 1 and 2 empty. Find pin 1 by the board's marking.
-- **Status LED (optional):** green to IO2 and red to IO3 on J7, each through its resistor, and the
-  common lead to ground.
+- **J7:** one cable from J2, ending in a full 2×12 male header so it can't go in shifted along by a
+  pin. These pin numbers are for the **V1.1** CrowPanel. V1.2 and V2.0 differ: the write-up has a table.
+  Leave J7 pins 2, 4 and 6 unwired: they are 5 V.
+- **Status LED (optional):** plug it into J4, with its common lead on pin 3. That is usually the
+  LED's middle lead, so it crosses over in the plug. Its resistors are on the board.
 - **Before connecting the CrowPanel:** check the polarity at J1 with a meter, then check that J3
   reads 4.9 to 5.1 V. Reversed 12 V can destroy the regulator.
 

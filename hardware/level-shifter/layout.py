@@ -18,8 +18,18 @@ COLS, ROWS = 30, 9  # holes: 3.0 x 0.9 in
 PARTS = {
     "J1": ("block", "ECP bus + 12 V", [(0, 1, "YEL", "YEL"), (0, 3, "GND", "BLK"),
                                        (0, 5, "GRN", "GRN"), (0, 7, "V12", "+12V")]),
+    # Red/green status LED, common cathode, with its resistors. J4 is a JST XH, B3B-XH-A: 2.5 mm
+    # pitch, body 9.9 x 5.75 mm, its slotted wall 2.35 mm from the pins and the other 3.4 mm. With
+    # the slots towards C2, pin 1 is at the top and it covers columns 21.7-23.9, rows 0.05-3.95.
+    "R14": ("resv", "120R", [(21, 0, "LGA", ""), (20, 0, "LEDG", "")]),
+    "R15": ("resv", "120R", [(21, 2, "LEDR", ""), (21, 1, "LRA", "")]),
+    "J4": ("xh", "status LED", [(23, 1, "LGA", "G"), (23, 2, "LRA", "R"), (23, 3, "GND", "GND")]),
+    # 2x4. The left column is the 1x4 header of the first version, so a board built to that only
+    # needs a second 1x4 beside it, on the ground run already in column 20.
     "J2": ("header", "to CrowPanel", [(19, 1, "V33", "3V3"), (19, 2, "RX", "RX"),
-                                      (19, 3, "GND", "GND"), (19, 4, "TX", "TX")]),
+                                      (19, 3, "GND", "GND"), (19, 4, "TX", "TX"),
+                                      (20, 1, "LEDG", "LEDG"), (20, 2, "LEDR", "LEDR"),
+                                      (20, 3, "GND", "GND2"), (20, 4, "GND", "GND3")]),
     "D1": ("tvs", "SA15A", [(2, 1, "YEL", "K"), (2, 3, "GND", "A")]),
     "D3": ("tvs", "SA15A", [(1, 5, "GRN", "K"), (1, 3, "GND", "A")]),
     "R4": ("res", "220k", [(3, 1, "YEL", ""), (7, 1, "Q4B", "")]),
@@ -67,6 +77,10 @@ WIRES = {
     "Q3C": [[(14, 6), (15, 6)]],
     "Q3B": [[(14, 5), (16, 5)]],
     "TX": [[(16, 4), (19, 4)]],
+    "LEDG": [[(20, 1), (20, 0)]],
+    "LGA": [[(21, 0), (23, 0), (23, 1)]],
+    "LEDR": [[(20, 2), (21, 2)]],
+    "LRA": [[(21, 1), (22, 1), (22, 2), (23, 2)]],
 }
 
 # The netlist the layout must realise (from the schematic).
@@ -74,7 +88,8 @@ NETLIST = {
     "YEL": {"J1.YEL", "D1.K", "R4.1"},
     "GRN": {"J1.GRN", "D3.K", "R12.1"},
     "GND": {"J1.BLK", "J2.GND", "D1.A", "D3.A", "R6.2", "Q4.E", "R11.2", "Q3.E", "R13.2",
-            "U1.GND", "C1.-", "C2.-", "C3.2", "J3.GND"},
+            "U1.GND", "C1.-", "C2.-", "C3.2", "J3.GND",
+            "J2.GND2", "J2.GND3", "J4.GND"},
     "V12": {"J1.+12V", "Q1.E", "R10.2", "L1.1"},
     "V12F": {"L1.2", "U1.VIN", "C1.+", "C3.1"},
     "V5": {"U1.VOUT", "C2.+", "J3.+5V"},
@@ -86,10 +101,15 @@ NETLIST = {
     "Q3C": {"Q3.C", "R1.2"},
     "Q1B": {"R1.1", "R10.1", "Q1.B"},
     "Q1C": {"Q1.C", "R12.2"},
+    "LEDG": {"J2.LEDG", "R14.2"},
+    "LGA": {"R14.1", "J4.G"},
+    "LEDR": {"J2.LEDR", "R15.1"},
+    "LRA": {"R15.2", "J4.R"},
 }
 
 # Where each part's label goes: (col, row, text-anchor), in hole units.
 LABEL = {
+    "R14": (21.5, -0.75, "end"), "R15": (21, 2.72, "middle"),
     "R4": (5, 0.55, "middle"), "R8": (12, 0.75, "middle"), "R1": (12, 6.75, "middle"),
     "R12": (4.5, 4.55, "middle"), "Q4": (9.2, -0.75, "middle"), "Q1": (8, 8.15, "middle"),
     "Q3": (14.9, 7.3, "end"), "D1": (2.4, 2.15, "start"), "D3": (1.4, 4.15, "start"),
@@ -99,7 +119,8 @@ LABEL = {
 
 COLOR = {"YEL": "var(--yel)", "GRN": "var(--grn)", "GND": "var(--ink)", "V12": "var(--red)", "V12F": "var(--v3)",
          "V33": "var(--v3)", "RX": "var(--sig)", "TX": "var(--sig)",
-         "V5": "var(--v5)"}
+         "V5": "var(--v5)", "LEDG": "var(--grn)", "LGA": "var(--grn)",
+         "LEDR": "var(--red)", "LRA": "var(--red)"}
 
 
 def pin_name(ref, i, label):
@@ -209,10 +230,25 @@ def perfboard():
                 o.append(t(X(-1.2), Y(r) + 4, lab, "pw"))
             o.append(t(X(-0.9), Y(8.6) + 16, "J1", "pl"))
         elif kind == "header":
-            o.append(f'<rect class="hdr" x="{X(18.6)}" y="{Y(0.55)}" width="{0.8 * P}" height="{3.9 * P}" rx="2"/>')
+            o.append(f'<rect class="hdr" x="{X(18.6)}" y="{Y(0.55)}" width="{1.8 * P}" height="{3.9 * P}" rx="2"/>')
             for c, r, net, lab in pads:
-                o.append(t(X(19.6), Y(r) + 4, lab, "pl", "start"))
-            o.append(t(X(19.6), Y(-0.05), "J2", "pl", "start"))
+                if c == 19:
+                    o.append(t(X(18.5), Y(r) + 4, lab, "pl", "end"))
+                else:
+                    o.append(t(X(20.42), Y(r) + 4, {"LEDG": "G", "LEDR": "R"}.get(lab, "GND"), "pl", "start"))
+            o.append(t(X(19.5), Y(0.25), "J2", "pl"))
+        elif kind == "xh":
+            # Shroud to scale, translucent over the wires under it; the slots are in the right wall.
+            mm = P / 2.54
+            x0, x1 = xs[0] - 3.4 * mm, xs[0] + 2.35 * mm
+            y0, y1 = ys[1] - 4.95 * mm, ys[1] + 4.95 * mm
+            o.append(f'<rect class="xh" x="{x0:.1f}" y="{y0:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}" rx="2"/>')
+            for m in (-1, 1):
+                y = ys[1] + m * 2.5 * mm
+                o.append(f'<path class="slot" d="M{x1:.1f} {y - 0.75 * mm:.1f}v{1.5 * mm:.1f}"/>')
+            for c, r, net, lab in pads:
+                o.append(t(X(22.8), Y(r) + 4, lab, "pl", "end"))
+            o.append(t(X(22.9), Y(-0.75), "J4 LED", "pl"))
         elif kind == "block2":
             o.append(f'<rect class="blk" x="{X(28.55)}" y="{Y(3.1)}" width="{X(31.0) - X(28.55)}" height="{Y(6.9) - Y(3.1)}" rx="3"/>')
             for c, r, net, lab in pads:
@@ -276,7 +312,7 @@ def perfboard():
 
         if ref in LABEL:
             lc, lr, anc = LABEL[ref]
-            o.append(t(X(lc), Y(lr), f"{ref} {val}", "pl", anc))
+            o.append(t(X(lc), Y(lr), {"R14": "R14, R15 120R", "R15": "R15"}.get(ref, f"{ref} {val}"), "pl", anc))
         for c, r, net, lab in pads:
             o.append(f'<circle class="pad" cx="{X(c)}" cy="{Y(r)}" r="4.2"/>')
     o.append("</svg>")
@@ -407,10 +443,31 @@ def schematic():
     wire((550, y), (640, y))
     cap(595, "C2 47 µF")
     term(640, y, "J3 +5 V → CrowPanel 5V_IN", right=True)
-    return ('<svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into '
+
+    # --- Status LED ---
+    A(t(30, 814, "Status LED: IO3 and IO2 → J4 (common cathode)", "sh", "start"))
+    for y, sig, ref, pin in ((860, "J2 G ← IO3", "R14 120 Ω", "J4 G"), (930, "J2 R ← IO2", "R15 120 Ω", "J4 R")):
+        term(140, y, sig)
+        wire((146, y), (330, y))
+        res_h(180, 290, y, ref)
+        A(t(330, y - 14, pin, "st"))
+        wire((336, y), (520, y))
+        term(330, y, "")
+        A(f'<path class="sym" d="M416 {y - 11}v22l18 -11z"/>')
+        wire((435, y - 12), (435, y + 12))
+        wire((428, y - 16), (436, y - 26)); wire((438, y - 16), (446, y - 26))
+        A(t(425, y + 28, "green" if y == 860 else "red", "sl"))
+    wire((520, 860), (520, 930))
+    dot(520, 895)
+    wire((520, 895), (594, 895))
+    A(t(600, 881, "J4 GND", "st"))
+    wire((606, 895), (680, 895))
+    term(600, 895, "")
+    gnd(680, 895)
+    return ('<svg viewBox="0 0 860 970" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into '
             'Q4, whose collector with R8 10k to 3V3 drives IO49; IO50 through R3 drives Q3, which turns on PNP Q1 '
             'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes '
-            'out on J3 to the CrowPanel.">' + "\n".join(s) + "</svg>")
+            'out on J3 to the CrowPanel. IO3 (green) and IO2 (red) drive a common-cathode LED on J4 through R14 and R15, 120 ohm each.">' + "\n".join(s) + "</svg>")
 
 
 def main():

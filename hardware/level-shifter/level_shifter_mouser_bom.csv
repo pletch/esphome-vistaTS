@@ -13,11 +13,16 @@ Mouser Part Number,Manufacturer Part Number,Manufacturer,Description,Order Qty,Q
 ,EEU-FR1H470,Panasonic,"Capacitor 47 uF 50 V low-ESR electrolytic, radial, 6.3 x 11.2 mm, 2.5 mm leads",3,2,"C1, C2",Polarized. C2 is optional. The EEU-FR1H470B version has 5 mm leads.
 ,CL31B475KBHNNNE,Samsung Electro-Mechanics,"Capacitor 4.7 uF 50 V X7R ceramic, 1206 SMD",3,1,C3,"Solder on the underside, across U1's pins 1 and 2. Alternate: TDK C3216X7R1H475K160AC."
 ,1729144,Phoenix Contact,"Terminal block, 4-pos, 5.08 mm pitch",1,1,J1,"Yellow, Black, Green, +12 V."
-,61300411121,Wurth Elektronik,"Header, 1x4, 2.54 mm, straight",1,1,J2,To the CrowPanel. Any 1x4 2.54 mm male header works.
+,61300821121,Wurth Elektronik,"Header, 2x4, 2.54 mm, straight",1,1,J2,"To the CrowPanel. Any 2x4 2.54 mm male header works, or two 1x4 side by side."
+,B3B-XH-A,JST,"Header, XH series, 3-pos, 2.5 mm pitch, top entry, shrouded",2,1,J4,"Status LED. Often sold as XH2.54. Fit with its slotted wall toward C2."
+,XHP-3,JST,"Housing, XH series, 3-pos, 2.5 mm pitch",2,1,LED cable,"Plugs into J4: 1 green, 2 red, 3 common cathode."
+603-MFR-25FBF52-120R,MFR-25FBF52-120R,Yageo,"Resistor 120 ohm 1% 1/4 W metal film, axial",4,2,"R14, R15",Status LED.
+,61302421121,Wurth Elektronik,"Header, 2x12, 2.54 mm, straight",1,1,J7 cable,The plug for the CrowPanel's J7. Any 2x12 2.54 mm male header works.
 ,1729128,Phoenix Contact,"Terminal block, 2-pos, 5.08 mm pitch",1,1,J3,5 V and GND to the CrowPanel.
 ,XHP-4,JST,"Housing, XH series, 4-pos, 2.5 mm pitch",2,1,J10 cable,Plugs into the CrowPanel's J10 (UART_5V_IN). Wires in positions 3 and 4 only.
-,SXH-001T-P0.6,JST,"Crimp contact, XH series, 28-22 AWG",10,2,J10 cable,Needs a crimp tool. A pre-crimped XH 4-way lead in 22 AWG saves crimping.
+,SXH-001T-P0.6,JST,"Crimp contact, XH series, 28-22 AWG",15,5,"J10 cable, LED cable",Needs a crimp tool. A pre-crimped XH 4-way lead in 22 AWG saves crimping.
 ,,(any),"Perf board, 2.54 mm pitch, individual pads (not stripboard), at least 30 x 9 holes",0,1,Board,Not on the Mouser order: any supplier. Trim to 3.0 x 0.9 in.
 ,,(any),"Tinned bus wire, 22 AWG",0,1,Underside runs,"Not on the Mouser order. 22 AWG or heavier for the 12 V, 5 V and ground runs."
 ,,(any),"Hookup wire, 22 AWG",0,1,"12 V, 5 V and ground cables",Not on the Mouser order.
-,,(any),"Jumper wires, 2.54 mm female one end, x4",0,1,J2 to CrowPanel,"Not on the Mouser order. The CrowPanel J7 header is female, so its end needs male pins."
+,,(any),"2x4 female housing, 2.54 mm, with crimped wires, x8",0,1,J7 cable,"Not on the Mouser order. Goes on J2; solder the other ends to the 2x12 male header."
+,WP3VEGW,Kingbright,"LED, red/green, 3 mm, common cathode, white diffused",2,1,Status LED,"Longest lead (middle) is the common, shortest is green, the other is red."

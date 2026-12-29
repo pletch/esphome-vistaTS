@@ -41,6 +41,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 .to92{fill:light-dark(#9aa0aa,#4a505a);stroke:currentColor;stroke-width:1.2}
 .blk{fill:light-dark(#2f8a4c,#22663a);stroke:currentColor}
 .hdr{fill:light-dark(#222,#555)}
+.xh{fill:light-dark(#fff,#c9ced8);fill-opacity:.45;stroke:currentColor}.slot{fill:none;stroke:currentColor;stroke-width:5}
 .cap{fill:light-dark(#3b4a6b,#8fa3cf);fill-opacity:.35;stroke:currentColor}
 .buck{fill:light-dark(#1f6b3a,#1a5530);fill-opacity:.28;stroke:currentColor;stroke-dasharray:5 3}
 .pg{fill:none;stroke:var(--mute);stroke-dasharray:2 2}
@@ -61,7 +62,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 
 <div class="two">
 <figure>
-<div class="scroll"><svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives IO49; IO50 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes out on J3 to the CrowPanel."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → IO49 (inverting: invert_rx: false)</text>
+<div class="scroll"><svg viewBox="0 0 860 970" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives IO49; IO50 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes out on J3 to the CrowPanel. IO3 (green) and IO2 (red) drive a common-cathode LED on J4 through R14 and R15, 120 ohm each."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → IO49 (inverting: invert_rx: false)</text>
 <circle class="term" cx="150" cy="170" r="6"/>
 <text class="st" x="138" y="174" text-anchor="end">Yellow  J1</text>
 <polyline class="sw" points="150,170 330,170"/>
@@ -191,7 +192,46 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <text class="sl" x="585" y="684" text-anchor="middle">+</text>
 <text class="sl" x="613" y="702" text-anchor="start">C2 47 µF</text>
 <circle class="term" cx="640" cy="660" r="6"/>
-<text class="st" x="652" y="664" text-anchor="start">J3 +5 V → CrowPanel 5V_IN</text></svg></div>
+<text class="st" x="652" y="664" text-anchor="start">J3 +5 V → CrowPanel 5V_IN</text>
+<text class="sh" x="30" y="814" text-anchor="start">Status LED: IO3 and IO2 → J4 (common cathode)</text>
+<circle class="term" cx="140" cy="860" r="6"/>
+<text class="st" x="128" y="864" text-anchor="end">J2 G ← IO3</text>
+<polyline class="sw" points="146,860 330,860"/>
+<polyline class="sw" points="180,860 290,860"/>
+<rect class="rs" x="209.0" y="852" width="52" height="16" rx="2"/>
+<text class="sl" x="235" y="846" text-anchor="middle">R14 120 Ω</text>
+<text class="st" x="330" y="846" text-anchor="middle">J4 G</text>
+<polyline class="sw" points="336,860 520,860"/>
+<circle class="term" cx="330" cy="860" r="6"/>
+<text class="st" x="318" y="864" text-anchor="end"></text>
+<path class="sym" d="M416 849v22l18 -11z"/>
+<polyline class="sw" points="435,848 435,872"/>
+<polyline class="sw" points="428,844 436,834"/>
+<polyline class="sw" points="438,844 446,834"/>
+<text class="sl" x="425" y="888" text-anchor="middle">green</text>
+<circle class="term" cx="140" cy="930" r="6"/>
+<text class="st" x="128" y="934" text-anchor="end">J2 R ← IO2</text>
+<polyline class="sw" points="146,930 330,930"/>
+<polyline class="sw" points="180,930 290,930"/>
+<rect class="rs" x="209.0" y="922" width="52" height="16" rx="2"/>
+<text class="sl" x="235" y="916" text-anchor="middle">R15 120 Ω</text>
+<text class="st" x="330" y="916" text-anchor="middle">J4 R</text>
+<polyline class="sw" points="336,930 520,930"/>
+<circle class="term" cx="330" cy="930" r="6"/>
+<text class="st" x="318" y="934" text-anchor="end"></text>
+<path class="sym" d="M416 919v22l18 -11z"/>
+<polyline class="sw" points="435,918 435,942"/>
+<polyline class="sw" points="428,914 436,904"/>
+<polyline class="sw" points="438,914 446,904"/>
+<text class="sl" x="425" y="958" text-anchor="middle">red</text>
+<polyline class="sw" points="520,860 520,930"/>
+<circle class="dot" cx="520" cy="895" r="3.5"/>
+<polyline class="sw" points="520,895 594,895"/>
+<text class="st" x="600" y="881" text-anchor="middle">J4 GND</text>
+<polyline class="sw" points="606,895 680,895"/>
+<circle class="term" cx="600" cy="895" r="6"/>
+<text class="st" x="588" y="899" text-anchor="end"></text>
+<path class="sw" d="M680 895v6M670 901h20M674 906h12M678 911h4"/></svg></div>
 <figcaption>Schematic. Values are the Rev 3 bus-side values, rechecked for 3.3 V logic (below). The pull-up R8 goes to the CrowPanel's 3V3 instead of the isolator's 5 V.</figcaption>
 </figure>
 <figure>
@@ -498,6 +538,10 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <polyline class="wire" style="stroke:var(--mute)" points="530,250 560,250"/>
 <polyline class="wire" style="stroke:var(--mute)" points="530,220 590,220"/>
 <polyline class="wire" style="stroke:var(--sig)" points="590,190 680,190"/>
+<polyline class="wire" style="stroke:var(--grn)" points="710,100 710,70"/>
+<polyline class="wire" style="stroke:var(--grn)" points="740,70 800,70 800,100"/>
+<polyline class="wire" style="stroke:var(--red)" points="710,130 740,130"/>
+<polyline class="wire" style="stroke:var(--red)" points="740,100 770,100 770,130 800,130"/>
 <rect class="blk" x="53.0" y="73.0" width="70.5" height="234.0" rx="3"/>
 <text class="pw" x="74" y="104" text-anchor="middle">YEL</text>
 <text class="pw" x="74" y="164" text-anchor="middle">BLK</text>
@@ -508,16 +552,44 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <circle class="pad" cx="110" cy="160" r="4.2"/>
 <circle class="pad" cx="110" cy="220" r="4.2"/>
 <circle class="pad" cx="110" cy="280" r="4.2"/>
-<rect class="hdr" x="668.0" y="86.5" width="24.0" height="117.0" rx="2"/>
-<text class="pl" x="698" y="104" text-anchor="start">3V3</text>
-<text class="pl" x="698" y="134" text-anchor="start">RX</text>
-<text class="pl" x="698" y="164" text-anchor="start">GND</text>
-<text class="pl" x="698" y="194" text-anchor="start">TX</text>
-<text class="pl" x="698" y="68" text-anchor="start">J2</text>
+<line class="lead" x1="740" y1="70" x2="710" y2="70"/>
+<circle class="rbody" cx="740" cy="70" r="10.5"/>
+<text class="pl" x="755" y="48" text-anchor="end">R14, R15 120R</text>
+<circle class="pad" cx="740" cy="70" r="4.2"/>
+<circle class="pad" cx="710" cy="70" r="4.2"/>
+<line class="lead" x1="740" y1="130" x2="740" y2="100"/>
+<circle class="rbody" cx="740" cy="130" r="10.5"/>
+<text class="pl" x="740" y="152" text-anchor="middle">R15</text>
+<circle class="pad" cx="740" cy="130" r="4.2"/>
+<circle class="pad" cx="740" cy="100" r="4.2"/>
+<rect class="xh" x="759.8" y="71.5" width="67.9" height="116.9" rx="2"/>
+<path class="slot" d="M827.8 91.6v17.7"/>
+<path class="slot" d="M827.8 150.7v17.7"/>
+<text class="pl" x="794" y="104" text-anchor="end">G</text>
+<text class="pl" x="794" y="134" text-anchor="end">R</text>
+<text class="pl" x="794" y="164" text-anchor="end">GND</text>
+<text class="pl" x="797" y="48" text-anchor="middle">J4 LED</text>
+<circle class="pad" cx="800" cy="100" r="4.2"/>
+<circle class="pad" cx="800" cy="130" r="4.2"/>
+<circle class="pad" cx="800" cy="160" r="4.2"/>
+<rect class="hdr" x="668.0" y="86.5" width="54.0" height="117.0" rx="2"/>
+<text class="pl" x="665" y="104" text-anchor="end">3V3</text>
+<text class="pl" x="665" y="134" text-anchor="end">RX</text>
+<text class="pl" x="665" y="164" text-anchor="end">GND</text>
+<text class="pl" x="665" y="194" text-anchor="end">TX</text>
+<text class="pl" x="723" y="104" text-anchor="start">G</text>
+<text class="pl" x="723" y="134" text-anchor="start">R</text>
+<text class="pl" x="723" y="164" text-anchor="start">GND</text>
+<text class="pl" x="723" y="194" text-anchor="start">GND</text>
+<text class="pl" x="695" y="78" text-anchor="middle">J2</text>
 <circle class="pad" cx="680" cy="100" r="4.2"/>
 <circle class="pad" cx="680" cy="130" r="4.2"/>
 <circle class="pad" cx="680" cy="160" r="4.2"/>
 <circle class="pad" cx="680" cy="190" r="4.2"/>
+<circle class="pad" cx="710" cy="100" r="4.2"/>
+<circle class="pad" cx="710" cy="130" r="4.2"/>
+<circle class="pad" cx="710" cy="160" r="4.2"/>
+<circle class="pad" cx="710" cy="190" r="4.2"/>
 <line class="lead" x1="170" y1="100" x2="170" y2="160"/>
 <circle class="tvs" cx="170" cy="100" r="10.5"/>
 <path class="band" d="M160 96h20"/>
@@ -633,7 +705,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <circle class="pad" cx="980" cy="190" r="4.2"/>
 <circle class="pad" cx="980" cy="250" r="4.2"/>
 </svg></div>
-<figcaption>Component side, 30 × 9 holes (about 76 × 23 mm, pad-per-hole board). The colored lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 stands on its three pins and covers columns 22–28, rows 5–7; its datasheet asks for no wires under it, so only its own pins’ runs are there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 14 nets are joined, there are no shorts, and no hole is used twice. C3, drawn dashed, is a 1206 on the underside, soldered across U1’s pins 1 and 2. The orange run from L1 to U1 is the filtered 12 V.</figcaption>
+<figcaption>Component side, 30 × 9 holes (about 76 × 23 mm, pad-per-hole board). The colored lines are bare tinned wire on the underside, which is mirrored when you turn the board over. Black is ground and runs along row 3. U1 stands on its three pins and covers columns 22–28, rows 5–7; its datasheet asks for no wires under it, so only its own pins’ runs are there. The upright parts have their body over the pad with the circle, and the TVS band is the cathode. <code>layout.py</code> checks this layout against the netlist: all 18 nets are joined, there are no shorts, and no hole is used twice. C3, drawn dashed, is a 1206 on the underside, soldered across U1’s pins 1 and 2. The orange run from L1 to U1 is the filtered 12 V.</figcaption>
 </figure>
 </div>
 
@@ -665,7 +737,9 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>R12</td><td>330 Ω 1 W (MFR1WSJT-52-330R)</td><td>Horizontal at 0.5 in, with a body of 10 mm or less. 0.59 W into a shorted Green at 13.8 V.</td></tr>
 <tr><td>D1, D3</td><td>SA15A</td><td>Upright, with the band (cathode) on the signal.</td></tr>
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
-<tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel: RX to IO49 and TX to IO50 on its J7 header, and 3V3 and GND to its 3.3 V and ground pins, with jumpers. These are <code>rx_pin</code> and <code>tx_pin</code> in <code>vista-ts.yaml</code>.</td></tr>
+<tr><td>J2</td><td>2×4 male header, 2.54 mm (or two 1×4 side by side)</td><td>Everything that goes to the CrowPanel's J7, on one cable (below). Left column: 3V3, RX, GND, TX. Right column: G and R for the LED, then two grounds. RX goes to IO49 and TX to IO50, <code>rx_pin</code> and <code>tx_pin</code> in <code>vista-ts.yaml</code>; G goes to IO3 and R to IO2, its <code>status_led</code> outputs.</td></tr>
+<tr><td>R14, R15</td><td>120 Ω ¼ W</td><td>Upright, 0.1 in. R14 is in series with the LED's green and R15 with its red. With the Kingbright WP3VEGW they give about 10 mA for green and 12 mA for red, chosen to be bright and about equal. It is rated 25 mA (green) and 30 mA (red) continuous at 25 °C, less when warmer. For a dimmer light, 270 Ω gives about half that. An LED with a different green may need a lower value for R14 than for R15. Stay at 100 Ω or more.</td></tr>
+<tr><td>J4</td><td>JST XH 3-way, B3B-XH-A, with an XHP-3 housing and SXH-001T-P0.6 contacts for the LED's cable</td><td>The red/green LED, <b>common cathode</b>. Pin 1 (top) is green, pin 2 red and pin 3 GND. <b>The LED's common lead is usually its middle one, so it crosses over to pin 3 in the plug.</b> On the Kingbright WP3VEGW the longest lead (middle) is the common, to pin 3; the shortest is green, to pin 1; the other is red, to pin 2. The resistors are on the board, so the LED's own leads need none. The pitch is 2.5 mm (sold as "XH2.54"), which fits the 0.1 in holes. Fit it with its slotted wall towards C2: turned round, it runs into C2.</td></tr>
 <tr><td>U1</td><td>Traco TSR 2-2450, 5 V 2 A step-down, SIP-3</td><td>Pin 1 +Vin, pin 2 GND, pin 3 +Vout. Stand it with its marked face towards row 8 (the bottom edge in the drawing), so the pins read 1, 2, 3 from the left. <b>Check pin 1 against the marking on the case before soldering</b>: turned round, GND is still in the middle but +12 V and the 5 V output swap. Input 6.5–36 V, so 13.8–14.5 V while the supply charges its battery is fine. The datasheet lists no reverse-polarity protection.</td></tr>
 <tr><td>L1</td><td>10 µH from the inductor kit (1.62 A, 0.05 Ω, radial, 6 × 8 mm)</td><td>In the +12 V to U1 only; Q1 and R10 take their 12 V before it. Either way round; bend the leads to 0.1 in. Check the value before fitting: 10 µH is often marked 100, and 101 is 100 µH. A substitute needs at least 1.5 A, such as the Würth 7447462100 (Mouser 710-7447462100).</td></tr>
 <tr><td>C1</td><td>47 µF 50 V low-ESR electrolytic, Rubycon, 6.3 × 11 mm, 0.3 Ω (pack of 15; alternate: Panasonic EEU-FR1H470)</td><td>U1's input, and it damps L1. It also covers the 22 µF the datasheet recommends where the 12 V is switched by a contact or plug. + to row 7, the striped side to row 6.</td></tr>
@@ -673,7 +747,31 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>C2</td><td>47 µF 50 V electrolytic, Rubycon, 6.3 × 11 mm, as C1</td><td>U1's output; optional (the datasheet needs none, and allows 600 µF in all, the CrowPanel's own included). + to column 26, the striped side to column 25.</td></tr>
 <tr><td>J3</td><td>Phoenix 1729128, 2-pos 5.08 mm</td><td>5 V and GND to the CrowPanel's <b>UART_5V_IN</b> connector, J10, a <b>4-pin</b> XH2.54. On the V1.1 schematic, pin 3 is +5V_IN, pin 4 is GND, and pins 1 and 2 are a UART (TXD3, RXD3): use a 4-way XH housing with wires in positions 3 and 4 only, and find pin 1 by the board's marking before crimping. 22 AWG, the largest XH takes, as it carries up to about 1.5 A. The wire entries face off the right edge.</td></tr>
 </tbody></table>
-<p>All of these except U1, L1, C1, C2, C3 and J3 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1, L1, C1, C2, C3 and J3.</p>
+<p>All of these except U1, L1, C1, C2, C3, J3, J4, R14, R15 and the 2×4 J2 are already on the Rev 6A BOM. Its quantities cover one Rev 6A board. To build this board as well, order 2 more 2N3904, 1 more 2N3906, 4 more 10k, and 1 more each of the other resistors and the TVS diodes, plus U1, L1, C1, C2, C3, J3, J4, R14, R15 and the 2×4 header for J2.</p>
+
+<h2>One plug into the CrowPanel's J7</h2>
+<p>J7 is a 2×12 female block. Make a cable with a 2×4 female housing for J2 at one end and a <b>full 2×12 male header</b> at the other, and wire only these positions. A full-width header fills the block, so it can't go in shifted along by a pin, which could put 5 V or 3.3 V on a signal.</p>
+<table>
+<thead><tr><th>J2 pin</th><th>J7 name</th><th>J7 pin, V1.1</th><th>V1.2</th><th>V2.0</th></tr></thead>
+<tbody>
+<tr><td>3V3</td><td>3V3</td><td>5</td><td>5</td><td>5</td></tr>
+<tr><td>GND, left column</td><td>GND</td><td>7</td><td>7</td><td>7</td></tr>
+<tr><td>GND, right column, row 3</td><td>GND</td><td>8</td><td>8</td><td>8</td></tr>
+<tr><td>GND, right column, row 4</td><td>GND</td><td>10</td><td>10</td><td>10</td></tr>
+<tr><td>G</td><td>IO3</td><td>11</td><td>11</td><td>13</td></tr>
+<tr><td>R</td><td>IO2</td><td>9</td><td>9</td><td>11</td></tr>
+<tr><td>TX</td><td>IO50</td><td>16</td><td>20</td><td>20</td></tr>
+<tr><td>RX</td><td>IO49</td><td>18</td><td>19</td><td>19</td></tr>
+</tbody></table>
+<ul>
+<li>Odd pins are one row and even pins the other: 1, 3, 5 are 3.3 V and <b>2, 4, 6 are 5 V</b>. Leave 2, 4 and 6 unwired, and cut those pins short on the header if you like.</li>
+<li>The pin numbers are from Elecrow's Eagle board files. The CrowPanel's silkscreen prints the names beside J7: go by those, and check them against the version printed on your board.</li>
+<li>Mark the pin 1 end of the plug. On V1.1, turned end for end, none of the wired pins meets 3.3 V or 5 V, but nothing works either.</li>
+<li>One ground wire is enough electrically. The two extra ones are there to lay beside RX and TX.</li>
+</ul>
+
+<h2>Adding the LED to a board already built</h2>
+<p>Nothing moves. Fit a second 1×4 male header in column 20, rows 1–4, beside the first: its lower two pins land on the ground run already there. Then add R14, R15 and J4 in columns 20–23, rows 0–3, with their four short runs. J4's pin 3 lands on the row 3 ground run. Solder the runs that pass under J4 (columns 21–23) with care: they are 0.1 in apart, and J4's body hides the top side.</p>
 
 <h2>Checks at 3.3 V logic</h2>
 <ul>
@@ -692,7 +790,8 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <h2>Bring-up</h2>
 <ol>
 <li>Before fitting the parts, check for bridges between adjacent bare runs. Rows 2/3/4, columns 14/15 and columns 24/25/26 have runs 0.1 in apart. So do columns 16/17 at rows 7 and 8, where a bridge would short out L1 without any other sign.</li>
-<li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V.</li>
+<li>With J1 unconnected and only 3V3 and GND applied from J2, RX should read 3.3 V and TX should read 0 V. Jumper Yellow to +12 V and RX should drop to about 0.1 V. Then jumper 3V3 to J2 G and to J2 R in turn: the LED on J4 should light green, then red.</li>
+<li>Before plugging the cable into J7, check it with a meter: each J2 pin to its J7 position and to no other, and nothing on J7 pins 2, 4 and 6.</li>
 <li>Connect +12 V and Black only, with nothing on J3. First check the polarity at J1 with a meter: reversed, it can destroy U1. J3 should read 5.0 V (4.9–5.1 V). Only then connect J3 to the CrowPanel's J10 (pins 3 and 4), with its power switch SW1 on. USB-C can stay plugged in for logs: on the V1.1 schematic each 5 V input (J10 pin 3 and both USB-C ports) reaches the board through its own DSS34 Schottky diode, so neither can feed the other, and whichever is higher supplies the board. Those diodes drop about 0.4 V, so the board's own 5 V rail runs near 4.6 V; that is normal.</li>
 <li>Still on +12 V and Black only: 3.3 V on J2 TX should give close to the supply voltage on the Green terminal (open circuit), and 0 V on TX should give 0 V.</li>
 <li>Set <code>invert_rx: false</code> and keep <code>transmit: false</code>. Connect Yellow and confirm F7 frames decode.</li>
