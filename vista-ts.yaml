@@ -214,10 +214,10 @@ output:
   # Status LED on J7 (vista_ts_ui status_led).
   - platform: gpio
     id: led_green
-    pin: GPIO2
+    pin: GPIO3
   - platform: gpio
     id: led_red
-    pin: GPIO3
+    pin: GPIO2
 
 light:
   - platform: monochromatic
