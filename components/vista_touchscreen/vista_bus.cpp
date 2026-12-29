@@ -178,11 +178,6 @@ bool VistaBus::write(const char *data_to_write, int size, int keypadaddress, int
 
 // Queue a pre-encoded (hex) payload for direct transmission.
 // type == 0 → bypasses the protocol encoding step.
-// vistaTS
-bool VistaBus::send_pending() const {
-  return uxQueueMessagesWaiting(sendQueue) > 0 || (vprotocol_ != nullptr && vprotocol_->req_to_send);
-}
-
 bool VistaBus::writedirect(const char *hex_data_to_write, int size, int keypadaddress, int sequence) {
   SendPacket sendpkt;
   if (size > 24)
@@ -193,6 +188,17 @@ bool VistaBus::writedirect(const char *hex_data_to_write, int size, int keypadad
   sendpkt.size = size;
   sendpkt.sequence = static_cast<char>(sequence);
   return xQueueSend(sendQueue, &sendpkt, 0) == pdPASS;
+}
+
+void VistaBus::wake_receiver() {
+  ReceivedPacket sentinel{};
+  sentinel.type = -1;
+  // A full queue needs no sentinel: the receiver has packets to wake for.
+  xQueueSend(this->receiveQueue, &sentinel, 0);
+}
+
+bool VistaBus::send_pending() const {
+  return uxQueueMessagesWaiting(sendQueue) > 0 || (vprotocol_ != nullptr && vprotocol_->req_to_send);
 }
 
 bool VistaBus::connected() const { return this->panel_connected_; }

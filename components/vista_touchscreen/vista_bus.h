@@ -84,8 +84,9 @@ class VistaBus {
   gpio_int_type_t rx_bus_rising_edge() const { return invert_rx_ ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE; }
   gpio_int_type_t rx_bus_falling_edge() const { return invert_rx_ ? GPIO_INTR_NEGEDGE : GPIO_INTR_POSEDGE; }
 
-  // vistaTS: what arrives on Yellow while we drive Green (PLAN.md 5a).  Counts only, never the
-  // bytes.  Written by rx_tx_task in dispatch_f6(), read and cleared by the owner's summary.
+  // What arrives on Yellow while we drive Green.  Counts only, never the
+  // bytes.  Written by rx_tx_task in dispatch_f6(), for the owner to
+  // read and clear if it wants them.
   struct SendStats {
     std::atomic<uint32_t> sends{0};
     std::atomic<uint32_t> bytes_sent{0};
@@ -132,6 +133,10 @@ class VistaBus {
   // protocol encoding.  type=0 bypasses the normal encoding path.
   bool writedirect(const char *hex_data_to_write, int size, int keypadaddress, int sequence);
 
+  // Unblock a task waiting in read_packet(), from any task.  It gets an empty
+  // packet of type -1.
+  void wake_receiver();
+
   // Returns true if a valid panel data frame was received within the last 30 s.
   bool connected() const;
 
@@ -158,6 +163,9 @@ class VistaBus {
   // byte) to the panel through the emulated RF receiver.
   void send_rf_msg(uint32_t serial, uint8_t msg);
 
+  // True while a keypad or AUI write is still waiting for its turn on the bus.
+  bool send_pending() const;
+
   // True while an expander or RF message is queued for delivery to the panel.
   //
   // Those relays are the only way the panel learns the state of a zone whose
@@ -165,9 +173,6 @@ class VistaBus {
   // not be made to wait.  requestF1() and writedirect() share one outgoing
   // slot, so anything optional that writes to the bus should check this first
   // and defer.
-  // vistaTS: something is still waiting for its turn on the bus.
-  bool send_pending() const;
-
   bool device_msg_pending() const { return deviceMsgQueue != nullptr && uxQueueMessagesWaiting(deviceMsgQueue) > 0; }
 
   // --- FreeRTOS inter-task communication handles ---

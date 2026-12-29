@@ -10,22 +10,17 @@ only compiles source files directly in a component's folder.
 
 ## Copied files
 
-Source commit: `beee227` (idf branch, "Add invert_rx and invert_monitor options
-for inverting interfaces"), synced 2026-12-14: `vista_bus.*` and `ecp_prot_*.h`.
-Previously `500392a` and `3a14779`.
+All 13 are identical in both repos, with no local changes, since 2026-12-29:
+`vista_bus.{h,cpp}`, `ecp_protocol.{h,cpp}`, `protocol_base.h`,
+`ecp_prot_vista20P.h`, `ecp_prot_vistaSE.h` (not compiled unless
+`LEGACY_SE_PROTOCOL` is defined), `helper_structs.h`, `helper_enums.h`,
+`helper_funcs.{h,cpp}`, `constants.h` and `expander_map.h`.
 
-| File | Local changes |
-|---|---|
-| `vista_bus.h` / `vista_bus.cpp` | `vista_bus.h`: `SendStats`, counters filled by `dispatch_f6()`; `send_pending()` (`// vistaTS:`). Not needed in vistaECP-idf. |
-| `ecp_protocol.h` | none |
-| `ecp_protocol.cpp` | `dispatch_f6()`: stray bytes received while sending are dropped, and the echo is looked for until the wait ends; they are counted in `SendStats` (`// vistaTS:`). Safe for vistaECP-idf too; not applied there. |
-| `protocol_base.h` | none |
-| `ecp_prot_vista20P.h` | `check_send_q_impl()`: only keys merge with keys, never an AUI query with keys or another query (`// vistaTS:`). Safe for vistaECP-idf too, and needed there if it sends keys from its AUI address; not applied there. |
-| `ecp_prot_vistaSE.h` | none (not compiled unless `LEGACY_SE_PROTOCOL` is defined) |
-| `helper_structs.h`, `helper_enums.h` | none |
-| `helper_funcs.h` / `helper_funcs.cpp` | none |
-| `constants.h` | none |
-| `expander_map.h` | none |
+vistaECP-idf keeps the constants and types only it uses in `app_constants.h` and
+`app_structs.h`. Those are not copied.
+
+This is the first step toward one shared bus component, kept in its own folder
+in the vistaECP-idf repo, which would replace these copies.
 
 ## This repo's own files
 
@@ -44,8 +39,8 @@ there should be checked against it here. `tests/run.sh` replays frames through i
   (`add_emulated_expander()`, `emulate_rfr()`, `emulate_lrr()`), and
   `vista_touchscreen` never does. Leaving them in keeps `diff` between the repos
   down to real fixes.
-- **If a local change is unavoidable,** keep it minimal, mark it with a
-  `// vistaTS:` comment, and list it in the table above.
+- **No local changes.** What only one project needs goes in the shared files too
+  if it is harmless to the other, or in that project's own files if not.
 - **Checking for drift:**
   ```sh
   cd components/vista_touchscreen
@@ -65,3 +60,4 @@ there should be checked against it here. `tests/run.sh` replays frames through i
 | 2026-12-14 | vistaECP → vistaTS | `beee227` | `vista_bus.*`, `ecp_prot_*.h` | `set_line_inversion()` (`invert_rx`, `invert_monitor`) for inverting interfaces (the BJT level shifter). vistaTS passes `invert_monitor` true, as it has no monitor UART. |
 | 2026-12-23 | both | `6e609b1` | `ecp_protocol.cpp` | `dispatch_ext_fb()`: no reply is read when the receiver's address byte never comes, and the wait ends early once the panel has sent another poll. Was a false "FB RF packet checksum failed". |
 | 2026-12-23 | vistaECP → vistaTS | `556bce4` | `ecp_protocol.cpp`, `vista_bus.*` | The path from the panel's edge to the pulse byte runs from internal RAM: `gpio_isr_handler()` no longer reads the pin, and `send_pulse_byte_on_edge()` replaces `load_pulse_byte()` (vistaTS `b7ff9a4`, vistaECP-idf `0b7ff77`). `set_baud_fast()` moved to `vista_bus.cpp`, also in internal RAM. |
+| 2026-12-29 | both | `e50de8f` | all 13 | Made identical. To vistaECP: `dispatch_f6()` drops stray bytes received while sending and looks for the echo until the wait ends; `SendStats`; `send_pending()`. To vistaTS: the expander decoding of `a177e61`, `716aa09` and `8a14bed`, and `wake_receiver()`. Constants and types only vistaECP uses moved out of `constants.h`, `helper_structs.h` and `helper_enums.h`. |
