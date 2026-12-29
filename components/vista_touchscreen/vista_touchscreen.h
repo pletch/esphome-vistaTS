@@ -22,13 +22,13 @@
 #include "aui_client.h"
 #include "panel_decoder.h"
 #include "raw_dump.h"
-#include "vista_bus.h"
+#include "ecp_bus/vista_bus.h"
 
 namespace esphome::vista_touchscreen {
 
 // A 6270-class touchscreen on the Vista ECP keypad bus.
 //
-// Phase 1: owns a VistaBus (copied from esphome-vistaECP-idf, see SYNC.md),
+// Phase 1: owns a VistaBus (from the honeywell-ecp-bus component, see SYNC.md),
 // starts it on one UART with no monitor UART, and drains what it receives on a
 // dedicated task, counting frames by header.  Nothing is ever queued for
 // transmission, and the bus code only writes when something is queued, so the

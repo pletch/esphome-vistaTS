@@ -10,7 +10,7 @@
 #include <cctype>
 #include <cstring>
 
-#include "constants.h"
+#include "ecp_bus/constants.h"
 
 namespace esphome::vista_touchscreen {
 

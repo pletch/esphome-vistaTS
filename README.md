@@ -22,9 +22,9 @@ with.
 
 - **Everything except `components/vista_touchscreen/`** is under the MIT License (`LICENSE`).
 - **`components/vista_touchscreen/`** is under the GNU Lesser General Public License v2.1
-  (`COPYING.LESSER`). Its ECP bus code comes from
+  (`COPYING.LESSER`), as is the ECP bus code it downloads when building, `honeywell-ecp-bus`. That comes from
   [esphome-vistaECP](https://github.com/Dilbert66/esphome-vistaECP), copyright (C) 2020 Alain
-  Turbide, through esphome-vistaECP-idf; `SYNC.md` lists the copied files. Each file's header
+  Turbide, through esphome-vistaECP-idf. Each file's header
   says who holds its copyright.
 - **The spoken phrases in `ui/voice/`** are AI-generated with Google Cloud Text-to-Speech;
   `ui/voice/VOICE.md` says where they come from.

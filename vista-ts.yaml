@@ -97,6 +97,7 @@ wifi:
 
 vista_touchscreen:
   id: vista_ts
+  ecp_bus_path: ../honeywell-ecp-bus  # testing: local copy of the bus code. Remove once honeywell-ecp-bus is on GitHub
   # J7, the 2x12 female block: IO49 and IO50 (3.3 V).  The RX1/TX1 plug is GPIO48/47.
   tx_pin: 50  # green wire, through the interface circuit
   rx_pin: 49  # yellow wire, through the interface circuit

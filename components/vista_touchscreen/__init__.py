@@ -30,6 +30,7 @@ CONF_RX_PIN = "rx_pin"
 CONF_TX_PIN = "tx_pin"
 CONF_UART_NUM = "uart_num"
 CONF_INVERT_RX = "invert_rx"
+CONF_ECP_BUS_PATH = "ecp_bus_path"
 CONF_ADDRESS = "address"
 CONF_DEBUG_LOG = "debug_log"
 CONF_RAW_DUMP = "raw_dump"
@@ -53,6 +54,10 @@ PANIC_KEYS = ["A", "B", "C", "D", "NONE"]
 # The four addresses a Vista-20P gives touchscreens (enabled in *189).  A
 # touchscreen uses its one address for both AUI traffic and console-mode keys.
 AUI_ADDRESSES = [1, 2, 5, 6]
+
+# The bus code, shared with esphome-vistaECP-idf: downloaded at this commit when building.
+ECP_BUS_REPO = "https://github.com/pletch/honeywell-ecp-bus.git"
+ECP_BUS_REF = "9e3d6fe5dbccfd1d10fec0f3d7b4326137e2493b"
 
 vista_ts_ns = cg.esphome_ns.namespace("vista_touchscreen")
 VistaTouchscreen = vista_ts_ns.class_("VistaTouchscreen", cg.Component, AlarmBackend)
@@ -128,6 +133,9 @@ CONFIG_SCHEMA = cv.All(
             # 33k/10k divider, so the UART inverts it; false for the
             # one-transistor BJT interfaces, which invert it themselves.
             cv.Optional(CONF_INVERT_RX, default=True): cv.boolean,
+            # For trying bus changes: a local copy of the honeywell-ecp-bus repo, used in
+            # place of the pinned commit.  The folder must keep that name.
+            cv.Optional(CONF_ECP_BUS_PATH): cv.directory,
             # UART0 is the logger's on the CrowPanel (GPIO37/38 via the CH340).
             cv.Optional(CONF_UART_NUM, default=1): cv.int_range(min=1, max=4),
             # Must match an entry enabled in the panel's *189 field.
@@ -205,6 +213,12 @@ async def to_code(config):
 
     if config[CONF_DEBUG_LOG]:
         cg.add_define("DEBUG_LOG")
+        cg.add_build_flag("-DECP_BUS_DEBUG_LOG")
+
+    if CONF_ECP_BUS_PATH in config:
+        esp32.add_idf_component(name="honeywell-ecp-bus", path=str(config[CONF_ECP_BUS_PATH]))
+    else:
+        esp32.add_idf_component(name="honeywell-ecp-bus", repo=ECP_BUS_REPO, ref=ECP_BUS_REF)
 
     var = cg.new_Pvariable(config[CONF_ID])
     cg.add(var.set_pins(config[CONF_RX_PIN], config[CONF_TX_PIN], config[CONF_UART_NUM]))

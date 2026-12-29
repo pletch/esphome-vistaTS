@@ -14,7 +14,7 @@
 
 #include "esphome/components/vista_touchscreen/panel_decoder.h"
 // After <cstdint>: the copied constants.h doesn't include it itself.
-#include "esphome/components/vista_touchscreen/constants.h"
+#include "ecp_bus/constants.h"
 
 using namespace esphome::vista_touchscreen;
 using esphome::vista_ts_ui::AlarmModel;

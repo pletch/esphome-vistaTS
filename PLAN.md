@@ -315,6 +315,10 @@ power LED is optional (spare J7 GPIO4).
 ```
 
 ### 3.1 Code sharing with esphome-vistaECP-idf
+**Changed 2026-12-29:** the bus code is now its own ESP-IDF component, in the `honeywell-ecp-bus` repo, which both
+projects pin and download when building; no YAML change for vistaECP-idf users. What follows is how it
+was until then.
+
 Decided 2026-12-13: **copy the bus code into this repo and keep the two in step by hand.** No change
 to esphome-vistaECP-idf or its users. A separate shared component may come later if it proves worth it
 (it would need a YAML migration for users, since ESPHome's `components: [vista_alarm_panel]` filter
@@ -794,7 +798,7 @@ where other keypads and the 6270s would see them?
 ## 6. Open questions for Tim
 
 1. ~~Address~~ Decided: develop on address 2; at the swap, choose between keeping 2 or moving to 5/6.
-2. ~~Shared bus library~~ Decided: copy the bus code and sync fixes by hand; revisit a shared component later.
+2. ~~Shared bus library~~ Decided 2026-12-29: a shared component in its own repo, `honeywell-ecp-bus` (see 3.1).
 3. UI approach in 3.3 (ESPHome `lvgl:` + C++ alarm screens + generated HA pages) — agree?
 4. Which 6270 features do you actually use (messages/voice, panic, multiple partitions, user-code
    management, automation outputs)? Anything to drop?

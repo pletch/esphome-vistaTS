@@ -16,10 +16,11 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
-#include "constants.h"
+#include "ecp_bus/constants.h"
+#include "ecp_bus/ecp_log.h"
 #include "event_text.h"
-#include "helper_enums.h"
-#include "helper_structs.h"
+#include "ecp_bus/helper_enums.h"
+#include "ecp_bus/helper_structs.h"
 
 namespace esphome::vista_touchscreen {
 
@@ -58,6 +59,15 @@ struct VistaTouchscreen::OTAGuard : public ota::OTAGlobalStateListener {
     }
   }
 };
+
+// Sends the bus code's log lines to ESPHome's logger, under their own tags.
+static void bus_log_hook(EcpLogLevel level, const char *tag, int line, const char *format, va_list args) {
+  static constexpr int LEVELS[] = {ESPHOME_LOG_LEVEL_ERROR, ESPHOME_LOG_LEVEL_WARN, ESPHOME_LOG_LEVEL_INFO,
+                                   ESPHOME_LOG_LEVEL_DEBUG};
+  esp_log_vprintf_(LEVELS[static_cast<int>(level)], tag, line, format, args);
+}
+// Set before main() so nothing is lost: some of these lines come before setup().
+[[maybe_unused]] static const bool BUS_LOG_HOOKED = (ecp_set_log_hook(bus_log_hook), true);
 
 void VistaTouchscreen::setup() {
   // Not in raw_dump mode: there are no bus tasks, and suspending a null handle would suspend
