@@ -15,11 +15,13 @@ or Wi-Fi, so nothing here may depend on the api or wifi components.
 """
 
 import esphome.codegen as cg
-from esphome.components import esp32
+from esphome.components import esp32, time as time_
 from esphome.components.ota import request_ota_state_listeners
 from esphome.components.vista_ts_ui import AlarmBackend
 import esphome.config_validation as cv
-from esphome.const import CONF_ID
+from esphome.const import CONF_ID, CONF_TIME_ID
+from esphome.core import CORE
+import esphome.final_validate as fv
 
 CODEOWNERS = ["@pletch"]
 DEPENDENCIES = ["esp32", "ota"]
@@ -32,6 +34,7 @@ CONF_ADDRESS = "address"
 CONF_DEBUG_LOG = "debug_log"
 CONF_RAW_DUMP = "raw_dump"
 CONF_TRANSMIT = "transmit"
+CONF_SET_PANEL_CLOCK = "set_panel_clock"
 CONF_PARTITIONS = "partitions"
 CONF_PARTITION = "partition"
 CONF_KEYPAD_ADDRESS = "keypad_address"
@@ -88,6 +91,8 @@ def _validate(config):
             raise cv.Invalid(f"zones: zone {z[CONF_ZONE]} is on partition {z[CONF_PARTITION]}, which isn't listed.")
     if config[CONF_RAW_DUMP] and config[CONF_TRANSMIT]:
         raise cv.Invalid("raw_dump only listens: set transmit: false.")
+    if config[CONF_SET_PANEL_CLOCK] and not config[CONF_TRANSMIT]:
+        raise cv.Invalid("set_panel_clock sends to the panel: it needs transmit: true.")
     return config
 
 
@@ -133,6 +138,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_RAW_DUMP, default=False): cv.boolean,
             # Phase 3: send keys.  Off until the address is enabled in *189.
             cv.Optional(CONF_TRANSMIT, default=False): cv.boolean,
+            # Set the panel's clock from a time: component (sntp, homeassistant...) when it is more
+            # than a minute off.  Off by default: only one device on the panel should do this.
+            cv.Optional(CONF_SET_PANEL_CLOCK, default=False): cv.boolean,
+            # Which time: component; needed only when there is more than one.
+            cv.Optional(CONF_TIME_ID): cv.use_id(time_.RealTimeClock),
             cv.Optional(
                 CONF_PARTITIONS, default=[{CONF_PARTITION: 1, CONF_KEYPAD_ADDRESS: 16}]
             ): cv.All(cv.ensure_list(PARTITION_SCHEMA), cv.Length(min=1)),
@@ -162,6 +172,23 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+def _time_ids(full_config):
+    return [t[CONF_ID] for t in full_config.get("time", []) if CONF_ID in t]
+
+
+def _final_validate(config):
+    if config[CONF_SET_PANEL_CLOCK] and CONF_TIME_ID not in config:
+        times = _time_ids(fv.full_config.get())
+        if not times:
+            raise cv.Invalid("set_panel_clock needs a time: component, such as platform: sntp or homeassistant.")
+        if len(times) > 1:
+            raise cv.Invalid("set_panel_clock: there is more than one time: component; choose one with time_id.")
+    return config
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
 async def to_code(config):
     # Suspend the bus tasks while OTA has the flash cache off.
     request_ota_state_listeners()
@@ -185,6 +212,9 @@ async def to_code(config):
     cg.add(var.set_address(config[CONF_ADDRESS]))
     cg.add(var.set_raw_dump(config[CONF_RAW_DUMP]))
     cg.add(var.set_transmit(config[CONF_TRANSMIT]))
+    if config[CONF_SET_PANEL_CLOCK]:
+        rtc = await cg.get_variable(config.get(CONF_TIME_ID) or _time_ids(CORE.config)[0])
+        cg.add(var.set_panel_clock_source(rtc))
     for p in config[CONF_PARTITIONS]:
         cg.add(var.add_partition(p[CONF_PARTITION], p[CONF_KEYPAD_ADDRESS]))
     for z in config[CONF_ZONES]:

@@ -9,7 +9,9 @@
 
 // Reads the zone table and the event log from the panel over the AUI, as a 6270 does, at this
 // device's address: only the queries a 6270 was seen sending (Ca = how many, Cl = one entry). Also the
-// two commands captured from its Security screen, Arm Stay and disarm, and nothing else. No ESP-IDF here; tests/test_aui_client.cpp runs it on the desktop.
+// two commands captured from its Security screen, Arm Stay and disarm, and, only when given a time
+// source, the one that sets the panel's clock. Nothing else. No ESP-IDF here; tests/test_aui_client.cpp runs it on the
+// desktop.
 //
 // Formats (from the 2026-12 captures, see PLAN.md):
 //   request  00 <seq> <cmd> <sub> <text, '=' as F5, ';' as FB>
@@ -20,10 +22,12 @@
 //               it also broadcasts "l 0B EC=3;El=<n>" (byte 7 6x, cmd 6C).
 //   clock       05 02  "CC" -> "2612140943141": YYMMDDhhmmss and the weekday (0 Sunday), the
 //               panel's local time. A 6270 asks every 2 minutes.
+//   set clock   05 02  "EC=<EC>2612261211246", same digits -> an empty reply (captured Dec 2026)
 
 #include <cstdint>
 #include <ctime>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -122,6 +126,15 @@ class AuiClient {
   // The panel's time at `now_ms`: the last reading plus the time since. False until it has been read.
   // `out` is filled as gmtime would fill it (tm_wday, tm_yday included), in the panel's local time.
   bool panel_time(uint32_t now_ms, struct tm &out) const;
+  // Set the panel's clock from this when a reading is more than a minute off. Fills in the local time
+  // (tm_wday too); false while it isn't known. Without a source the panel's clock is never set.
+  void set_time_source(std::function<bool(struct tm &)> source) { this->time_source_ = std::move(source); }
+  // How setting the clock went, once: empty until known.
+  std::string take_clock_result() {
+    std::string r;
+    r.swap(this->clock_result_);
+    return r;
+  }
 
   // The data of a reply frame, header markers stripped; false when it isn't a reply to `address`.
   static bool reply_data(const uint8_t *frame, int len, uint8_t address, std::string &data);
@@ -130,7 +143,20 @@ class AuiClient {
   static bool parse_clock(const std::string &data, AuiClock &c);
 
  protected:
-  enum class Step : uint8_t { NONE, COUNTER, ZONE_COUNT, ZONE, EVENT_COUNT, EVENT, CODE_CHECK, COMMAND, HOME, SELECT, CLOCK };
+  enum class Step : uint8_t {
+    NONE,
+    COUNTER,
+    ZONE_COUNT,
+    ZONE,
+    EVENT_COUNT,
+    EVENT,
+    CODE_CHECK,
+    COMMAND,
+    HOME,
+    SELECT,
+    CLOCK,
+    SET_CLOCK
+  };
 
   void request_(Step step, uint32_t now_ms, std::vector<uint8_t> &out);
   // Whether `data` has the form of an answer to `step`. The sequence bits come first; this catches a
@@ -138,6 +164,7 @@ class AuiClient {
   static bool fits_(Step step, const std::string &data);
   void answer_(const std::string &data, uint32_t now_ms);
   void finish_events_();
+  void check_drift_(uint32_t now_ms);
 
   uint8_t address_;
   bool need_sign_on_{true};
@@ -163,6 +190,15 @@ class AuiClient {
   uint32_t clock_ms_{0};  // when it was read
   uint32_t next_clock_ms_{0};
   bool clock_due_{true};
+
+  // Setting it.
+  std::function<bool(struct tm &)> time_source_;
+  bool set_clock_due_{false};
+  struct tm set_time_{};        // what is being sent
+  int64_t clock_drift_{0};      // seconds the panel was ahead, at the last reading
+  bool clock_answered_{false};  // the panel has answered a set, at clock_answered_ms_
+  uint32_t clock_answered_ms_{0};
+  std::string clock_result_;
 
   // Configuration counter.
   int counter_{-1};         // as last read

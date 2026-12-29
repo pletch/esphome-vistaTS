@@ -196,8 +196,7 @@ void VistaTouchscreen::loop() {
 
 void VistaTouchscreen::dump_config() {
   ESP_LOGCONFIG(TAG, "Vista touchscreen:");
-  ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d%s", rx_pin_,
-                invert_rx_ ? "" : " (interface inverts; UART does not)");
+  ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d%s", rx_pin_, invert_rx_ ? "" : " (interface inverts; UART does not)");
   ESP_LOGCONFIG(TAG, "  Bus TX (green): GPIO%d", tx_pin_);
   ESP_LOGCONFIG(TAG, "  UART: %d", uart_num_);
   ESP_LOGCONFIG(TAG, "  Address: %u%s", address_, address_ != yaml_address_ ? " (set in Tools)" : "");
@@ -208,6 +207,7 @@ void VistaTouchscreen::dump_config() {
 #endif
   if (raw_dump_)
     ESP_LOGCONFIG(TAG, "  RAW DUMP: bytes are logged, the panel is not followed");
+  ESP_LOGCONFIG(TAG, "  Set panel clock: %s", sets_clock_ ? "yes" : "no");
   ESP_LOGCONFIG(TAG, "  Transmit: %s", transmit_ ? "on (keys at this address)" : "off (listen only)");
   for (const auto &p : model_.partitions)
     ESP_LOGCONFIG(TAG, "  Partition %u", p.number);
@@ -520,6 +520,26 @@ void VistaTouchscreen::update_clock_() {
   }
 }
 
+#ifdef USE_TIME
+void VistaTouchscreen::set_panel_clock_source(time::RealTimeClock *rtc) {
+  sets_clock_ = true;
+  aui_.set_time_source([rtc](struct tm &out) {
+    const ESPTime t = rtc->now();
+    if (!t.is_valid())
+      return false;  // SNTP or Home Assistant hasn't given the time yet
+    out = {};
+    out.tm_year = t.year - 1900;
+    out.tm_mon = t.month - 1;
+    out.tm_mday = t.day_of_month;
+    out.tm_hour = t.hour;
+    out.tm_min = t.minute;
+    out.tm_sec = t.second;
+    out.tm_wday = t.day_of_week - 1;  // ESPTime counts from 1, Sunday
+    return true;
+  });
+}
+#endif
+
 // ---- AUI: zone names and the event log ---------------------------------------------------
 
 void VistaTouchscreen::check_code(uint8_t partition, const char *code,
@@ -560,6 +580,11 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
   const std::string signed_on = aui_.take_sign_on_result();
   if (!signed_on.empty())
     ESP_LOGI(TAG, "Sign-on at address %u: %s", address_, signed_on.c_str());
+  const std::string clock_set = aui_.take_clock_result();
+  if (!clock_set.empty()) {
+    ESP_LOGI(TAG, "Set panel clock: %s", clock_set.c_str());
+    note_("Set panel clock: " + clock_set);
+  }
   const std::string result = aui_.take_command_result();
   if (!result.empty()) {
     ESP_LOGI(TAG, "Arm/disarm command: %s", result.c_str());

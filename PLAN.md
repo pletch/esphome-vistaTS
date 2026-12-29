@@ -25,7 +25,8 @@ bus alone. Concretely:
   after 15 minutes without HA or Wi-Fi, which would take the keypad down during an outage.
 - No alarm screen, sound, LED or command path uses `homeassistant` sensors, HA actions, or waits on
   the API. HA data feeds only the HA pages.
-- The clock comes from the panel (AUI time query), not SNTP or HA.
+- The clock comes from the panel (AUI time query), not SNTP or HA. Optionally (`set_panel_clock: true`,
+  off by default) the panel's clock is itself corrected from SNTP or HA.
 - Alarm UI state is cached locally (zone names in NVS), so a boot with no network shows a full UI.
 - HA pages degrade to a greyed "Home Assistant unavailable" state and never block navigation.
 
@@ -95,6 +96,7 @@ touchscreen at address 6).
 | Faulted zones | `b EI=1;EJ=2;EC=1;Cl`; F8 record 03 fault map | Decoded |
 | Event log | `k EI=p;EJ=cat;Ca` / `...;EC=n;Cl` | Decoded for EJ 14 (all) and 7 (open/close); **implemented** with EJ 14, filtered on the screen |
 | Clock display | `05 02 CC` → `YYMMDDhhmmss` + weekday (0 Sunday), every 2 min as the 6270s ask | Decoded; **implemented** (`aui_client`): header clock and night dimming |
+| Set the panel's clock | `05 02 EC=<EC>YYMMDDhhmmssW` → empty reply (vistaECP on the bus, captured 26 and 28 Dec 2026) | **Implemented**, off by default (`set_panel_clock`): sent when a 2-minute reading is over 60 s off, at most hourly once the panel has answered. Not yet run on the panel from this device |
 | Console mode (virtual keypad) | F7 display frames + F6 key replies at the device's address | Decoded and proven (aui-re2.txt matches `ecp_protocol.cpp` encoding) |
 | Panic / emergency keys | Keypad A–D (0x1C–0x1F) or key pairs | Encoding exists in `ecp_protocol.cpp`; which form the 6270 uses **not captured** |
 | Chime on/off, Test, other "More choices" | Probably keypad sequences or AUI commands | **Not captured** |

@@ -13,7 +13,11 @@
 
 #include "esphome/components/vista_ts_ui/alarm_model.h"
 #include "esphome/core/component.h"
+#include "esphome/core/defines.h"
 #include "esphome/core/preferences.h"
+#ifdef USE_TIME
+#include "esphome/components/time/real_time_clock.h"
+#endif
 
 #include "aui_client.h"
 #include "panel_decoder.h"
@@ -48,6 +52,10 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   void set_address(uint8_t address) { address_ = address; }
   void set_transmit(bool on) { transmit_ = on; }
   void set_raw_dump(bool on) { raw_dump_ = on; }
+#ifdef USE_TIME
+  // Keep the panel's clock right from this one (set_panel_clock: true).
+  void set_panel_clock_source(time::RealTimeClock *rtc);
+#endif
   void add_partition(uint8_t number, uint8_t keypad_address) { decoder_.add_partition(number, keypad_address); }
   void add_zone(uint16_t number, uint8_t partition, const std::string &name, uint8_t type) {
     decoder_.add_zone(number, partition, name, static_cast<vista_ts_ui::ZoneType>(type));
@@ -147,6 +155,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   char panic_keys_[3]{'F', 'M', 0};
   uint8_t sequence_{0};
   uint32_t last_hit_star_ms_{0};
+  bool sets_clock_{false};  // set_panel_clock
   uint32_t last_clock_ms_{0};
   bool clock_logged_{false};  // the panel clock's first reading, logged once
 

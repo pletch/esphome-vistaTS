@@ -20,6 +20,10 @@ static constexpr uint32_t REPLY_TIMEOUT_MS = 3000;
 static constexpr uint8_t MAX_TRIES = 3;
 static constexpr uint32_t EVENT_CHECK_MS = 60000;
 static constexpr uint32_t CLOCK_CHECK_MS = 120000;  // as often as a 6270 asks
+static constexpr int64_t CLOCK_MAX_DRIFT_S = 60;    // as vistaECP's AUIManager
+// Once the panel has answered a set, no other for this long: if something else sets it to a different
+// time, the two don't take turns every 2 minutes.
+static constexpr uint32_t CLOCK_SET_GAP_MS = 3600000;
 
 static constexpr uint8_t CMD_ZONES = 0x62, SUB_ZONES = 0x0C, SUB_ARM = 0x03;
 static constexpr uint8_t CMD_LOG = 0x6B, SUB_EVENTS = 0x09, SUB_CODE = 0x0A, SUB_CONFIG = 0x0B, SUB_HOME = 0x0D,
@@ -182,6 +186,24 @@ bool AuiClient::panel_time(uint32_t now_ms, struct tm &out) const {
   return gmtime_r(&tt, &out) != nullptr;
 }
 
+void AuiClient::check_drift_(uint32_t now) {
+  this->set_clock_due_ = false;
+  struct tm t{};
+  if (!this->time_source_ || !this->time_source_(t))
+    return;
+  // Local wall-clock times, so no time zone comes into it.
+  const auto &c = this->clock_;
+  const int64_t panel = days_from_civil(c.year, c.month, c.day) * 86400 + c.hour * 3600 + c.minute * 60 + c.second;
+  const int64_t real =
+      days_from_civil(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday) * 86400 + t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec;
+  this->clock_drift_ = panel - real;
+  if (this->clock_drift_ >= -CLOCK_MAX_DRIFT_S && this->clock_drift_ <= CLOCK_MAX_DRIFT_S)
+    return;
+  if (this->clock_answered_ && now - this->clock_answered_ms_ < CLOCK_SET_GAP_MS)
+    return;
+  this->set_clock_due_ = true;
+}
+
 // ---- Queries -----------------------------------------------------------------------------
 
 static void encode(std::vector<uint8_t> &out, uint8_t seq, uint8_t cmd, uint8_t sub, const std::string &text) {
@@ -235,6 +257,14 @@ void AuiClient::request_(Step step, uint32_t now, std::vector<uint8_t> &out) {
     case Step::CLOCK:
       encode(out, this->seq_, CMD_CLOCK, SUB_CLOCK, "CC");
       break;
+    case Step::SET_CLOCK: {
+      const auto &t = this->set_time_;
+      char digits[32];
+      snprintf(digits, sizeof(digits), "%02d%02d%02d%02d%02d%02d%d", t.tm_year % 100, t.tm_mon + 1, t.tm_mday,
+               t.tm_hour, t.tm_min, t.tm_sec, t.tm_wday);
+      encode(out, this->seq_, CMD_CLOCK, SUB_CLOCK, std::string("EC=\xEC") + digits);
+      break;
+    }
     case Step::COMMAND:
       out = {0x00, this->seq_, CMD_ZONES, SUB_ARM};
       out.insert(out.end(), this->command_.begin(), this->command_.end());
@@ -264,6 +294,12 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
     if (this->step_ == Step::COMMAND) {
       this->step_ = Step::NONE;
       this->command_result_ = "no answer";
+      return false;
+    }
+    if (this->step_ == Step::SET_CLOCK) {
+      // The time in it is old by now. The next reading says whether it is still needed.
+      this->step_ = Step::NONE;
+      this->clock_result_ = "no answer";
       return false;
     }
     // No answer: ask again, then give up on this item.
@@ -308,6 +344,13 @@ bool AuiClient::next_request(uint32_t now, std::vector<uint8_t> &out) {
   if (this->code_waiting_) {
     this->request_(Step::CODE_CHECK, now, out);
     return true;
+  }
+  if (this->set_clock_due_) {
+    this->set_clock_due_ = false;
+    if (this->time_source_ && this->time_source_(this->set_time_)) {
+      this->request_(Step::SET_CLOCK, now, out);
+      return true;
+    }
   }
   // The clock, first and then every 2 minutes; one that isn't answered waits for the next turn.
   if (this->clock_due_ || static_cast<int32_t>(now - this->next_clock_ms_) >= 0) {
@@ -379,6 +422,7 @@ bool AuiClient::fits_(Step step, const std::string &data) {
     case Step::HOME:
       return data.size() == 1 && data[0] >= '1' && data[0] <= '8';
     case Step::SELECT:
+    case Step::SET_CLOCK:
       return data.empty();
     case Step::CLOCK:
       return parse_clock(data, c);
@@ -498,7 +542,17 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
         this->clock_ = c;
         this->clock_ms_ = now;
         this->have_clock_ = true;
+        this->check_drift_(now);
       }
+      break;
+    }
+    case Step::SET_CLOCK: {
+      this->clock_answered_ = true;
+      this->clock_answered_ms_ = now;
+      this->clock_due_ = true;  // read it back
+      const int64_t d = this->clock_drift_;
+      this->clock_result_ = (data.empty() ? "set, was " : "refused, is ") + std::to_string(d < 0 ? -d : d) +
+                            (d < 0 ? " s slow" : " s fast");
       break;
     }
     case Step::COMMAND:

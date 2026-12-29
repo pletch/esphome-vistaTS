@@ -370,11 +370,14 @@ static void t_commands() {
 
 static void t_clock() {
   AuiClock k;
-  CHECK(AuiClient::parse_clock("2612140943141", k) && k.year == 2026 && k.month == 12 && k.day == 14 &&
-        k.hour == 9 && k.minute == 43 && k.second == 14);
+  CHECK(AuiClient::parse_clock("2612140943141", k) && k.year == 2026 && k.month == 12 && k.day == 14 && k.hour == 9 &&
+        k.minute == 43 && k.second == 14);
   // Other answers the capture tool filed under the same type: not a time.
   CHECK(!AuiClient::parse_clock("6321", k));
-  CHECK(!AuiClient::parse_clock(std::string("000\0" "1\0", 6), k));
+  CHECK(!AuiClient::parse_clock(std::string("000\0"
+                                            "1\0",
+                                            6),
+                                k));
   CHECK(!AuiClient::parse_clock("???", k));
   CHECK(!AuiClient::parse_clock("2613140943141", k));  // month 13
 
@@ -382,7 +385,7 @@ static void t_clock() {
   r.answer_clock = false;
   struct tm t;
   CHECK(!r.c.panel_time(r.now, t));  // not read yet
-  CHECK(r.next() == "CC");  // asked right after the sign-on, as the 6270 sends it
+  CHECK(r.next() == "CC");           // asked right after the sign-on, as the 6270 sends it
   CHECK(r.req.size() == 6 && r.req[2] == 0x05 && r.req[3] == 0x02 && r.req[4] == 0x43 && r.req[5] == 0x43);
   r.reply(CLOCK_0943);
   CHECK(r.c.panel_time(r.now, t) && t.tm_year == 126 && t.tm_mon == 11 && t.tm_mday == 14 && t.tm_hour == 9 &&
@@ -404,6 +407,100 @@ static void t_clock() {
   CHECK(q == "CC" && r.now - read_at >= 120000);
   r.reply(EV_R383);
   CHECK(r.c.panel_time(r.now, t) && t.tm_mday == 14 && t.tm_hour == 9 && t.tm_min == 45);
+}
+
+static void t_set_clock() {
+  static const char *SET_OK = "F2 08 20 00 00 00 00 54 FE B2";  // the panel's reply, to address 1 in the capture
+  auto is_set = [](const Rig &r) { return r.req.size() > 6 && r.req[2] == 0x05 && r.req[4] == 0x45; };
+  // The next clock request, reading or set, with everything else answered.
+  auto next_clock = [](Rig &r) {
+    for (int i = 0; i < 100; i++) {
+      const std::string q = r.next();
+      if (r.req[2] == 0x05)
+        return true;
+      if (q == "EI=0;EJ=14;Ca")
+        r.reply(COUNT_2);
+      else if (q.find("EJ=14;EC=") != std::string::npos)
+        r.reply(EV_R383);
+    }
+    return false;
+  };
+  struct tm real{};
+  real.tm_year = 126;
+  real.tm_mon = 11;
+  real.tm_mday = 26;
+  real.tm_hour = 12;
+  real.tm_min = 11;
+  real.tm_sec = 24;
+  real.tm_wday = 6;
+  bool known = true;
+  auto source = [&](struct tm &t) {
+    t = real;
+    return known;
+  };
+
+  {  // No source, the default: read, never set.
+    Rig r;
+    r.answer_clock = false;
+    for (int i = 0; i < 4; i++) {
+      CHECK(next_clock(r) && !is_set(r));
+      r.reply(CLOCK_0943);
+    }
+  }
+  {  // Off by days: set, byte for byte as captured on 26 Dec 2026, then read back.
+    Rig r;
+    r.answer_clock = false;
+    r.c.set_time_source(source);
+    CHECK(next_clock(r) && !is_set(r));
+    r.reply(CLOCK_0943);
+    CHECK(next_clock(r) && is_set(r));
+    auto want = hex("00 00 05 02 45 43 F5 EC 32 36 31 32 32 36 31 32 31 31 32 34 36");
+    want[1] = r.req[1];
+    CHECK(r.req == want);
+    r.reply(SET_OK);
+    CHECK(r.c.take_clock_result() == "set, was 1045690 s slow" && r.c.take_clock_result().empty());
+    const uint32_t set_at = r.now;
+    CHECK(next_clock(r) && !is_set(r) && r.now - set_at < 1000);
+    // Still off: something else set it. Not again for an hour.
+    r.reply(CLOCK_0943);
+    while (next_clock(r) && !is_set(r))
+      r.reply(CLOCK_0943);
+    CHECK(is_set(r) && r.now - set_at >= 3600000);
+  }
+  {  // The time isn't known yet, then it is; a set with no answer is decided again at the next reading.
+    Rig r;
+    r.answer_clock = false;
+    r.c.set_time_source(source);
+    known = false;
+    CHECK(next_clock(r) && !is_set(r));
+    r.reply(CLOCK_0943);
+    CHECK(next_clock(r) && !is_set(r));
+    known = true;
+    r.reply(CLOCK_0943);
+    CHECK(next_clock(r) && is_set(r));
+    CHECK(next_clock(r) && !is_set(r));
+    CHECK(r.c.take_clock_result() == "no answer");
+    r.reply(CLOCK_0943);
+    CHECK(next_clock(r) && is_set(r));
+  }
+  // A minute either way is left alone; more is not.
+  struct Case {
+    int day, h, m, s;
+    bool set;
+  };
+  for (const Case &k : {Case{14, 9, 44, 14, false}, Case{14, 9, 42, 14, false}, Case{14, 9, 44, 15, true},
+                        Case{14, 9, 42, 13, true}, Case{14, 10, 43, 14, true}}) {
+    Rig r;
+    r.answer_clock = false;
+    real.tm_mday = k.day;
+    real.tm_hour = k.h;
+    real.tm_min = k.m;
+    real.tm_sec = k.s;
+    r.c.set_time_source(source);
+    CHECK(next_clock(r) && !is_set(r));
+    r.reply(CLOCK_0943);
+    CHECK(next_clock(r) && is_set(r) == k.set);
+  }
 }
 
 static void t_event_text() {
@@ -487,6 +584,7 @@ int main(int argc, char **argv) {
       {"leftover replies", t_leftover_replies},
       {"commands", t_commands},
       {"panel clock", t_clock},
+      {"set the panel clock", t_set_clock},
   };
   for (auto &t : tests) {
     int before = failures;

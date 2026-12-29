@@ -114,6 +114,11 @@ vista_touchscreen:
   # Send keys (arm, disarm, Console) and AUI queries.  Needs the address above
   # enabled in *189.
   transmit: true
+  # Set the panel's clock from the time: component below (SNTP, or platform:
+  # homeassistant) when it is more than a minute off.  Off here because vistaECP
+  # already does this; only one device on the panel should.  With more than one
+  # time: component, choose one with time_id.
+  set_panel_clock: false
   # The panel is monitored: the Emergency buttons stay off while sending is being
   # tested.  Remove this block for the 6270's own fire and police keys.
   panic_keys:
@@ -135,7 +140,8 @@ vista_touchscreen:
 # The header clock shows the panel's own clock, read over the AUI every 2 minutes.
 # SNTP is only the fallback until the first reading, or with transmit off. It needs
 # only Wi-Fi, not Home Assistant; with no network and no panel reading the clock
-# stays blank and nothing else is affected.
+# stays blank and nothing else is affected.  With set_panel_clock: true (above) it
+# also corrects the panel's clock.
 time:
   - platform: sntp
     id: sntp_time
