@@ -125,9 +125,8 @@ The full write-up is
 orientation, design checks and step-by-step bring-up. GitHub shows its source, so download it and
 open it in a browser. **Read it before soldering.**
 
-> [!NOTE]
-> The drawings show the bus on GPIO48 (RX) and GPIO47 (TX). `vista-ts.yaml` uses **IO49 (RX) and
-> IO50 (TX)** instead. Either works, as long as `rx_pin` and `tx_pin` match your wiring.
+The bus uses **IO49 (RX) and IO50 (TX)** on the CrowPanel, set by `rx_pin` and `tx_pin` in
+`vista-ts.yaml`.
 
 #### Parts list
 

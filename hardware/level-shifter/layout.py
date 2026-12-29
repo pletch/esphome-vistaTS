@@ -337,8 +337,8 @@ def schematic():
         A(f'<circle class="term" cx="{x}" cy="{y}" r="6"/>')
         A(t(x + (12 if right else -12), y + 4, lab, "st", "start" if right else "end"))
 
-    # --- RX: Yellow -> GPIO48 ---
-    A(t(30, 34, "Receive: Yellow → GPIO48 (inverting: invert_rx: false)", "sh", "start"))
+    # --- RX: Yellow -> IO49 ---
+    A(t(30, 34, "Receive: Yellow → IO49 (inverting: invert_rx: false)", "sh", "start"))
     y = 170
     term(150, y, "Yellow  J1")
     wire((150, y), (330, y))
@@ -350,12 +350,12 @@ def schematic():
     wire((lx, cy), (lx, 110), (640, 110))
     dot(470, 110); res_v(470, 110, 50, "R8 10k")
     A(t(470, 40, "3V3", "st"))
-    term(640, 110, "J2 RX → GPIO48", right=True)
+    term(640, 110, "J2 RX → IO49", right=True)
 
-    # --- TX: GPIO47 -> Green ---
-    A(t(30, 314, "Transmit: GPIO47 → Green (non-inverting)", "sh", "start"))
+    # --- TX: IO50 -> Green ---
+    A(t(30, 314, "Transmit: IO50 → Green (non-inverting)", "sh", "start"))
     y = 470
-    term(640, y, "J2 TX ← GPIO47", right=True)
+    term(640, y, "J2 TX ← IO50", right=True)
     wire((640, y), (510, y))
     dot(600, y); res_v(600, y, 540, "R13 10k"); gnd(600, 540)
     res_h(520, 580, y, "R3 10k")
@@ -408,7 +408,7 @@ def schematic():
     cap(595, "C2 47 µF")
     term(640, y, "J3 +5 V → CrowPanel 5V_IN", right=True)
     return ('<svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into '
-            'Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 '
+            'Q4, whose collector with R8 10k to 3V3 drives IO49; IO50 through R3 drives Q3, which turns on PNP Q1 '
             'from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes '
             'out on J3 to the CrowPanel.">' + "\n".join(s) + "</svg>")
 

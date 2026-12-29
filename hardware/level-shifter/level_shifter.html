@@ -55,13 +55,13 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <main>
 <h1>vistaTS level shifter: three transistors and the 5 V regulator on a 3.0 × 0.9 in perf board</h1>
-<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and GPIO47 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black. The same +12 V feeds U1, a Traco TSR 2-2450 switching regulator mounted on the board, whose 5 V powers the CrowPanel through its 5V_IN connector, so no separate buck is needed.</p>
+<p class="lede">This is the bus side of the Rev 6A design, with the isolator, the 78L05, the Green monitor and everything on the ESP32 side removed. Yellow comes in through Q4, and IO50 drives Green through Q3 and Q1. RX is inverting and TX is not, the same as upstream esphome-vistaECP's <a href="https://github.com/Dilbert66/esphome-vistaECP/tree/master/PCB_Files/ecp_interface_bjt">BJT interface</a>. The +12 V comes from the touchscreen's own keypad supply, which already shares ground with the panel through Black. The same +12 V feeds U1, a Traco TSR 2-2450 switching regulator mounted on the board, whose 5 V powers the CrowPanel through its 5V_IN connector, so no separate buck is needed.</p>
 
 <div class="key"><b>Set <code>invert_rx: false</code></b> under <code>vista_touchscreen:</code> when this board goes in. Q4 inverts Yellow, so the UART mustn't invert it again. The option takes upstream's meaning: <code>true</code>, the default, suits the 33k/10k divider. With <code>false</code>, the sync-pulse code also reads the raw pin through the same setting. TX needs no setting: Q3 and Q1 together don't invert, and the UART inverts TX as before. Making RX non-inverting would cost a fourth transistor. Inverting TX to match would cost one too, and it would drive Green high whenever the CrowPanel is booting or off.</div>
 
 <div class="two">
 <figure>
-<div class="scroll"><svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives GPIO48; GPIO47 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes out on J3 to the CrowPanel."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → GPIO48 (inverting: invert_rx: false)</text>
+<div class="scroll"><svg viewBox="0 0 860 760" role="img" aria-label="Schematic: Yellow through R4 220k and R6 68k into Q4, whose collector with R8 10k to 3V3 drives IO49; IO50 through R3 drives Q3, which turns on PNP Q1 from +12 V through R12 330 ohm onto Green. The +12 V also feeds U1, a TSR 2-2450 regulator, through L1 with C1 and C3 at its input and C2 at its output, whose 5 V goes out on J3 to the CrowPanel."><text class="sh" x="30" y="34" text-anchor="start">Receive: Yellow → IO49 (inverting: invert_rx: false)</text>
 <circle class="term" cx="150" cy="170" r="6"/>
 <text class="st" x="138" y="174" text-anchor="end">Yellow  J1</text>
 <polyline class="sw" points="150,170 330,170"/>
@@ -95,10 +95,10 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <text class="sl" x="484" y="84" text-anchor="start">R8 10k</text>
 <text class="st" x="470" y="40" text-anchor="middle">3V3</text>
 <circle class="term" cx="640" cy="110" r="6"/>
-<text class="st" x="652" y="114" text-anchor="start">J2 RX → GPIO48</text>
-<text class="sh" x="30" y="314" text-anchor="start">Transmit: GPIO47 → Green (non-inverting)</text>
+<text class="st" x="652" y="114" text-anchor="start">J2 RX → IO49</text>
+<text class="sh" x="30" y="314" text-anchor="start">Transmit: IO50 → Green (non-inverting)</text>
 <circle class="term" cx="640" cy="470" r="6"/>
-<text class="st" x="652" y="474" text-anchor="start">J2 TX ← GPIO47</text>
+<text class="st" x="652" y="474" text-anchor="start">J2 TX ← IO50</text>
 <polyline class="sw" points="640,470 510,470"/>
 <circle class="dot" cx="600" cy="470" r="3.5"/>
 <polyline class="sw" points="600,470 600,540"/>
@@ -644,7 +644,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>U3 ISO7731F, adapter, C3/C4, isolation gap</td><td>Removed</td><td>No isolation is needed: the CrowPanel, the buck and the AUIs already share the panel's ground.</td></tr>
 <tr><td>U1 78L05, C1/C2, D4, Red TVS D2</td><td>Removed</td><td>R8 pulls up to the CrowPanel's 3V3, and Q1/R10 take the local +12 V. Red from the panel isn't used.</td></tr>
 <tr><td>Q2, R5, R7, R9 (Green monitor)</td><td>Removed</td><td>vistaTS has no <code>monitor_pin</code>.</td></tr>
-<tr><td>R8 pull-up to 5V_B</td><td>R8 10k to 3V3</td><td>The output swings from 0.1 V to 3.3 V, straight into GPIO48.</td></tr>
+<tr><td>R8 pull-up to 5V_B</td><td>R8 10k to 3V3</td><td>The output swings from 0.1 V to 3.3 V, straight into IO49.</td></tr>
 <tr><td>R13 TX pull-down on the ESP side</td><td>Kept, on the board</td><td>It holds Q3 and Q1 off while the P4 boots, so nothing is driven onto Green.</td></tr>
 <tr><td>CC1101, T-ETH, USB-C, TMR converter, J7</td><td>Removed</td><td>Not part of the touchscreen.</td></tr>
 <tr><td>Separate buck in the case (PLAN.md)</td><td>U1 TSR 2-2450 on the board, J3 5 V out</td><td>One board less to mount and wire. It replaces the Pololu D36V28F5 drawn here before (delivery delay); that layout is in git at <code>a3056f9</code>.</td></tr>
@@ -665,7 +665,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <tr><td>R12</td><td>330 Ω 1 W (MFR1WSJT-52-330R)</td><td>Horizontal at 0.5 in, with a body of 10 mm or less. 0.59 W into a shorted Green at 13.8 V.</td></tr>
 <tr><td>D1, D3</td><td>SA15A</td><td>Upright, with the band (cathode) on the signal.</td></tr>
 <tr><td>J1</td><td>Phoenix 1729144, 4-pos 5.08 mm</td><td>Yellow, Black, Green, +12 V. The wire entries face off the left edge.</td></tr>
-<tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel's UART0_OUT, with jumpers in whatever order that header uses.</td></tr>
+<tr><td>J2</td><td>1×4 male header, 2.54 mm</td><td>3V3, RX, GND, TX to the CrowPanel: RX to IO49 and TX to IO50 on its J7 header, and 3V3 and GND to its 3.3 V and ground pins, with jumpers. These are <code>rx_pin</code> and <code>tx_pin</code> in <code>vista-ts.yaml</code>.</td></tr>
 <tr><td>U1</td><td>Traco TSR 2-2450, 5 V 2 A step-down, SIP-3</td><td>Pin 1 +Vin, pin 2 GND, pin 3 +Vout. Stand it with its marked face towards row 8 (the bottom edge in the drawing), so the pins read 1, 2, 3 from the left. <b>Check pin 1 against the marking on the case before soldering</b>: turned round, GND is still in the middle but +12 V and the 5 V output swap. Input 6.5–36 V, so 13.8–14.5 V while the supply charges its battery is fine. The datasheet lists no reverse-polarity protection.</td></tr>
 <tr><td>L1</td><td>10 µH from the inductor kit (1.62 A, 0.05 Ω, radial, 6 × 8 mm)</td><td>In the +12 V to U1 only; Q1 and R10 take their 12 V before it. Either way round; bend the leads to 0.1 in. Check the value before fitting: 10 µH is often marked 100, and 101 is 100 µH. A substitute needs at least 1.5 A, such as the Würth 7447462100 (Mouser 710-7447462100).</td></tr>
 <tr><td>C1</td><td>47 µF 50 V low-ESR electrolytic, Rubycon, 6.3 × 11 mm, 0.3 Ω (pack of 15; alternate: Panasonic EEU-FR1H470)</td><td>U1's input, and it damps L1. It also covers the 22 µF the datasheet recommends where the 12 V is switched by a contact or plug. + to row 7, the striped side to row 6.</td></tr>
@@ -679,7 +679,7 @@ svg text{fill:currentColor;font-family:Literata,Georgia,serif}
 <ul>
 <li><b>Yellow threshold</b> is about 2.5–3.2 V on the bus (V<sub>BE</sub> 0.60–0.75 V × 288/68). Load on Yellow is about 50 µA.</li>
 <li><b>Q4 saturates.</b> At 11 V on Yellow its base gets about 36 µA, and it only needs 0.31 mA / β. That is a forced β of about 9.</li>
-<li><b>RX can't overdrive GPIO48.</b> The pin only ever sees the 3V3 pull-up or Q4's saturation voltage, whatever the bus does. The divider was 3.37 V at 14.5 V.</li>
+<li><b>RX can't overdrive IO49.</b> The pin only ever sees the 3V3 pull-up or Q4's saturation voltage, whatever the bus does. The divider was 3.37 V at 14.5 V.</li>
 <li><b>Q3 saturates at 3.3 V drive.</b> Its base gets (3.3 − 0.7)/10k − 0.7/47k ≈ 0.25 mA for about 1.1 mA of collector current, a margin of about 15× against the 2N3904's minimum β of 70.</li>
 <li><b>Q1's drive doesn't depend on the logic level.</b> It is set by +12 V through R1, about 1.1 mA, just as in Rev 6A.</li>
 <li><b>Idle and boot are safe.</b> R13, R11 and R10 hold everything off, so Green isn't driven. When the UART is idle, its inverted TX output is low, so Green stays low.</li>

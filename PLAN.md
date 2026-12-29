@@ -37,8 +37,8 @@ bus alone. Concretely:
 | Topic | Decision |
 |---|---|
 | Board | Elecrow CrowPanel Advanced 7" ESP32-P4 (DHE04107D): 1024×600 IPS MIPI-DSI, GT911 touch, 16 MB flash / 32 MB PSRAM, ESP32-C6 Wi-Fi 6 over SDIO, onboard speaker amp |
-| Bus pins | UART header ("UART0_OUT"): **GPIO47 TX (green) / GPIO48 RX (yellow)**, 3.3 V direct, no boot chatter (P4 boot log goes to GPIO37/38) |
-| LEDs | J7 header: **GPIO2 green (Ready), GPIO3 red (Armed)**; 8 spare GPIOs remain on J7 (4, 5, 49–54) |
+| Bus pins | J7 header: **IO50 TX (green) / IO49 RX (yellow)**, 3.3 V, through the level shifter (in use since 18 Dec 2026; first planned on GPIO47/48, the "UART0_OUT" header). The P4 boot log goes to GPIO37/38 |
+| LEDs | J7 header: **GPIO2 green (Ready), GPIO3 red (Armed)**; 6 spare GPIOs remain on J7 (4, 5, 51–54) |
 | Avoid | I2C header (shared with touch), 5V-IN connector UART (GPIO33/34, level-shifted) |
 | Bus interface | Same level-shift / pull-down circuit as the panel-side ESP32 |
 | Power | Separate 12 V keypad supply (DRC-60A or MDR-60-12 on the UPS) → Traco TSR 2-2450 switching regulator (5 V 2 A; replaces the delayed Pololu D36V28F5) mounted on the level-shifter board behind an LC input filter that keeps its ripple off +12 V and Black (Dec 2026; `hardware/level-shifter/`) → J3 → the CrowPanel's J10 "UART_5V_IN" (XH2.54 4-pin: pin 3 +5 V, pin 4 GND; pins 1–2 are UART TXD3/RXD3, left empty). Per the V1.1 schematic, J10 and both USB-C ports are diode-ORed (DSS34 each) into the board's 5 V, so USB can stay connected. Common ground with the panel; only green/yellow/black go to the bus |
@@ -50,7 +50,7 @@ bus alone. Concretely:
 Board facts to confirm on arrival (Elecrow's pages are inconsistent):
 - **Hardware revision** printed on the PCB. V2.0 = P4 silicon v3.2, ES8311 codec + ES7210 dual mic, RTC. Earlier = NS4168 amp, pre-v3 silicon (`engineering_sample: true`), and V1.2 swapped IO53/54 with IO27/28 — re-check the J7 pin map against that revision's schematic.
 - Elecrow's ESPHome example uses `mipi_dsi` model `WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B`, reset GPIO41, GT911 on I2C GPIO45/46 (INT 42, RST 40), backlight LEDC on GPIO31 (GPIO29 inverted power), esp32_hosted C6 on SDIO (CLK 18, CMD 19, D0–D3 14–17, reset 32), `esp_ldo` channels 3/4 at 2.5 V. Audio I2S reportedly BCLK 22 / LRCLK 21 / DATA 23, amp enable GPIO30.
-- Elecrow's example also uses GPIO48 as a demo LED — no conflict, we repurpose it as bus RX.
+- Elecrow's example also uses GPIO48 as a demo LED — no conflict, GPIO48 isn't used here.
 
 **The bus stays on the P4, not the C6** (decided Dec 2026). The C6 exposes only its flashing pads
 (P21 RXD0, P25 TXD0, P36 IO9, P37 EN, P31 GND). Using UART0 there would put the C6's ROM boot log on
@@ -58,7 +58,7 @@ the bus TX at every C6 reset, block the only recovery path for the C6, and need 
 that breaks ESPHome's esp32_hosted updates; a single 160 MHz core shared with Wi-Fi is also a worse
 place for the ~208 µs preamble switch. Separation comes from FreeRTOS tasks and queues on the P4.
 If Phase 2's measurements show rendering disturbing the bus: first pin LVGL to one core; then an
-external ESP32 running the vistaECP bus code as a co-processor on the GPIO47/48 UART; the P4's LP
+external ESP32 running the vistaECP bus code as a co-processor on the IO49/IO50 UART; the P4's LP
 core (own LP UART) is a last resort.
 
 ---
@@ -674,7 +674,7 @@ component that counts received frames. No change to vistaECP-idf.
 *Exit:* touchscreen build compiles; on the board, the bus task starts and the 30 s frame summary shows
 F7/F2/F6 traffic with few checksum failures (nothing transmitted).
 
-**Phase 2 — Passive listener.** Wire the interface to GPIO47/48 and LEDs to GPIO2/3. Receive only:
+**Phase 2 — Passive listener.** Wire the interface to IO49/IO50 and LEDs to GPIO2/3. Receive only:
 decode F7, F2 broadcasts, F8; show a debug page (display lines, lights, beep code, zone map) and drive
 the LEDs. No transmissions. *Exit:* screen and LEDs track the real 6270 through arm/disarm and a fault.
 
@@ -811,4 +811,4 @@ where other keypads and the 6270s would see them?
    host's 3.1.0); `update: esp32_hosted` (embedded 3.1.0 image, installed at boot when newer) updated
    it over SDIO in 6 s, and the mismatch is gone. The display and backlight dimming on GPIO31 work
    (Tim). Still to check: the backlight off for "Screen off" and the touch test; the backlight on GPIO31 (the backlight circuit changed in V1.2, where PWM dimming was reportedly
-   fixed); the bus header pins 47/48 against the board's printing.
+   fixed).
