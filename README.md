@@ -15,14 +15,15 @@ a touchscreen keypad does.
 - **Desktop simulator:** try the screens without any hardware.
 
 > [!WARNING]
-> This is a hobby project, not a UL-listed or certified alarm device. Keep at least one regular
-> keypad on the panel. If a monitoring company watches your system, put the account on test before
-> trying alarms, emergency keys or the system test.
+> This is a hobby project, **not a UL-listed or certified alarm device**. You use it at your own risk:
+> see the [Disclaimer](#disclaimer). Keep at least one regular keypad on the panel. If a monitoring
+> company watches your system, put the account on test before trying alarms, emergency keys or the
+> system test.
 
 **Contents:** [Where it comes from](#where-it-comes-from) · [Status](#status) · [Screens](#screens) · [Hardware](#hardware) ·
 [Installation](#installation) · [Configuration](#configuration) ·
 [On-screen settings](#on-screen-settings) · [Troubleshooting](#troubleshooting) ·
-[Simulator and tests](#simulator-and-tests) · [License](#license)
+[Simulator and tests](#simulator-and-tests) · [Disclaimer](#disclaimer) · [License](#license)
 
 ## Where it comes from
 
@@ -504,8 +505,23 @@ The tests need a C++17 compiler and a copy of the `honeywell-ecp-bus` repo besid
 
 [`PLAN.md`](PLAN.md) has the design, what is known about the protocol, and the status of each part.
 
-Not affiliated with Honeywell or Resideo. Their names appear only to say which panels this works
-with.
+## Disclaimer
+
+- **Not certified.** Neither this software nor the hardware described here has been tested, listed or
+  approved by UL or any other safety or certification body, for burglary, fire, carbon monoxide or any
+  other use. Adding it to an alarm system may affect that system's own certification, and may matter to
+  your insurer, your monitoring company or local codes. Check with them if it does.
+- **Don't rely on it for safety.** It can fail, show the wrong state, or fail to send a command. It must
+  not be your only way to arm, disarm, or learn of an alarm, and it doesn't replace listed keypads,
+  smoke or carbon monoxide detectors, or professional monitoring.
+- **Your responsibility.** You connect it to your alarm system at your own risk. To the extent the law
+  allows, the author accepts no responsibility for any effect on your alarm system or its monitoring,
+  including missed or false alarms, emergency responses and their fees, lost panel programming, damaged
+  equipment, injury, or loss.
+- **No warranty.** It is provided as is, without warranty of any kind. The licenses below have the full
+  terms.
+- **Not affiliated with Honeywell or Resideo.** Their names appear only to say which panels this works
+  with.
 
 ## License
 
