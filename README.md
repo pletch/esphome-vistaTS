@@ -81,10 +81,33 @@ All of them are in [`sim/shots/`](sim/shots/).
 - **Screen:** Elecrow CrowPanel Advanced 7" ESP32-P4 (DHE04107D). The version is printed on the
   board; [`vista-ts.yaml`](vista-ts.yaml) is set up for V1.1.
 - **Level shifter:** the small interface board below, which you build yourself.
-- **12 V supply:** a separate one, able to give at least 1 A. Don't run the screen from the panel's
-  keypad power. Use a supply with a battery if the screen should stay on in a power cut.
+- **12 V supply:** its own, able to give at least 1 A. Don't use the panel's keypad power: see
+  [Power supply](#power-supply).
 - **Optional:** a two-color red/green LED, common cathode, with a resistor for each color (330 Ω is
   a reasonable start).
+
+### Power supply
+
+> [!CAUTION]
+> **Don't power the screen from the panel's keypad terminals (Red and Black).** A Vista-20P supplies
+> about 600 mA in all for its keypads, motion detectors, sirens and other devices. The screen alone is
+> estimated to need up to about 600 mA at 12 V. Overloading that output can shut down keypads and
+> sensors, and it drains the panel's backup battery much sooner in a power cut.
+
+Use a separate, regulated 12 V DC supply rated for at least 1 A. For example:
+
+| Supply | Output | Battery backup |
+|---|---|---|
+| Altronix AL624 | 12 V, 1.2 A | Yes. It also needs a plug-in AC transformer, and its output **must be set to 12 V**, not 24 V |
+| Mean Well DRC-60A | 13.8 V, 2.8 A | Yes. DIN rail |
+| Mean Well MDR-60-12 | 12 V, 5 A | No, unless it is plugged into a UPS. DIN rail |
+
+- **Battery backup:** worth having. Without it the screen goes dark in a power cut, while the panel
+  and its own keypads carry on.
+- **Connect the negatives, never the positives.** The supply's negative joins the panel's Black, as
+  described under [Wiring](#wiring). Don't connect its +12 V to the panel's Red.
+- **Mains wiring:** some of these have exposed mains terminals. Put them in an enclosure, and get an
+  electrician if you aren't sure.
 
 ### Level shifter
 
@@ -148,7 +171,7 @@ Also suggested: a 2.5 A slow-blow fuse in the 12 V feed, if the supply doesn't h
 
 - **Ground:** join the panel's Black to the 12 V supply's negative at one point, at the supply. The
   bus doesn't work without this shared ground. Don't run a second Black from the panel to J1.
-- **Red:** the panel's Red wire isn't used.
+- **Red:** the panel's Red wire isn't used. Cap it off so it can't touch anything.
 - **J10:** leave pins 1 and 2 empty. Find pin 1 by the board's marking.
 - **Status LED (optional):** green to IO2 and red to IO3 on J7, each through its resistor, and the
   common lead to ground.
