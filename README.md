@@ -475,6 +475,7 @@ Security section need the master code.
 
 Codes are never stored or logged by the screen; `raw_dump` is the one exception (see the table above).
 Damaged and unknown bus packets are logged at DEBUG level with possible code digits shown as `x`.
+The first 40 since a restart are kept in memory and listed each time a log connects.
 
 ## Troubleshooting
 

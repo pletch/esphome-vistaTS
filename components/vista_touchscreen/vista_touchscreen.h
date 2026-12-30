@@ -137,6 +137,20 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   std::atomic<uint32_t> n_f9_{0};       // long-range radio
   std::atomic<uint32_t> n_fa_fb_{0};    // expander / RF receiver
   std::atomic<uint32_t> n_chksum_{0};   // checksum failures
+  // The first damaged and unknown packets since the restart, mostly from before a log can connect. Filled by the
+  // receive task and never changed after; loop() prints them each time a log connects (dump_config()).
+  struct EarlyPacket {
+    uint32_t ms;
+    const char *what;
+    uint8_t type, source, len;
+    uint8_t bytes[48];
+  };
+  static constexpr uint32_t MAX_EARLY = 40;
+  EarlyPacket early_[MAX_EARLY];
+  std::atomic<uint32_t> n_early_{0};    // filled entries
+  std::atomic<uint32_t> bad_total_{0};  // all of them since the restart
+  int early_print_{-1};                 // the next to print: -1 none, 0 the heading, then each entry
+  void print_early_();
   std::atomic<uint32_t> n_bad_logged_{0};  // damaged and unknown packets logged since the last summary
   std::atomic<uint32_t> n_other_{0};    // anything else (echoes, unknown)
   // Totals since boot, for Tools -> Bus diagnostics.

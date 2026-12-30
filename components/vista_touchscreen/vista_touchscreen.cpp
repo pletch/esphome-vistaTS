@@ -132,6 +132,7 @@ void VistaTouchscreen::loop() {
     return;
   }
   const uint32_t now = millis();
+  print_early_();
   // Move to an address chosen in Tools once nothing is on its way: no keys sent in the last 3 s
   // (the bus sends within a poll cycle, retries included), no AUI answer awaited, no code check
   // and no walk-test prompt pending. Until then everything stays at the old address.
@@ -219,6 +220,7 @@ void VistaTouchscreen::loop() {
 
 void VistaTouchscreen::dump_config() {
   ESP_LOGCONFIG(TAG, "Vista touchscreen:");
+  early_print_ = 0;  // also called when a log connects
   ESP_LOGCONFIG(TAG, "  Bus RX (yellow): GPIO%d%s", rx_pin_, invert_rx_ ? "" : " (interface inverts; UART does not)");
   ESP_LOGCONFIG(TAG, "  Bus TX (green): GPIO%d", tx_pin_);
   ESP_LOGCONFIG(TAG, "  UART: %d", uart_num_);
@@ -261,12 +263,40 @@ void VistaTouchscreen::receive_task_() {
 }
 
 void VistaTouchscreen::log_bad_(const char *what, const char *payload, int len, int type, int source) {
+  bad_total_++;
+  const uint32_t n = n_early_.load(std::memory_order_relaxed);
+  if (n < MAX_EARLY) {
+    EarlyPacket &e = early_[n];
+    e.ms = millis();
+    e.what = what;
+    e.type = static_cast<uint8_t>(type);
+    e.source = static_cast<uint8_t>(source);
+    e.len = static_cast<uint8_t>(std::max(0, std::min(len, static_cast<int>(sizeof(e.bytes)))));
+    memcpy(e.bytes, payload, e.len);
+    n_early_.store(n + 1, std::memory_order_release);  // whole before loop() may read it
+  }
   constexpr uint32_t MAX_LINES = 40;  // a dead or noisy bus must not flood the log
   if (n_bad_logged_++ >= MAX_LINES)
     return;
   len = std::min(len, 48);
   ESP_LOGD(TAG, "%s: type %d source %02X: %s", what, type, static_cast<unsigned>(source & 0xFF),
            PanelDecoder::log_text(reinterpret_cast<const uint8_t *>(payload), len).c_str());
+}
+
+// One line per loop(), so a long list doesn't overrun the log connection.
+void VistaTouchscreen::print_early_() {
+  if (early_print_ < 0)
+    return;
+  const uint32_t n = n_early_.load(std::memory_order_acquire);
+  if (early_print_ == 0) {
+    ESP_LOGD(TAG, "Damaged or unknown packets since the restart %.3f s ago: %" PRIu32 "%s", millis() / 1000.0f,
+             bad_total_.load(), n == MAX_EARLY ? ", the first 40:" : "");
+  } else {
+    const EarlyPacket &e = early_[early_print_ - 1];
+    ESP_LOGD(TAG, "  at %.3f s: %s: type %u source %02X: %s", e.ms / 1000.0f, e.what, e.type, e.source,
+             PanelDecoder::log_text(e.bytes, e.len).c_str());
+  }
+  early_print_ = static_cast<uint32_t>(early_print_) < n ? early_print_ + 1 : -1;
 }
 
 // Tally one received frame.  The bus layer sets 'source' to 0xCF on a checksum
