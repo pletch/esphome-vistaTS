@@ -739,6 +739,17 @@ static void t_zone_types() {
   CHECK(PanelDecoder::zone_type(3, "Kitchen window") == ZoneType::WINDOW);
 }
 
+static void t_log_text() {
+  // A code never shows: key digits as raw, ASCII and 0x60 + digit lose their second hex digit.
+  const uint8_t keys[] = {0x22, 0x01, 0x32, 0x63, 0x80, 0xFE, 0xC0};
+  CHECK(PanelDecoder::log_text(keys, 7) == "22 0x 3x 6x 80 FE C0");
+  const uint8_t f2[] = {0xF2, 0x09, 0x04, 0x31};
+  CHECK(PanelDecoder::log_text(f2, 4) == "F2 09 04 31");
+  const uint8_t f7[] = {0xF7, 0x60, 0, 0x31, 0x10, 0x08, 0, 0x1C, 0x08, 0x02, 0, 0, 0x34, 0x41};
+  CHECK(PanelDecoder::log_text(f7, 14) == "F7 60 00 31 10 08 00 1C 08 02 00 00 3x 41");
+  CHECK(PanelDecoder::log_text(nullptr, 0).empty());
+}
+
 static void t_keep_zones() {
   Rig r;
   r.dec.add_zone(40, 1, "Phantom", ZoneType::DOOR);
@@ -780,6 +791,7 @@ int main() {
       {"program mode", t_program_mode},
       {"zone types", t_zone_types},
       {"deleted zones", t_keep_zones},
+      {"logged packets hide codes", t_log_text},
       {"captured frames (Dec 2026)", t_captured},
   };
   for (auto &t : tests) {

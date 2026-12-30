@@ -474,6 +474,7 @@ Security section need the master code.
 | Tools | Bus diagnostics, system test, touch test, sound test, panel address, restart |
 
 Codes are never stored or logged by the screen; `raw_dump` is the one exception (see the table above).
+Damaged and unknown bus packets are logged at DEBUG level with possible code digits shown as `x`.
 
 ## Troubleshooting
 

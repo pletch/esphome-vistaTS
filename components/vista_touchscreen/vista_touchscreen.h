@@ -110,6 +110,8 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   // AUI: zone names and the event log into the model; the zone table cached in flash.
   void aui_loop_(uint32_t now);
   void merge_zones_();
+  // Logs a damaged or unknown packet's bytes, a limited number per summary.
+  void log_bad_(const char *what, const char *payload, int len, int type, int source);
   void load_zone_cache_();
   void save_zone_cache_();
   void rebuild_events_();
@@ -135,6 +137,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   std::atomic<uint32_t> n_f9_{0};       // long-range radio
   std::atomic<uint32_t> n_fa_fb_{0};    // expander / RF receiver
   std::atomic<uint32_t> n_chksum_{0};   // checksum failures
+  std::atomic<uint32_t> n_bad_logged_{0};  // damaged and unknown packets logged since the last summary
   std::atomic<uint32_t> n_other_{0};    // anything else (echoes, unknown)
   // Totals since boot, for Tools -> Bus diagnostics.
   std::atomic<uint32_t> total_errors_{0};

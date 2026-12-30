@@ -122,6 +122,21 @@ static void t_frames() {
                                           8),
                               z) &&
         z.number == 49 && z.input == 5 && z.name.empty());
+  CHECK(!z.is_zone());
+  // An expander zone without a name, as captured 30 Dec 2026, and the expander itself.
+  CHECK(AuiClient::parse_zone(std::string("42\0"
+                                          "3\0"
+                                          "2\0",
+                                          7),
+                              z) &&
+        z.number == 42 && z.input == 2 && z.name.empty() && z.is_zone());
+  CHECK(AuiClient::parse_zone(std::string("111\0"
+                                          "5\0"
+                                          "0\0"
+                                          "WIRE EXPANSION",
+                                          22),
+                              z) &&
+        !z.is_zone());
   auto b = hex(CONFIG_BCAST);
   CHECK(!AuiClient::reply_data(b.data(), static_cast<int>(b.size()), 5, d));  // a broadcast, not a reply
   AuiEvent e;

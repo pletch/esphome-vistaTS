@@ -36,9 +36,12 @@ namespace esphome::vista_touchscreen {
 struct AuiZone {
   uint16_t number{0};
   uint8_t type{0};   // the panel's zone type (9 fire, 14 CO, ...)
-  uint8_t input{0};  // 1 wired, 3 wireless, 5 key fob button, 9 keypad panic, 0 device
+  uint8_t input{0};  // 1 wired, 2 on an expander, 3 wireless, 5 key fob button, 9 keypad panic, 0 device
   uint8_t partition{1};
   std::string name;  // as the panel has it, "FRONT DOOR"
+
+  // A zone for the screens, not a key fob button, panic key or device.
+  bool is_zone() const { return this->input >= 1 && this->input <= 3; }
 };
 
 struct AuiEvent {

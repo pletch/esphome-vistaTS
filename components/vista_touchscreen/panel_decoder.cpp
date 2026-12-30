@@ -149,6 +149,23 @@ void PanelDecoder::add_zone(uint16_t number, uint8_t partition, const std::strin
   this->model_.zones.push_back(z);
 }
 
+std::string PanelDecoder::log_text(const uint8_t *buf, int len) {
+  static const char HEX[] = "0123456789ABCDEF";
+  const uint8_t head = len > 0 ? buf[0] : 0;
+  const bool f7 = head == 0xF7;
+  const bool panel = f7 || head == 0xF2 || head == 0xF8 || head == 0xF9 || head == 0xFA || head == 0xFB;
+  std::string s;
+  for (int i = 0; i < len; i++) {
+    const uint8_t hi = buf[i] >> 4, lo = buf[i] & 0x0F;
+    const bool digit = (hi == 0 || hi == 3 || hi == 6) && lo <= 9;
+    if (i > 0)
+      s += ' ';
+    s += HEX[hi];
+    s += digit && (!panel || (f7 && i >= 12)) ? 'x' : HEX[lo];
+  }
+  return s;
+}
+
 size_t PanelDecoder::keep_zones(const std::vector<uint16_t> &numbers) {
   auto &zones = this->model_.zones;
   const size_t before = zones.size();

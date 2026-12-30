@@ -260,6 +260,15 @@ void VistaTouchscreen::receive_task_() {
   vTaskDelete(nullptr);
 }
 
+void VistaTouchscreen::log_bad_(const char *what, const char *payload, int len, int type, int source) {
+  constexpr uint32_t MAX_LINES = 40;  // a dead or noisy bus must not flood the log
+  if (n_bad_logged_++ >= MAX_LINES)
+    return;
+  len = std::min(len, 48);
+  ESP_LOGD(TAG, "%s: type %d source %02X: %s", what, type, static_cast<unsigned>(source & 0xFF),
+           PanelDecoder::log_text(reinterpret_cast<const uint8_t *>(payload), len).c_str());
+}
+
 // Tally one received frame.  The bus layer sets 'source' to 0xCF on a checksum
 // failure and, for F6 polls to the touchscreen addresses 1/2/5/6, to 0xF2; the
 // header byte in payload[0] is the reliable way to tell frames apart.
@@ -269,10 +278,12 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
     total_errors_++;
     if (len >= 1 && static_cast<uint8_t>(payload[0]) == 0xF8)
       fault_map_lost_ = true;  // it may have been a zone fault map
+    log_bad_("Bad checksum", payload, len, type, source);
     return;
   }
   if (type != 0 || len < 1) {
     n_other_++;
+    log_bad_("Other packet", payload, len, type, source);
     return;
   }
 
@@ -332,6 +343,7 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
       break;
     default:
       n_other_++;
+      log_bad_("Other packet", payload, len, type, source);
       break;
   }
 }
@@ -692,15 +704,17 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
   }
 }
 
-// Names and types from the panel's table. Only wired and wireless zones are zones on the screens;
+// Names and types from the panel's table. Only wired, expander and wireless zones are zones on the screens;
 // key fob buttons, keypad panics and devices (100 and up) are left out. Zone states are kept.
 void VistaTouchscreen::merge_zones_() {
   size_t added = 0, named = 0, removed = 0;
   std::vector<uint16_t> keep = yaml_zones_;
   for (const auto &a : aui_.zones()) {
-    if (a.input != 1 && a.input != 3)
+    // Type 4, unsupervised wireless, hasn't been seen: not added, but one the display named stays.
+    if (a.is_zone() || a.input == 4)
+      keep.push_back(a.number);
+    if (!a.is_zone())
       continue;
-    keep.push_back(a.number);
     const std::string name = a.name.empty() ? "Zone " + std::to_string(a.number) : PanelDecoder::tidy_name(a.name);
     bool yaml = false;
     for (uint16_t y : yaml_zones_)
@@ -807,6 +821,7 @@ void VistaTouchscreen::save_zone_cache_() {
 }
 
 void VistaTouchscreen::log_summary_() {
+  n_bad_logged_ = 0;
   ESP_LOGD(TAG,
            "Last %" PRIu32 " s: F7 keypad %" PRIu32 ", F2 AUI %" PRIu32 ", F6 polls %" PRIu32 " (ours %" PRIu32
            "), F8 %" PRIu32 ", F9 %" PRIu32 ", FA/FB %" PRIu32 ", checksum fail %" PRIu32 ", other %" PRIu32,

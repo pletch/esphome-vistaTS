@@ -379,7 +379,7 @@ Keeping them in step (details in `components/vista_touchscreen/SYNC.md`):
   `transmit: true` and never in program mode. At start it reads the config counter (`k 0B EC=3;Cl`);
   if it differs from the one the cached zone table was read under (flash), it downloads the table
   for each followed partition (`b EI=p;Ca`, then `EC=n;Cl`), and again whenever the panel broadcasts
-  a new counter (`l 0B EC=3;El=n`, also re-checked hourly). Wired and wireless zones (input 1, 3)
+  a new counter (`l 0B EC=3;El=n`, also re-checked hourly). Wired, expander and wireless zones (input 1, 2, 3)
   become the screens' zones with the panel's names, except zones named in YAML; fire/CO come from the
   panel's zone type (9/16, 14), the rest from the name. Then the event log: the count, the newest
   40 entries, and every minute (or 3 s after an arm, disarm or alarm) the newest entries down to

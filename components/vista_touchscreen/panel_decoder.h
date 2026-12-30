@@ -77,6 +77,11 @@ class PanelDecoder {
   // A map may have been missed: go by the display until the next one.
   void forget_fault_map(uint32_t now_ms);
 
+  // A damaged or unknown packet in hex, for the log. A second hex digit that could be a key of a code (0x,
+  // 3x or 6x: raw, ASCII and as a 6270 sends it) is shown as x, except in the panel's own frames; there
+  // only the display text of an F7 can hold one.
+  static std::string log_text(const uint8_t *buf, int len);
+
   // Drops the zones not in `numbers`, except one in alarm. Returns how many went.
   size_t keep_zones(const std::vector<uint16_t> &numbers);
 
