@@ -267,6 +267,8 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
   if (source == static_cast<int>(PacketType::CHKSUM_FAIL)) {
     n_chksum_++;
     total_errors_++;
+    if (len >= 1 && static_cast<uint8_t>(payload[0]) == 0xF8)
+      fault_map_lost_ = true;  // it may have been a zone fault map
     return;
   }
   if (type != 0 || len < 1) {
@@ -306,7 +308,7 @@ void VistaTouchscreen::count_(const char *payload, int len, int type, int source
       break;
     case 0xF8: {
       n_f8_++;
-      // The bus layer tags an F8 frame with its header once the checksum passes.
+      // The bus layer tags a whole F8 frame with its header; a bad checksum is caught above.
       if (source != 0xF8) {
         fault_map_lost_ = true;
         break;
