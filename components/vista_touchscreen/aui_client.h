@@ -121,6 +121,9 @@ class AuiClient {
   uint32_t zones_version() const { return this->zones_version_; }
   uint32_t events_version() const { return this->events_version_; }
   const std::vector<AuiZone> &zones() const { return this->zones_; }
+  // Every entry of the table was read: a zone that isn't in it is no longer programmed. When false, the
+  // table is read again at the next look at the config counter.
+  bool zones_complete() const { return this->zones_complete_; }
   int config_counter() const { return this->counter_; }
   const std::deque<AuiEvent> &events() const { return this->events_; }  // newest first
   // The panel's time at `now_ms`: the last reading plus the time since. False until it has been read.
@@ -212,6 +215,8 @@ class AuiClient {
   int zone_count_{0};
   int zone_n_{0};
   std::vector<AuiZone> zones_, new_zones_;
+  bool zones_complete_{false};
+  bool zone_missed_{false};  // this download had a query with no usable answer
   uint32_t zones_version_{0};
 
   // Event log.

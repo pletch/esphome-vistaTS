@@ -693,10 +693,12 @@ void VistaTouchscreen::aui_loop_(uint32_t now) {
 // Names and types from the panel's table. Only wired and wireless zones are zones on the screens;
 // key fob buttons, keypad panics and devices (100 and up) are left out. Zone states are kept.
 void VistaTouchscreen::merge_zones_() {
-  size_t added = 0, named = 0;
+  size_t added = 0, named = 0, removed = 0;
+  std::vector<uint16_t> keep = yaml_zones_;
   for (const auto &a : aui_.zones()) {
     if (a.input != 1 && a.input != 3)
       continue;
+    keep.push_back(a.number);
     const std::string name = a.name.empty() ? "Zone " + std::to_string(a.number) : PanelDecoder::tidy_name(a.name);
     bool yaml = false;
     for (uint16_t y : yaml_zones_)
@@ -718,10 +720,15 @@ void VistaTouchscreen::merge_zones_() {
     // A YAML zone keeps its name and icon, but the panel's type still says what the zone does.
     z->panel_type = a.type;
   }
+  // Zones deleted from the panel's programming go. Not after a download with gaps: one that is missing
+  // may only have gone unanswered.
+  if (aui_.zones_complete())
+    removed = decoder_.keep_zones(keep);
   std::sort(model_.zones.begin(), model_.zones.end(),
             [](const vista_ts_ui::Zone &x, const vista_ts_ui::Zone &y) { return x.number < y.number; });
-  ESP_LOGI(TAG, "Zone table from the panel (config %d): %u added, %u renamed", aui_.config_counter(),
-           static_cast<unsigned>(added), static_cast<unsigned>(named));
+  ESP_LOGI(TAG, "Zone table from the panel (config %d%s): %u added, %u renamed, %u removed", aui_.config_counter(),
+           aui_.zones_complete() ? "" : ", incomplete", static_cast<unsigned>(added), static_cast<unsigned>(named),
+           static_cast<unsigned>(removed));
   rebuild_events_();  // event lines name zones
   model_.version++;
 }
@@ -778,8 +785,8 @@ void VistaTouchscreen::load_zone_cache_() {
 }
 
 void VistaTouchscreen::save_zone_cache_() {
-  if (aui_.config_counter() < 0)
-    return;  // loaded from flash, nothing new
+  if (aui_.config_counter() < 0 || !aui_.zones_complete())
+    return;  // loaded from flash, nothing new; or a table with gaps, to be read again
   auto *c = new ZoneCache();
   c->counter = static_cast<int16_t>(aui_.config_counter());
   for (const auto &a : aui_.zones()) {

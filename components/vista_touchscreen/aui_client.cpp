@@ -75,6 +75,7 @@ AuiCodeResult AuiClient::code_reply(const std::string &d) {
 void AuiClient::set_cached_zones(int counter, const std::vector<AuiZone> &zones) {
   this->cached_counter_ = counter;
   this->zones_ = zones;
+  this->zones_complete_ = true;
   this->zones_version_++;
 }
 
@@ -457,12 +458,15 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
         this->need_zones_ = true;
         this->zone_part_ = 0;
         this->zone_n_ = 0;
+        this->zone_missed_ = false;
         this->new_zones_.clear();
       }
       break;
     }
     case Step::ZONE_COUNT:
       this->zone_count_ = atoi(data.c_str());
+      if (data.empty() || data[0] < '0' || data[0] > '9')
+        this->zone_missed_ = true;  // an error, not a count of 0
       this->zone_n_ = 1;
       if (this->zone_count_ > 0)
         break;
@@ -477,6 +481,8 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
           dup |= o.number == z.number;
         if (!dup)
           this->new_zones_.push_back(z);
+      } else if (step == Step::ZONE) {
+        this->zone_missed_ = true;
       }
       if (step == Step::ZONE && ++this->zone_n_ <= this->zone_count_)
         break;
@@ -487,7 +493,9 @@ void AuiClient::answer_(const std::string &data, uint32_t now) {
       this->need_zones_ = false;
       this->zones_ = this->new_zones_;
       this->new_zones_.clear();
-      this->cached_counter_ = this->counter_;
+      this->zones_complete_ = !this->zone_missed_;
+      if (this->zones_complete_)
+        this->cached_counter_ = this->counter_;
       this->zones_version_++;
       break;
     }

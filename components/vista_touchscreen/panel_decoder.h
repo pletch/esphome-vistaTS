@@ -77,6 +77,9 @@ class PanelDecoder {
   // A map may have been missed: go by the display until the next one.
   void forget_fault_map(uint32_t now_ms);
 
+  // Drops the zones not in `numbers`, except one in alarm. Returns how many went.
+  size_t keep_zones(const std::vector<uint16_t> &numbers);
+
   // Countdowns and time-outs; call often (every loop is fine).
   void tick(uint32_t now_ms);
 

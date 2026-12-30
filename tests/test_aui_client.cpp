@@ -180,6 +180,55 @@ static void t_conversation() {
   CHECK(r.c.zones_version() == zv);  // the old table stays until the new one is complete
 }
 
+// A zone deleted from the panel leaves the table; one that only went unanswered must not look deleted.
+static void t_zones_complete() {
+  const char *count_1 = "F2 0B 20 00 00 00 00 55 FE FE FE 31 00";
+  Rig r;
+  r.c.set_partitions({1});
+  r.c.set_cached_zones(12, {AuiZone{8, 8, 1, 1, "FLOOD SENSOR"}, AuiZone{9, 1, 3, 1, "FRONT DOOR"}});
+  CHECK(r.next() == "EC=3;Cl");
+  r.reply(COUNTER_13);
+  CHECK(r.next() == "EI=1;Ca");
+  r.reply(count_1);
+  r.next();
+  r.reply(ZONE_FRONT);
+  CHECK(r.c.zones().size() == 1 && r.c.zones()[0].number == 9 && r.c.zones_complete());
+
+  // The first zone's three tries go unanswered.
+  Rig m;
+  m.c.set_partitions({1});
+  m.next();
+  m.reply(COUNTER_13);
+  m.next();
+  m.reply(COUNT_2);
+  for (int i = 0; i < 3; i++)
+    CHECK(m.next() == "EI=1;EC=1;Cl");
+  CHECK(m.next() == "EI=1;EC=2;Cl");
+  m.reply(ZONE_FRONT);
+  CHECK(m.c.zones().size() == 1 && !m.c.zones_complete());
+  // Read again when the counter is, though the counter hasn't changed.
+  m.reply(CONFIG_BCAST);
+  while (m.next() != "EC=3;Cl") {
+  }
+  m.reply(COUNTER_13);
+  CHECK(m.next() == "EI=1;Ca");
+  m.reply(COUNT_2);
+  m.next();
+  m.reply(ZONE_FLOOD);
+  m.next();
+  m.reply(ZONE_FRONT);
+  CHECK(m.c.zones().size() == 2 && m.c.zones_complete());
+
+  // An error in place of the count isn't an empty table.
+  Rig e;
+  e.c.set_partitions({1});
+  e.next();
+  e.reply(COUNTER_13);
+  e.next();
+  e.reply("F2 0C 20 00 00 00 00 53 FE EC 3F 3F 3F E8");
+  CHECK(!e.c.zones_complete());
+}
+
 static void t_cache_and_timeouts() {
   Rig r;
   r.c.set_partitions({1});
@@ -577,6 +626,7 @@ int main(int argc, char **argv) {
       {"frames", t_frames},
       {"requests encoded like a 6270", t_requests_encoded_like_a_6270},
       {"conversation", t_conversation},
+      {"zones deleted or missed", t_zones_complete},
       {"cache and timeouts", t_cache_and_timeouts},
       {"event text", t_event_text},
       {"code check", t_code_check},

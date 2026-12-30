@@ -7,6 +7,7 @@
 
 #include "panel_decoder.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -146,6 +147,18 @@ void PanelDecoder::add_zone(uint16_t number, uint8_t partition, const std::strin
   z.type = type;
   z.state = this->rest_state_(number);
   this->model_.zones.push_back(z);
+}
+
+size_t PanelDecoder::keep_zones(const std::vector<uint16_t> &numbers) {
+  auto &zones = this->model_.zones;
+  const size_t before = zones.size();
+  auto gone = [&numbers](const Zone &z) {
+    return z.state != ZoneState::ALARM && std::find(numbers.begin(), numbers.end(), z.number) == numbers.end();
+  };
+  zones.erase(std::remove_if(zones.begin(), zones.end(), gone), zones.end());
+  if (zones.size() != before)
+    this->changed_();
+  return before - zones.size();
 }
 
 Partition *PanelDecoder::part_(uint8_t number) {

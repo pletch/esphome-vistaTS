@@ -739,6 +739,22 @@ static void t_zone_types() {
   CHECK(PanelDecoder::zone_type(3, "Kitchen window") == ZoneType::WINDOW);
 }
 
+static void t_keep_zones() {
+  Rig r;
+  r.dec.add_zone(40, 1, "Phantom", ZoneType::DOOR);
+  r.dec.add_zone(41, 1, "Phantom in alarm", ZoneType::DOOR);
+  r.model.zones.back().state = ZoneState::ALARM;
+  const size_t n = r.model.zones.size();
+  std::vector<uint16_t> keep;
+  for (const auto &z : r.model.zones)
+    if (z.number < 40)
+      keep.push_back(z.number);
+  const uint32_t v = r.model.version;
+  CHECK(r.dec.keep_zones(keep) == 1 && r.model.zones.size() == n - 1 && r.model.version != v);
+  CHECK(r.model.zone(40) == nullptr && r.model.zone(41) != nullptr);
+  CHECK(r.dec.keep_zones(keep) == 0);
+}
+
 int main() {
   struct {
     const char *name;
@@ -763,6 +779,7 @@ int main() {
       {"other keypad, short frame", t_other_keypad_and_short_frame},
       {"program mode", t_program_mode},
       {"zone types", t_zone_types},
+      {"deleted zones", t_keep_zones},
       {"captured frames (Dec 2026)", t_captured},
   };
   for (auto &t : tests) {
