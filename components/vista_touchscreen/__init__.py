@@ -57,7 +57,7 @@ AUI_ADDRESSES = [1, 2, 5, 6]
 
 # The bus code, shared with esphome-vistaECP-idf: downloaded at this commit when building.
 ECP_BUS_REPO = "https://github.com/pletch/honeywell-ecp-bus.git"
-ECP_BUS_REF = "46602b2c6f38b55490b46b45e83697c45565a4ea"
+ECP_BUS_REF = "7e592b413958f3d104399f1fd22bee88a613d36d"
 
 vista_ts_ns = cg.esphome_ns.namespace("vista_touchscreen")
 VistaTouchscreen = vista_ts_ns.class_("VistaTouchscreen", cg.Component, AlarmBackend)
