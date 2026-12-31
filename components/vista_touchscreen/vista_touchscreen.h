@@ -163,7 +163,7 @@ class VistaTouchscreen : public Component, public vista_ts_ui::AlarmBackend {
   // F7, F2 and F8 zone fault map frames, receive task -> loop(). Raw bytes: decoding allocates, so it happens in
   // loop().
   struct RawFrame {
-    uint8_t bytes[48];
+    uint8_t bytes[sizeof(ReceivedPacket::payload)];
     int len;
   };
   QueueHandle_t frames_{nullptr};
